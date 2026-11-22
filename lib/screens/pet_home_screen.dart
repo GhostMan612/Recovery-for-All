@@ -16,11 +16,17 @@ import 'package:shared_preferences/shared_preferences.dart';
 import '../core/dashboard_providers.dart';
 import '../database/recovery_database.dart';
 import '../services/pet_cosmetic_catalog.dart';
+import '../features/progression/application/metaprogression_service.dart';
+import '../features/quests/application/quest_progressor.dart';
+import '../features/quests/data/quest_catalog.dart';
+import '../features/quests/domain/quest_instance.dart';
 import '../services/recovery_pet_service.dart';
+import '../widgets/app_primitives.dart';
 import '../widgets/avatar_painter.dart';
 import '../widgets/avatar_visual_layer.dart';
 import '../widgets/cosmetic_icon_painter.dart';
 import '../widgets/recovery_pet_card.dart';
+import '../widgets/themed_background.dart';
 import 'avatar_dresser_screen.dart';
 import 'memory_wall_screen.dart';
 import 'pet_trials_screen.dart';
@@ -276,8 +282,16 @@ class _PetHomeScreenState extends ConsumerState<PetHomeScreen> {
         ],
       ),
       body: pet == null
-          ? Center(child: CircularProgressIndicator(color: Theme.of(context).colorScheme.primary))
-          : ListView(
+          ? const AppScreenLoader(
+              message: 'Waking your companion…',
+              skeletonCount: 2,
+            )
+          : ThemedBackground(
+              atmosphere: BackgroundAtmosphere.subtle,
+              enableKenBurns: false,
+              scrimOpacity: 0.86,
+              safeArea: false,
+              child: ListView(
               padding: const EdgeInsets.all(16),
               children: [
                 Center(
@@ -493,7 +507,7 @@ class _PetHomeScreenState extends ConsumerState<PetHomeScreen> {
                               : status == OutfitUnlockStatus.available
                                   ? 'Adopt · ${species.unlockSparks} Sparks'
                                   : status == OutfitUnlockStatus.bondTooLow
-                                      ? 'Needs ${species.unlockBond}% bond'
+                                      ? 'Needs ${(species.unlockBond * 100).round()}% bond'
                                       : '${species.unlockSparks} Sparks needed';
                       return Semantics(
                         // The unlock cost was a bare '✦' codepoint and the
@@ -594,6 +608,8 @@ class _PetHomeScreenState extends ConsumerState<PetHomeScreen> {
                     },
                   ),
                 ),
+                const SizedBox(height: 20),
+                _buildMetaprogressionSection(pet),
                 const SizedBox(height: 20),
                 Align(
                 alignment: Alignment.centerLeft,
@@ -717,6 +733,381 @@ class _PetHomeScreenState extends ConsumerState<PetHomeScreen> {
                 const SizedBox(height: 24),
               ],
             ),
+            ),
     );
+  }
+
+  Widget _buildMetaprogressionSection(RecoveryPet pet) {
+    final scheme = Theme.of(context).colorScheme;
+    final rank = MetaprogressionService.rankForLevel(pet.pathLevelComputed);
+    final affinity = MetaprogressionService.affinityForSpecies(pet.speciesId);
+
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        // Mastery Rank + Species Affinity
+        Container(
+          width: double.infinity,
+          padding: const EdgeInsets.all(14),
+          decoration: BoxDecoration(
+            color: scheme.surfaceContainer.withValues(alpha: 0.8),
+            borderRadius: BorderRadius.circular(14),
+            border: Border.all(color: scheme.outlineVariant),
+          ),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Row(
+                children: [
+                  Icon(Icons.auto_awesome, color: scheme.primary, size: 18),
+                  const SizedBox(width: 8),
+                  Expanded(
+                    child: Text(
+                      '${rank.title} · Lv ${pet.pathLevelComputed}',
+                      style: TextStyle(
+                        color: scheme.onSurface,
+                        fontSize: 15,
+                        fontWeight: FontWeight.bold,
+                      ),
+                    ),
+                  ),
+                  TextButton.icon(
+                    onPressed: () => _showRenamePetDialog(pet),
+                    icon: const Icon(Icons.edit_outlined, size: 16),
+                    label: const Text('Rename'),
+                  ),
+                ],
+              ),
+              Text(
+                rank.subtitle,
+                style: TextStyle(color: scheme.onSurfaceVariant, fontSize: 12),
+              ),
+              const SizedBox(height: 8),
+              Container(
+                padding: const EdgeInsets.all(10),
+                decoration: BoxDecoration(
+                  color: scheme.surface,
+                  borderRadius: BorderRadius.circular(10),
+                  border: Border.all(color: scheme.outlineVariant),
+                ),
+                child: Row(
+                  children: [
+                    Icon(Icons.shield_moon_outlined,
+                        color: scheme.tertiary, size: 18),
+                    const SizedBox(width: 8),
+                    Expanded(
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Text(
+                            'Species Passive: ${affinity.title}',
+                            style: TextStyle(
+                              color: scheme.onSurface,
+                              fontSize: 12,
+                              fontWeight: FontWeight.w600,
+                            ),
+                          ),
+                          Text(
+                            affinity.bonusText,
+                            style: TextStyle(
+                              color: scheme.onSurfaceVariant,
+                              fontSize: 11,
+                            ),
+                          ),
+                        ],
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+            ],
+          ),
+        ),
+        const SizedBox(height: 16),
+        // Non-punitive Weekly Progress Arc + Earned Recovery Relics
+        StreamBuilder<MetaprogressionStateRow?>(
+          stream: widget.database.watchMetaprogressionState(),
+          builder: (context, _) {
+            return FutureBuilder<MetaprogressionSnapshot>(
+              future: MetaprogressionService.loadSnapshot(widget.database),
+              builder: (context, snapAsync) {
+                final snap = snapAsync.data;
+                if (snap == null) return const SizedBox.shrink();
+                final arc = snap.weeklyArc;
+                final unlocked = snap.unlockedRelicIds.toSet();
+                return Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Container(
+                      width: double.infinity,
+                      padding: const EdgeInsets.all(14),
+                      decoration: BoxDecoration(
+                        color: scheme.surfaceContainer.withValues(alpha: 0.7),
+                        borderRadius: BorderRadius.circular(14),
+                        border: Border.all(color: scheme.outlineVariant),
+                      ),
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Row(
+                            mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                            children: [
+                              Text(
+                                'Weekly Progress Arc',
+                                style: TextStyle(
+                                  color: scheme.onSurface,
+                                  fontSize: 14,
+                                  fontWeight: FontWeight.w600,
+                                ),
+                              ),
+                              Text(
+                                '${arc.actionCount} / ${WeeklyArcProgress.goldTarget} actions',
+                                style: TextStyle(
+                                  color: scheme.primary,
+                                  fontSize: 12,
+                                  fontWeight: FontWeight.bold,
+                                ),
+                              ),
+                            ],
+                          ),
+                          const SizedBox(height: 6),
+                          LinearProgressIndicator(
+                            value: (arc.actionCount / WeeklyArcProgress.goldTarget)
+                                .clamp(0.0, 1.0),
+                            minHeight: 7,
+                            borderRadius: BorderRadius.circular(4),
+                            backgroundColor: scheme.outlineVariant,
+                            color: scheme.tertiary,
+                          ),
+                          const SizedBox(height: 6),
+                          Text(
+                            'Every Monday starts gently — zero broken streaks. '
+                            'Milestones at 3, 5, and 7 practices (${arc.activeDays.length} active days this week).',
+                            style: TextStyle(
+                              color: scheme.onSurfaceVariant,
+                              fontSize: 11,
+                            ),
+                          ),
+                        ],
+                      ),
+                    ),
+                    const SizedBox(height: 16),
+                    Text(
+                      'Recovery Relics (${unlocked.length}/${MetaprogressionService.allRelics.length})',
+                      style: TextStyle(
+                        color: scheme.onSurface,
+                        fontSize: 16,
+                        fontWeight: FontWeight.w600,
+                      ),
+                    ),
+                    const SizedBox(height: 8),
+                    Wrap(
+                      spacing: 8,
+                      runSpacing: 8,
+                      children: [
+                        for (final relic in MetaprogressionService.allRelics)
+                          Builder(builder: (context) {
+                            final earned = unlocked.contains(relic.id);
+                            return Container(
+                              width: 156,
+                              padding: const EdgeInsets.all(10),
+                              decoration: BoxDecoration(
+                                color: earned
+                                    ? scheme.surfaceContainer
+                                    : scheme.surface,
+                                borderRadius: BorderRadius.circular(12),
+                                border: Border.all(
+                                  color: earned
+                                      ? scheme.primary.withValues(alpha: 0.45)
+                                      : scheme.outlineVariant,
+                                ),
+                              ),
+                              child: Column(
+                                crossAxisAlignment: CrossAxisAlignment.start,
+                                children: [
+                                  Row(
+                                    children: [
+                                      Icon(
+                                        relic.icon,
+                                        size: 16,
+                                        color: earned
+                                            ? scheme.primary
+                                            : scheme.outline,
+                                      ),
+                                      const SizedBox(width: 6),
+                                      Expanded(
+                                        child: Text(
+                                          relic.title,
+                                          maxLines: 1,
+                                          overflow: TextOverflow.ellipsis,
+                                          style: TextStyle(
+                                            color: earned
+                                                ? scheme.onSurface
+                                                : scheme.outline,
+                                            fontSize: 12,
+                                            fontWeight: FontWeight.bold,
+                                          ),
+                                        ),
+                                      ),
+                                    ],
+                                  ),
+                                  const SizedBox(height: 4),
+                                  Text(
+                                    earned ? relic.bonusSummary : relic.criteria,
+                                    style: TextStyle(
+                                      color: scheme.onSurfaceVariant,
+                                      fontSize: 11,
+                                    ),
+                                  ),
+                                ],
+                              ),
+                            );
+                          }),
+                      ],
+                    ),
+                  ],
+                );
+              },
+            );
+          },
+        ),
+        const SizedBox(height: 16),
+        FutureBuilder<List<QuestInstance>>(
+          future: QuestProgressor(database: widget.database).getActiveQuests(),
+          builder: (context, snapshot) {
+            final quests = snapshot.data ?? const <QuestInstance>[];
+            if (quests.isEmpty) return const SizedBox.shrink();
+            final quest = quests.first;
+            final def = QuestCatalog.getDefinition(quest.definitionId);
+            final title = def?.title ?? 'Daily Practice';
+            final intent = def?.intent ?? 'Take one steady step today.';
+            final isDone = quest.isCompleted;
+            final isSkipped = quest.isSkipped;
+            return Container(
+              width: double.infinity,
+              padding: const EdgeInsets.all(14),
+              decoration: BoxDecoration(
+                color: scheme.surfaceContainer.withValues(alpha: 0.8),
+                borderRadius: BorderRadius.circular(14),
+                border: Border.all(
+                  color: isDone
+                      ? scheme.tertiary.withValues(alpha: 0.5)
+                      : scheme.outlineVariant,
+                ),
+              ),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Row(
+                    children: [
+                      Icon(
+                        isDone ? Icons.flag : Icons.flag_outlined,
+                        size: 18,
+                        color: isDone ? scheme.tertiary : scheme.primary,
+                      ),
+                      const SizedBox(width: 8),
+                      Expanded(
+                        child: Text(
+                          'Daily Quest: $title',
+                          style: TextStyle(
+                            color: scheme.onSurface,
+                            fontSize: 14,
+                            fontWeight: FontWeight.w600,
+                          ),
+                        ),
+                      ),
+                      Text(
+                        isDone
+                            ? 'Complete'
+                            : isSkipped
+                                ? 'Skipped'
+                                : '${quest.currentProgress}/${quest.targetCount}',
+                        style: TextStyle(
+                          color: isDone ? scheme.tertiary : scheme.primary,
+                          fontSize: 12,
+                          fontWeight: FontWeight.bold,
+                        ),
+                      ),
+                    ],
+                  ),
+                  const SizedBox(height: 4),
+                  Text(
+                    intent,
+                    style: TextStyle(
+                      color: scheme.onSurfaceVariant,
+                      fontSize: 12,
+                    ),
+                  ),
+                  if (!isDone && !isSkipped) ...[
+                    const SizedBox(height: 8),
+                    Wrap(
+                      spacing: 8,
+                      runSpacing: 6,
+                      children: [
+                        if (def != null &&
+                            def.alternativeAccommodations.isNotEmpty)
+                          OutlinedButton.icon(
+                            onPressed: () async {
+                              await QuestProgressor(database: widget.database)
+                                  .completeViaAlternative(quest.instanceId);
+                              if (mounted) setState(() {});
+                            },
+                            icon: const Icon(Icons.spa_outlined, size: 16),
+                            label: Text(
+                              'Gentle Alt: ${def.alternativeAccommodations.first}',
+                              style: const TextStyle(fontSize: 12),
+                            ),
+                          ),
+                        TextButton(
+                          onPressed: () async {
+                            await QuestProgressor(database: widget.database)
+                                .skipQuest(quest.instanceId);
+                            if (mounted) setState(() {});
+                          },
+                          child: const Text('Rest today (no penalty)'),
+                        ),
+                      ],
+                    ),
+                  ],
+                ],
+              ),
+            );
+          },
+        ),
+      ],
+    );
+  }
+
+  Future<void> _showRenamePetDialog(RecoveryPet pet) async {
+    final controller = TextEditingController(text: pet.name);
+    final newName = await showDialog<String>(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        title: const Text('Rename Companion'),
+        content: TextField(
+          controller: controller,
+          maxLength: 24,
+          autofocus: true,
+          decoration: const InputDecoration(
+            labelText: 'Companion name',
+            hintText: 'e.g. Kin, Ember, Beacon',
+          ),
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(ctx),
+            child: const Text('Cancel'),
+          ),
+          ElevatedButton(
+            onPressed: () => Navigator.pop(ctx, controller.text),
+            child: const Text('Save'),
+          ),
+        ],
+      ),
+    );
+    controller.dispose();
+    if (newName == null || newName.trim().isEmpty) return;
+    await RecoveryPetService.renamePet(newName);
+    if (mounted) setState(() {});
   }
 }

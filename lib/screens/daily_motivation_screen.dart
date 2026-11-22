@@ -8,6 +8,10 @@ import 'dart:convert';
 import 'package:flutter/material.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
+import '../core/motion/app_motion.dart';
+import '../widgets/celestial_artwork.dart';
+import '../widgets/themed_background.dart';
+
 
 /// Daily motivation feed: one reflection per page, swipeable, with local
 /// favorites. Slogans are community property; stoic lines are public domain.
@@ -119,27 +123,40 @@ class _DailyMotivationScreenState extends State<DailyMotivationScreen> {
             tooltip: _showFavoritesOnly ? 'Show all' : 'Show favorites',
             icon: Icon(
               _showFavoritesOnly ? Icons.format_list_numbered : Icons.star,
-              color: Colors.amberAccent,
+              color: Theme.of(context).colorScheme.primary,
             ),
             onPressed: () => setState(() => _showFavoritesOnly = !_showFavoritesOnly),
           ),
         ],
       ),
-      body: quotes.isEmpty
+      body: ThemedBackground(
+        atmosphere: BackgroundAtmosphere.celestial,
+        enableKenBurns: true,
+        scrimOpacity: 0.56,
+        safeArea: false,
+        child: quotes.isEmpty
           ? Center(
-              child: Column(
-                mainAxisAlignment: MainAxisAlignment.center,
-                children: [
-                  Icon(Icons.star_border, size: 56, color: Theme.of(context).colorScheme.outline),
-                  const SizedBox(height: 16),
-                  Text('No favorites yet.',
-                      style: TextStyle(color: Theme.of(context).colorScheme.onSurface, fontSize: 18)),
-                  const SizedBox(height: 8),
-                  Text(
-                    'Tap the star on any quote to keep it close.',
-                    style: TextStyle(color: Theme.of(context).colorScheme.onSurfaceVariant, fontSize: 13),
-                  ),
-                ],
+              child: Padding(
+                padding: const EdgeInsets.all(24),
+                child: Column(
+                  mainAxisAlignment: MainAxisAlignment.center,
+                  children: [
+                    const CelestialCompassEmblem(
+                      size: 68,
+                      showMedallion: false,
+                      animate: false,
+                    ),
+                    const SizedBox(height: 16),
+                    Text('No favorites yet.',
+                        style: TextStyle(color: Theme.of(context).colorScheme.onSurface, fontSize: 18, fontWeight: FontWeight.w600)),
+                    const SizedBox(height: 8),
+                    Text(
+                      'Tap the star on any quote to keep it close.',
+                      textAlign: TextAlign.center,
+                      style: TextStyle(color: Theme.of(context).colorScheme.onSurfaceVariant, fontSize: 13),
+                    ),
+                  ],
+                ),
               ),
             )
           : Column(
@@ -154,42 +171,57 @@ class _DailyMotivationScreenState extends State<DailyMotivationScreen> {
                       // Map back to the canonical index for favorite storage.
                       final canonical = _quotes.indexOf(quote);
                       final fav = _favorites.contains(canonical);
+                      final scheme = Theme.of(context).colorScheme;
                       return Padding(
-                        padding: const EdgeInsets.all(32),
+                        padding: const EdgeInsets.symmetric(horizontal: 24, vertical: 20),
                         child: Center(
-                          child: Column(
-                            mainAxisAlignment: MainAxisAlignment.center,
-                            children: [
-                              Icon(Icons.format_quote,
-                                  color: Theme.of(context).colorScheme.primary, size: 40),
-                              const SizedBox(height: 24),
-                              Text(
-                                quote.text,
-                                textAlign: TextAlign.center,
-                                style: TextStyle(
-                                  color: Theme.of(context).colorScheme.onSurface,
-                                  fontSize: 26,
-                                  height: 1.4,
-                                  fontWeight: FontWeight.w500,
+                          child: Container(
+                            padding: const EdgeInsets.symmetric(horizontal: 26, vertical: 30),
+                            decoration: BoxDecoration(
+                              color: scheme.surfaceContainer.withValues(alpha: 0.86),
+                              borderRadius: BorderRadius.circular(24),
+                              border: Border.all(
+                                color: scheme.outlineVariant.withValues(alpha: 0.72),
+                              ),
+                            ),
+                            child: Column(
+                              mainAxisSize: MainAxisSize.min,
+                              children: [
+                                const CelestialCompassEmblem(
+                                  size: 40,
+                                  showMedallion: false,
+                                  animate: false,
                                 ),
-                              ),
-                              const SizedBox(height: 20),
-                              Text(
-                                '— ${quote.source}',
-                                style: TextStyle(
-                                    color: Theme.of(context).colorScheme.primary, fontSize: 14),
-                              ),
-                              const SizedBox(height: 40),
-                              IconButton(
-                                tooltip: fav ? 'Remove favorite' : 'Add favorite',
-                                icon: Icon(
-                                  fav ? Icons.star : Icons.star_border,
-                                  color: Colors.amberAccent,
-                                  size: 34,
+                                const SizedBox(height: 18),
+                                Text(
+                                  quote.text,
+                                  textAlign: TextAlign.center,
+                                  style: TextStyle(
+                                    color: scheme.onSurface,
+                                    fontSize: 24,
+                                    height: 1.4,
+                                    fontWeight: FontWeight.w500,
+                                  ),
                                 ),
-                                onPressed: () => _toggleFavorite(canonical),
-                              ),
-                            ],
+                                const SizedBox(height: 18),
+                                Text(
+                                  '— ${quote.source}',
+                                  textAlign: TextAlign.center,
+                                  style: TextStyle(
+                                      color: scheme.primary, fontSize: 14, fontWeight: FontWeight.w600),
+                                ),
+                                const SizedBox(height: 28),
+                                IconButton(
+                                  tooltip: fav ? 'Remove favorite' : 'Add favorite',
+                                  icon: Icon(
+                                    fav ? Icons.star : Icons.star_border,
+                                    color: scheme.primary,
+                                    size: 32,
+                                  ),
+                                  onPressed: () => _toggleFavorite(canonical),
+                                ),
+                              ],
+                            ),
                           ),
                         ),
                       );
@@ -203,7 +235,7 @@ class _DailyMotivationScreenState extends State<DailyMotivationScreen> {
                       TextButton.icon(
                         onPressed: _page > 0
                             ? () => _pageController.previousPage(
-                                duration: const Duration(milliseconds: 250),
+                                duration: AppMotion.duration(context, AppMotion.normal),
                                 curve: Curves.easeOut)
                             : null,
                         icon: Icon(Icons.chevron_left, color: Theme.of(context).colorScheme.onSurface.withValues(alpha: 0.7)),
@@ -215,7 +247,7 @@ class _DailyMotivationScreenState extends State<DailyMotivationScreen> {
                       TextButton.icon(
                         onPressed: _page < quotes.length - 1
                             ? () => _pageController.nextPage(
-                                duration: const Duration(milliseconds: 250),
+                                duration: AppMotion.duration(context, AppMotion.normal),
                                 curve: Curves.easeOut)
                             : null,
                         label:
@@ -227,6 +259,7 @@ class _DailyMotivationScreenState extends State<DailyMotivationScreen> {
                 ),
               ],
             ),
+      ),
     );
   }
 }

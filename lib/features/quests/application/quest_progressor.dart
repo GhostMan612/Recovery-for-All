@@ -50,17 +50,34 @@ class QuestProgressor {
   /// Retrieves active quest instances for today.
   Future<List<QuestInstance>> getActiveQuests({DateTime? date}) async {
     final today = dateKey(date);
-    final prefs = await SharedPreferences.getInstance();
-    final raw = prefs.getString('${_keyQuestInstances}_$today');
 
-    if (raw != null) {
-      try {
+    // 1. Try SQLCipher Drift MetaprogressionStates first (headless + encrypted source of truth)
+    try {
+      final metaRow = await database.getMetaprogressionState('active_meta');
+      if (metaRow != null && metaRow.questStatesJson.isNotEmpty) {
+        final map = jsonDecode(metaRow.questStatesJson);
+        if (map is Map<String, dynamic> && map[today] is List) {
+          final list = (map[today] as List<dynamic>)
+              .map((e) => QuestInstance.fromJson(e as Map<String, dynamic>))
+              .toList();
+          if (list.isNotEmpty) return list;
+        }
+      }
+    } catch (_) {}
+
+    // 2. Fallback to SharedPreferences for legacy state hydration
+    try {
+      final prefs = await _safePrefs();
+      final raw = prefs?.getString('${_keyQuestInstances}_$today');
+
+      if (raw != null) {
         final list = (jsonDecode(raw) as List<dynamic>)
             .map((e) => QuestInstance.fromJson(e as Map<String, dynamic>))
             .toList();
+        await _saveInstances(today, list);
         return list;
-      } catch (_) {}
-    }
+      }
+    } catch (_) {}
 
     // Initialize daily rotation deterministically
     final now = date ?? DateTime.now();
@@ -86,15 +103,8 @@ class QuestProgressor {
     final instances = [initialInstance];
     await _saveInstances(today, instances);
 
-    // Sync legacy quest representation for dashboard widget compatibility
-    await prefs.setString(
-      _keyLegacyQuest,
-      jsonEncode({
-        'date': today,
-        'id': _legacyIdFor(def.id),
-        'done': false,
-      }),
-    );
+    // Best-effort sync to legacy SharedPreferences representation
+    await _syncLegacyQuestFlag(today, _legacyIdFor(def.id), false);
 
     return instances;
   }
@@ -153,15 +163,7 @@ class QuestProgressor {
         rewardResult = await coordinator.processAction(questRewardAction);
 
         // Update legacy quest sync
-        final prefs = await SharedPreferences.getInstance();
-        await prefs.setString(
-          _keyLegacyQuest,
-          jsonEncode({
-            'date': today,
-            'id': _legacyIdFor(def.id),
-            'done': true,
-          }),
-        );
+        await _syncLegacyQuestFlag(today, _legacyIdFor(def.id), true);
       } else {
         updated.add(instance.copyWith(currentProgress: newProg));
       }
@@ -239,23 +241,82 @@ class QuestProgressor {
     final result = await coordinator.processAction(questRewardAction);
 
     // Sync legacy representation
-    final prefs = await SharedPreferences.getInstance();
-    await prefs.setString(
-      _keyLegacyQuest,
-      jsonEncode({
-        'date': today,
-        'id': _legacyIdFor(instance.definitionId),
-        'done': true,
-      }),
+    await _syncLegacyQuestFlag(
+      today,
+      _legacyIdFor(instance.definitionId),
+      true,
     );
 
     return result;
   }
 
+  Future<SharedPreferences?> _safePrefs() async {
+    try {
+      return await SharedPreferences.getInstance()
+          .timeout(const Duration(milliseconds: 250));
+    } catch (_) {
+      return null;
+    }
+  }
+
   Future<void> _saveInstances(String today, List<QuestInstance> instances) async {
-    final prefs = await SharedPreferences.getInstance();
-    final raw = jsonEncode(instances.map((q) => q.toJson()).toList());
-    await prefs.setString('${_keyQuestInstances}_$today', raw);
+    final jsonList = instances.map((q) => q.toJson()).toList();
+    final raw = jsonEncode(jsonList);
+
+    try {
+      final existing = await database.getMetaprogressionState('active_meta');
+      Map<String, dynamic> questMap = {};
+      if (existing != null && existing.questStatesJson.isNotEmpty) {
+        try {
+          final decoded = jsonDecode(existing.questStatesJson);
+          if (decoded is Map<String, dynamic>) {
+            questMap = Map<String, dynamic>.from(decoded);
+          }
+        } catch (_) {}
+      }
+      questMap[today] = jsonList;
+      // Keep only the most recent 14 days in questStatesJson.
+      final keys = questMap.keys.toList()..sort();
+      while (keys.length > 14) {
+        questMap.remove(keys.removeAt(0));
+      }
+      await database.upsertMetaprogressionState(MetaprogressionStateRow(
+        id: 'active_meta',
+        unlockedRelicsJson: existing?.unlockedRelicsJson ?? '[]',
+        activeLoadoutJson: existing?.activeLoadoutJson ?? '[]',
+        questStatesJson: jsonEncode(questMap),
+        weeklyArcJson: existing?.weeklyArcJson ?? '{}',
+        statsJson: existing?.statsJson ?? '{}',
+        updatedAtMs: DateTime.now().millisecondsSinceEpoch,
+      ));
+    } catch (_) {}
+
+    try {
+      final prefs = await _safePrefs();
+      if (prefs != null) {
+        await prefs.setString('${_keyQuestInstances}_$today', raw);
+      }
+    } catch (_) {}
+  }
+
+  Future<void> _syncLegacyQuestFlag(
+    String today,
+    String legacyId,
+    bool done,
+  ) async {
+    try {
+      final prefs = await _safePrefs();
+      if (prefs != null) {
+        await prefs.setString(
+          _keyLegacyQuest,
+          jsonEncode({
+            'date': today,
+            'id': legacyId,
+            'done': done,
+          }),
+        );
+      }
+    } catch (_) {}
   }
 
   static String _legacyIdFor(String defId) {

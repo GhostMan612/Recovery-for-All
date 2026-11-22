@@ -24,6 +24,7 @@ import '../core/theme/app_colors.dart';
 import '../services/meeting_finder_service.dart';
 import '../services/recovery_pet_service.dart';
 import 'app_primitives.dart';
+import 'celestial_artwork.dart';
 import '../screens/constellation_canvas_3d.dart';
 import 'recovery_pet_card.dart';
 import 'themed_background.dart';
@@ -292,6 +293,12 @@ class SkyCrown extends StatelessWidget {
         child: Container(
           height: 150,
           color: AppColors.starfield,
+          foregroundDecoration: BoxDecoration(
+            borderRadius: BorderRadius.circular(18),
+            border: Border.all(
+              color: scheme.outlineVariant.withValues(alpha: 0.65),
+            ),
+          ),
           child: Stack(
             fit: StackFit.expand,
             children: [
@@ -299,16 +306,22 @@ class SkyCrown extends StatelessWidget {
                 RecoveryConstellation3DWidget(nodes: nodes.take(24).toList())
               else
                 ThemedBackground(
+                  atmosphere: BackgroundAtmosphere.celestial,
                   enableKenBurns: false,
-                  scrimOpacity: 0.55,
+                  scrimOpacity: 0.42,
                   child: Center(
                     child: Column(
                       mainAxisAlignment: MainAxisAlignment.center,
                       children: [
-                        Icon(Icons.auto_awesome, size: 30, color: scheme.primary),
-                        const SizedBox(height: 8),
+                        const CelestialCompassEmblem(
+                          size: 36,
+                          showMedallion: false,
+                          animate: false,
+                        ),
+                        const SizedBox(height: 6),
                         Text(
                           'Plant your first star — name your sky',
+                          textAlign: TextAlign.center,
                           style: TextStyle(
                             color: scheme.onSurfaceVariant,
                             fontSize: 12,

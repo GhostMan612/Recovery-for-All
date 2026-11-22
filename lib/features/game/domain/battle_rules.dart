@@ -77,21 +77,50 @@ class BattleRules {
       );
     }
 
-    // 4. Handle Standard Tactical Actions
+    // 4. Handle Standard & Unlocked Recovery Tactical Actions
+    final healAmount = 15 + state.bonusHealAmount;
     if (action.type == BattleActionType.takeBreath) {
       focus = math.min(state.maxFocus, focus + 2);
       log('You breathe and center — Focus restored (+2).');
+    } else if (action.type == BattleActionType.haltReset) {
+      final haltHeal = 12 + state.bonusHealAmount;
+      resolve = math.min(state.maxResolve, resolve + haltHeal);
+      shieldActive = true;
+      log('HALT Reset restored +$haltHeal Resolve and raised a Grounding Shield.');
+    } else if (action.type == BattleActionType.sponsorShield) {
+      final spread = action.maxDamage - action.minDamage;
+      final base = spread > 0
+          ? action.minDamage + rng.nextInt(spread + 1)
+          : action.minDamage;
+      final dmg = base + state.bonusAttackDamage;
+      final newHp = math.max(0, monster.currentHp - dmg);
+      monster = monster.copyWith(currentHp: newHp);
+      shieldActive = true;
+      log('${action.name} deals $dmg damage and raises a Grounding Shield!');
+      if (newHp <= 0) {
+        log('The ${monster.name} fades. You stood your ground.');
+        return state.copyWith(
+          phase: BattlePhase.victory,
+          monster: monster,
+          focus: focus,
+          shieldActive: shieldActive,
+          resolve: resolve,
+          battleLog: newLog,
+          lastOutcomeMessage: 'Stood your ground and cleared the hurdle.',
+        );
+      }
     } else if (action.heals) {
-      resolve = math.min(state.maxResolve, resolve + 15);
-      log('15 Resolve restored by ${action.name}.');
+      resolve = math.min(state.maxResolve, resolve + healAmount);
+      log('$healAmount Resolve restored by ${action.name}.');
     } else if (action.shields) {
       shieldActive = true;
       log('Grounding Shield raised.');
     } else {
       final spread = action.maxDamage - action.minDamage;
-      final dmg = spread > 0
+      final base = spread > 0
           ? action.minDamage + rng.nextInt(spread + 1)
           : action.minDamage;
+      final dmg = base + state.bonusAttackDamage;
       final newHp = math.max(0, monster.currentHp - dmg);
       monster = monster.copyWith(currentHp: newHp);
       log('${action.name} deals $dmg damage!');

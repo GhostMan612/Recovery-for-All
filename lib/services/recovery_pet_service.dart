@@ -413,7 +413,7 @@ class RecoveryPetService {
       }
       await prefs.setString(
         _keyEarnDay,
-        '${_todayKey()}:${earned + sparksQuestBonus}',
+        '${_todayKey()}:${earned + bonus}',
       );
       return bonus;
     } catch (_) {
@@ -616,6 +616,34 @@ class RecoveryPetService {
       final prefs = await SharedPreferences.getInstance();
       await _savePet(pet, prefs);
     } catch (_) {}
+  }
+
+  /// Renames the primary companion atomically in Drift and prefs mirror.
+  static Future<RecoveryPet?> renamePet(String rawName) async {
+    final trimmed = rawName.trim();
+    if (trimmed.isEmpty) return null;
+    final safeName = trimmed.length > 24 ? trimmed.substring(0, 24) : trimmed;
+    final pet = await ensureHatched();
+    final updated = pet.copyWith(name: safeName);
+    final db = _db;
+    if (db != null) {
+      try {
+        await db.renamePet(defaultPetId, safeName);
+        await db.addPetEvent(PetEventRow(
+          id: 'pet_event_${DateTime.now().microsecondsSinceEpoch}_rename',
+          petId: defaultPetId,
+          eventType: 'pet_renamed',
+          sparksDelta: 0,
+          timestamp: DateTime.now().millisecondsSinceEpoch,
+          metaJson: jsonEncode({'name': safeName}),
+        ));
+      } catch (_) {}
+    }
+    try {
+      final prefs = await SharedPreferences.getInstance();
+      await _savePet(updated, prefs);
+    } catch (_) {}
+    return updated;
   }
 
   /// Drift stream for reactive UI (R28).
@@ -853,6 +881,7 @@ class RecoveryPetService {
       bond: (pet.bond + bondDelta).clamp(0, 100),
       mood: mood,
       sparks: pet.sparks + grantedSparks + questBonus,
+      lastFedAt: DateTime.now().millisecondsSinceEpoch,
     );
     // R28 atomic: pet + event in one drift transaction (crash-safe)
     final totalSparks = grantedSparks + questBonus;

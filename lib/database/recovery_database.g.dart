@@ -4899,9 +4899,10 @@ class FellowshipSync extends DataClass implements Insertable<FellowshipSync> {
   ///
   /// This is the field that makes the 24-hour cooldown meaningful. The old
   /// cooldown was keyed on `peerAlias`, which is a string the PEER CHOOSES —
-  /// so "BrightOak" became "BrightOak2" and the limit did not apply, and XP was
-  /// farmable at an arbitrary rate. A public key is not caller-forgeable in the
-  /// same way, so the limit now keys on something the peer cannot rename.
+  /// so "BrightOak" became "BrightOak2" defeated the 24-hour limit
+  /// completely. A public key cannot be renamed without regenerating the
+  /// install's identity, so the limit now applies to who you are, not to what
+  /// you typed.
   final String? peerKeyB64;
 
   /// 1 when BOTH sides signed a nonce pair for this handshake, 0 otherwise.
@@ -7604,6 +7605,2035 @@ class CircleOutboxEntriesCompanion extends UpdateCompanion<CircleOutboxEntry> {
   }
 }
 
+class $CravingLogsTable extends CravingLogs
+    with TableInfo<$CravingLogsTable, CravingLogRow> {
+  @override
+  final GeneratedDatabase attachedDatabase;
+  final String? _alias;
+  $CravingLogsTable(this.attachedDatabase, [this._alias]);
+  static const VerificationMeta _idMeta = const VerificationMeta('id');
+  @override
+  late final GeneratedColumn<String> id = GeneratedColumn<String>(
+    'id',
+    aliasedName,
+    false,
+    type: DriftSqlType.string,
+    requiredDuringInsert: true,
+  );
+  static const VerificationMeta _createdAtUtcMsMeta = const VerificationMeta(
+    'createdAtUtcMs',
+  );
+  @override
+  late final GeneratedColumn<int> createdAtUtcMs = GeneratedColumn<int>(
+    'created_at_utc_ms',
+    aliasedName,
+    false,
+    type: DriftSqlType.int,
+    requiredDuringInsert: true,
+  );
+  static const VerificationMeta _substanceMeta = const VerificationMeta(
+    'substance',
+  );
+  @override
+  late final GeneratedColumn<String> substance = GeneratedColumn<String>(
+    'substance',
+    aliasedName,
+    false,
+    type: DriftSqlType.string,
+    requiredDuringInsert: false,
+    defaultValue: const Constant('General'),
+  );
+  static const VerificationMeta _intensityBeforeMeta = const VerificationMeta(
+    'intensityBefore',
+  );
+  @override
+  late final GeneratedColumn<int> intensityBefore = GeneratedColumn<int>(
+    'intensity_before',
+    aliasedName,
+    false,
+    type: DriftSqlType.int,
+    requiredDuringInsert: true,
+  );
+  static const VerificationMeta _intensityAfterMeta = const VerificationMeta(
+    'intensityAfter',
+  );
+  @override
+  late final GeneratedColumn<int> intensityAfter = GeneratedColumn<int>(
+    'intensity_after',
+    aliasedName,
+    true,
+    type: DriftSqlType.int,
+    requiredDuringInsert: false,
+  );
+  static const VerificationMeta _haltFlagsJsonMeta = const VerificationMeta(
+    'haltFlagsJson',
+  );
+  @override
+  late final GeneratedColumn<String> haltFlagsJson = GeneratedColumn<String>(
+    'halt_flags_json',
+    aliasedName,
+    false,
+    type: DriftSqlType.string,
+    requiredDuringInsert: false,
+    defaultValue: const Constant('[]'),
+  );
+  static const VerificationMeta _copingToolMeta = const VerificationMeta(
+    'copingTool',
+  );
+  @override
+  late final GeneratedColumn<String> copingTool = GeneratedColumn<String>(
+    'coping_tool',
+    aliasedName,
+    false,
+    type: DriftSqlType.string,
+    requiredDuringInsert: false,
+    defaultValue: const Constant('urge_surf'),
+  );
+  static const VerificationMeta _surfSecondsMeta = const VerificationMeta(
+    'surfSeconds',
+  );
+  @override
+  late final GeneratedColumn<int> surfSeconds = GeneratedColumn<int>(
+    'surf_seconds',
+    aliasedName,
+    false,
+    type: DriftSqlType.int,
+    requiredDuringInsert: false,
+    defaultValue: const Constant(0),
+  );
+  static const VerificationMeta _noteEncryptedMeta = const VerificationMeta(
+    'noteEncrypted',
+  );
+  @override
+  late final GeneratedColumn<String> noteEncrypted = GeneratedColumn<String>(
+    'note_encrypted',
+    aliasedName,
+    false,
+    type: DriftSqlType.string,
+    requiredDuringInsert: false,
+    defaultValue: const Constant(''),
+  );
+  @override
+  List<GeneratedColumn> get $columns => [
+    id,
+    createdAtUtcMs,
+    substance,
+    intensityBefore,
+    intensityAfter,
+    haltFlagsJson,
+    copingTool,
+    surfSeconds,
+    noteEncrypted,
+  ];
+  @override
+  String get aliasedName => _alias ?? actualTableName;
+  @override
+  String get actualTableName => $name;
+  static const String $name = 'craving_logs';
+  @override
+  VerificationContext validateIntegrity(
+    Insertable<CravingLogRow> instance, {
+    bool isInserting = false,
+  }) {
+    final context = VerificationContext();
+    final data = instance.toColumns(true);
+    if (data.containsKey('id')) {
+      context.handle(_idMeta, id.isAcceptableOrUnknown(data['id']!, _idMeta));
+    } else if (isInserting) {
+      context.missing(_idMeta);
+    }
+    if (data.containsKey('created_at_utc_ms')) {
+      context.handle(
+        _createdAtUtcMsMeta,
+        createdAtUtcMs.isAcceptableOrUnknown(
+          data['created_at_utc_ms']!,
+          _createdAtUtcMsMeta,
+        ),
+      );
+    } else if (isInserting) {
+      context.missing(_createdAtUtcMsMeta);
+    }
+    if (data.containsKey('substance')) {
+      context.handle(
+        _substanceMeta,
+        substance.isAcceptableOrUnknown(data['substance']!, _substanceMeta),
+      );
+    }
+    if (data.containsKey('intensity_before')) {
+      context.handle(
+        _intensityBeforeMeta,
+        intensityBefore.isAcceptableOrUnknown(
+          data['intensity_before']!,
+          _intensityBeforeMeta,
+        ),
+      );
+    } else if (isInserting) {
+      context.missing(_intensityBeforeMeta);
+    }
+    if (data.containsKey('intensity_after')) {
+      context.handle(
+        _intensityAfterMeta,
+        intensityAfter.isAcceptableOrUnknown(
+          data['intensity_after']!,
+          _intensityAfterMeta,
+        ),
+      );
+    }
+    if (data.containsKey('halt_flags_json')) {
+      context.handle(
+        _haltFlagsJsonMeta,
+        haltFlagsJson.isAcceptableOrUnknown(
+          data['halt_flags_json']!,
+          _haltFlagsJsonMeta,
+        ),
+      );
+    }
+    if (data.containsKey('coping_tool')) {
+      context.handle(
+        _copingToolMeta,
+        copingTool.isAcceptableOrUnknown(data['coping_tool']!, _copingToolMeta),
+      );
+    }
+    if (data.containsKey('surf_seconds')) {
+      context.handle(
+        _surfSecondsMeta,
+        surfSeconds.isAcceptableOrUnknown(
+          data['surf_seconds']!,
+          _surfSecondsMeta,
+        ),
+      );
+    }
+    if (data.containsKey('note_encrypted')) {
+      context.handle(
+        _noteEncryptedMeta,
+        noteEncrypted.isAcceptableOrUnknown(
+          data['note_encrypted']!,
+          _noteEncryptedMeta,
+        ),
+      );
+    }
+    return context;
+  }
+
+  @override
+  Set<GeneratedColumn> get $primaryKey => {id};
+  @override
+  CravingLogRow map(Map<String, dynamic> data, {String? tablePrefix}) {
+    final effectivePrefix = tablePrefix != null ? '$tablePrefix.' : '';
+    return CravingLogRow(
+      id: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}id'],
+      )!,
+      createdAtUtcMs: attachedDatabase.typeMapping.read(
+        DriftSqlType.int,
+        data['${effectivePrefix}created_at_utc_ms'],
+      )!,
+      substance: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}substance'],
+      )!,
+      intensityBefore: attachedDatabase.typeMapping.read(
+        DriftSqlType.int,
+        data['${effectivePrefix}intensity_before'],
+      )!,
+      intensityAfter: attachedDatabase.typeMapping.read(
+        DriftSqlType.int,
+        data['${effectivePrefix}intensity_after'],
+      ),
+      haltFlagsJson: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}halt_flags_json'],
+      )!,
+      copingTool: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}coping_tool'],
+      )!,
+      surfSeconds: attachedDatabase.typeMapping.read(
+        DriftSqlType.int,
+        data['${effectivePrefix}surf_seconds'],
+      )!,
+      noteEncrypted: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}note_encrypted'],
+      )!,
+    );
+  }
+
+  @override
+  $CravingLogsTable createAlias(String alias) {
+    return $CravingLogsTable(attachedDatabase, alias);
+  }
+}
+
+class CravingLogRow extends DataClass implements Insertable<CravingLogRow> {
+  final String id;
+  final int createdAtUtcMs;
+  final String substance;
+  final int intensityBefore;
+  final int? intensityAfter;
+  final String haltFlagsJson;
+  final String copingTool;
+  final int surfSeconds;
+  final String noteEncrypted;
+  const CravingLogRow({
+    required this.id,
+    required this.createdAtUtcMs,
+    required this.substance,
+    required this.intensityBefore,
+    this.intensityAfter,
+    required this.haltFlagsJson,
+    required this.copingTool,
+    required this.surfSeconds,
+    required this.noteEncrypted,
+  });
+  @override
+  Map<String, Expression> toColumns(bool nullToAbsent) {
+    final map = <String, Expression>{};
+    map['id'] = Variable<String>(id);
+    map['created_at_utc_ms'] = Variable<int>(createdAtUtcMs);
+    map['substance'] = Variable<String>(substance);
+    map['intensity_before'] = Variable<int>(intensityBefore);
+    if (!nullToAbsent || intensityAfter != null) {
+      map['intensity_after'] = Variable<int>(intensityAfter);
+    }
+    map['halt_flags_json'] = Variable<String>(haltFlagsJson);
+    map['coping_tool'] = Variable<String>(copingTool);
+    map['surf_seconds'] = Variable<int>(surfSeconds);
+    map['note_encrypted'] = Variable<String>(noteEncrypted);
+    return map;
+  }
+
+  CravingLogsCompanion toCompanion(bool nullToAbsent) {
+    return CravingLogsCompanion(
+      id: Value(id),
+      createdAtUtcMs: Value(createdAtUtcMs),
+      substance: Value(substance),
+      intensityBefore: Value(intensityBefore),
+      intensityAfter: intensityAfter == null && nullToAbsent
+          ? const Value.absent()
+          : Value(intensityAfter),
+      haltFlagsJson: Value(haltFlagsJson),
+      copingTool: Value(copingTool),
+      surfSeconds: Value(surfSeconds),
+      noteEncrypted: Value(noteEncrypted),
+    );
+  }
+
+  factory CravingLogRow.fromJson(
+    Map<String, dynamic> json, {
+    ValueSerializer? serializer,
+  }) {
+    serializer ??= driftRuntimeOptions.defaultSerializer;
+    return CravingLogRow(
+      id: serializer.fromJson<String>(json['id']),
+      createdAtUtcMs: serializer.fromJson<int>(json['createdAtUtcMs']),
+      substance: serializer.fromJson<String>(json['substance']),
+      intensityBefore: serializer.fromJson<int>(json['intensityBefore']),
+      intensityAfter: serializer.fromJson<int?>(json['intensityAfter']),
+      haltFlagsJson: serializer.fromJson<String>(json['haltFlagsJson']),
+      copingTool: serializer.fromJson<String>(json['copingTool']),
+      surfSeconds: serializer.fromJson<int>(json['surfSeconds']),
+      noteEncrypted: serializer.fromJson<String>(json['noteEncrypted']),
+    );
+  }
+  @override
+  Map<String, dynamic> toJson({ValueSerializer? serializer}) {
+    serializer ??= driftRuntimeOptions.defaultSerializer;
+    return <String, dynamic>{
+      'id': serializer.toJson<String>(id),
+      'createdAtUtcMs': serializer.toJson<int>(createdAtUtcMs),
+      'substance': serializer.toJson<String>(substance),
+      'intensityBefore': serializer.toJson<int>(intensityBefore),
+      'intensityAfter': serializer.toJson<int?>(intensityAfter),
+      'haltFlagsJson': serializer.toJson<String>(haltFlagsJson),
+      'copingTool': serializer.toJson<String>(copingTool),
+      'surfSeconds': serializer.toJson<int>(surfSeconds),
+      'noteEncrypted': serializer.toJson<String>(noteEncrypted),
+    };
+  }
+
+  CravingLogRow copyWith({
+    String? id,
+    int? createdAtUtcMs,
+    String? substance,
+    int? intensityBefore,
+    Value<int?> intensityAfter = const Value.absent(),
+    String? haltFlagsJson,
+    String? copingTool,
+    int? surfSeconds,
+    String? noteEncrypted,
+  }) => CravingLogRow(
+    id: id ?? this.id,
+    createdAtUtcMs: createdAtUtcMs ?? this.createdAtUtcMs,
+    substance: substance ?? this.substance,
+    intensityBefore: intensityBefore ?? this.intensityBefore,
+    intensityAfter: intensityAfter.present
+        ? intensityAfter.value
+        : this.intensityAfter,
+    haltFlagsJson: haltFlagsJson ?? this.haltFlagsJson,
+    copingTool: copingTool ?? this.copingTool,
+    surfSeconds: surfSeconds ?? this.surfSeconds,
+    noteEncrypted: noteEncrypted ?? this.noteEncrypted,
+  );
+  CravingLogRow copyWithCompanion(CravingLogsCompanion data) {
+    return CravingLogRow(
+      id: data.id.present ? data.id.value : this.id,
+      createdAtUtcMs: data.createdAtUtcMs.present
+          ? data.createdAtUtcMs.value
+          : this.createdAtUtcMs,
+      substance: data.substance.present ? data.substance.value : this.substance,
+      intensityBefore: data.intensityBefore.present
+          ? data.intensityBefore.value
+          : this.intensityBefore,
+      intensityAfter: data.intensityAfter.present
+          ? data.intensityAfter.value
+          : this.intensityAfter,
+      haltFlagsJson: data.haltFlagsJson.present
+          ? data.haltFlagsJson.value
+          : this.haltFlagsJson,
+      copingTool: data.copingTool.present
+          ? data.copingTool.value
+          : this.copingTool,
+      surfSeconds: data.surfSeconds.present
+          ? data.surfSeconds.value
+          : this.surfSeconds,
+      noteEncrypted: data.noteEncrypted.present
+          ? data.noteEncrypted.value
+          : this.noteEncrypted,
+    );
+  }
+
+  @override
+  String toString() {
+    return (StringBuffer('CravingLogRow(')
+          ..write('id: $id, ')
+          ..write('createdAtUtcMs: $createdAtUtcMs, ')
+          ..write('substance: $substance, ')
+          ..write('intensityBefore: $intensityBefore, ')
+          ..write('intensityAfter: $intensityAfter, ')
+          ..write('haltFlagsJson: $haltFlagsJson, ')
+          ..write('copingTool: $copingTool, ')
+          ..write('surfSeconds: $surfSeconds, ')
+          ..write('noteEncrypted: $noteEncrypted')
+          ..write(')'))
+        .toString();
+  }
+
+  @override
+  int get hashCode => Object.hash(
+    id,
+    createdAtUtcMs,
+    substance,
+    intensityBefore,
+    intensityAfter,
+    haltFlagsJson,
+    copingTool,
+    surfSeconds,
+    noteEncrypted,
+  );
+  @override
+  bool operator ==(Object other) =>
+      identical(this, other) ||
+      (other is CravingLogRow &&
+          other.id == this.id &&
+          other.createdAtUtcMs == this.createdAtUtcMs &&
+          other.substance == this.substance &&
+          other.intensityBefore == this.intensityBefore &&
+          other.intensityAfter == this.intensityAfter &&
+          other.haltFlagsJson == this.haltFlagsJson &&
+          other.copingTool == this.copingTool &&
+          other.surfSeconds == this.surfSeconds &&
+          other.noteEncrypted == this.noteEncrypted);
+}
+
+class CravingLogsCompanion extends UpdateCompanion<CravingLogRow> {
+  final Value<String> id;
+  final Value<int> createdAtUtcMs;
+  final Value<String> substance;
+  final Value<int> intensityBefore;
+  final Value<int?> intensityAfter;
+  final Value<String> haltFlagsJson;
+  final Value<String> copingTool;
+  final Value<int> surfSeconds;
+  final Value<String> noteEncrypted;
+  final Value<int> rowid;
+  const CravingLogsCompanion({
+    this.id = const Value.absent(),
+    this.createdAtUtcMs = const Value.absent(),
+    this.substance = const Value.absent(),
+    this.intensityBefore = const Value.absent(),
+    this.intensityAfter = const Value.absent(),
+    this.haltFlagsJson = const Value.absent(),
+    this.copingTool = const Value.absent(),
+    this.surfSeconds = const Value.absent(),
+    this.noteEncrypted = const Value.absent(),
+    this.rowid = const Value.absent(),
+  });
+  CravingLogsCompanion.insert({
+    required String id,
+    required int createdAtUtcMs,
+    this.substance = const Value.absent(),
+    required int intensityBefore,
+    this.intensityAfter = const Value.absent(),
+    this.haltFlagsJson = const Value.absent(),
+    this.copingTool = const Value.absent(),
+    this.surfSeconds = const Value.absent(),
+    this.noteEncrypted = const Value.absent(),
+    this.rowid = const Value.absent(),
+  }) : id = Value(id),
+       createdAtUtcMs = Value(createdAtUtcMs),
+       intensityBefore = Value(intensityBefore);
+  static Insertable<CravingLogRow> custom({
+    Expression<String>? id,
+    Expression<int>? createdAtUtcMs,
+    Expression<String>? substance,
+    Expression<int>? intensityBefore,
+    Expression<int>? intensityAfter,
+    Expression<String>? haltFlagsJson,
+    Expression<String>? copingTool,
+    Expression<int>? surfSeconds,
+    Expression<String>? noteEncrypted,
+    Expression<int>? rowid,
+  }) {
+    return RawValuesInsertable({
+      if (id != null) 'id': id,
+      if (createdAtUtcMs != null) 'created_at_utc_ms': createdAtUtcMs,
+      if (substance != null) 'substance': substance,
+      if (intensityBefore != null) 'intensity_before': intensityBefore,
+      if (intensityAfter != null) 'intensity_after': intensityAfter,
+      if (haltFlagsJson != null) 'halt_flags_json': haltFlagsJson,
+      if (copingTool != null) 'coping_tool': copingTool,
+      if (surfSeconds != null) 'surf_seconds': surfSeconds,
+      if (noteEncrypted != null) 'note_encrypted': noteEncrypted,
+      if (rowid != null) 'rowid': rowid,
+    });
+  }
+
+  CravingLogsCompanion copyWith({
+    Value<String>? id,
+    Value<int>? createdAtUtcMs,
+    Value<String>? substance,
+    Value<int>? intensityBefore,
+    Value<int?>? intensityAfter,
+    Value<String>? haltFlagsJson,
+    Value<String>? copingTool,
+    Value<int>? surfSeconds,
+    Value<String>? noteEncrypted,
+    Value<int>? rowid,
+  }) {
+    return CravingLogsCompanion(
+      id: id ?? this.id,
+      createdAtUtcMs: createdAtUtcMs ?? this.createdAtUtcMs,
+      substance: substance ?? this.substance,
+      intensityBefore: intensityBefore ?? this.intensityBefore,
+      intensityAfter: intensityAfter ?? this.intensityAfter,
+      haltFlagsJson: haltFlagsJson ?? this.haltFlagsJson,
+      copingTool: copingTool ?? this.copingTool,
+      surfSeconds: surfSeconds ?? this.surfSeconds,
+      noteEncrypted: noteEncrypted ?? this.noteEncrypted,
+      rowid: rowid ?? this.rowid,
+    );
+  }
+
+  @override
+  Map<String, Expression> toColumns(bool nullToAbsent) {
+    final map = <String, Expression>{};
+    if (id.present) {
+      map['id'] = Variable<String>(id.value);
+    }
+    if (createdAtUtcMs.present) {
+      map['created_at_utc_ms'] = Variable<int>(createdAtUtcMs.value);
+    }
+    if (substance.present) {
+      map['substance'] = Variable<String>(substance.value);
+    }
+    if (intensityBefore.present) {
+      map['intensity_before'] = Variable<int>(intensityBefore.value);
+    }
+    if (intensityAfter.present) {
+      map['intensity_after'] = Variable<int>(intensityAfter.value);
+    }
+    if (haltFlagsJson.present) {
+      map['halt_flags_json'] = Variable<String>(haltFlagsJson.value);
+    }
+    if (copingTool.present) {
+      map['coping_tool'] = Variable<String>(copingTool.value);
+    }
+    if (surfSeconds.present) {
+      map['surf_seconds'] = Variable<int>(surfSeconds.value);
+    }
+    if (noteEncrypted.present) {
+      map['note_encrypted'] = Variable<String>(noteEncrypted.value);
+    }
+    if (rowid.present) {
+      map['rowid'] = Variable<int>(rowid.value);
+    }
+    return map;
+  }
+
+  @override
+  String toString() {
+    return (StringBuffer('CravingLogsCompanion(')
+          ..write('id: $id, ')
+          ..write('createdAtUtcMs: $createdAtUtcMs, ')
+          ..write('substance: $substance, ')
+          ..write('intensityBefore: $intensityBefore, ')
+          ..write('intensityAfter: $intensityAfter, ')
+          ..write('haltFlagsJson: $haltFlagsJson, ')
+          ..write('copingTool: $copingTool, ')
+          ..write('surfSeconds: $surfSeconds, ')
+          ..write('noteEncrypted: $noteEncrypted, ')
+          ..write('rowid: $rowid')
+          ..write(')'))
+        .toString();
+  }
+}
+
+class $CounterLapsesTable extends CounterLapses
+    with TableInfo<$CounterLapsesTable, CounterLapseRow> {
+  @override
+  final GeneratedDatabase attachedDatabase;
+  final String? _alias;
+  $CounterLapsesTable(this.attachedDatabase, [this._alias]);
+  static const VerificationMeta _idMeta = const VerificationMeta('id');
+  @override
+  late final GeneratedColumn<String> id = GeneratedColumn<String>(
+    'id',
+    aliasedName,
+    false,
+    type: DriftSqlType.string,
+    requiredDuringInsert: true,
+  );
+  static const VerificationMeta _counterIdMeta = const VerificationMeta(
+    'counterId',
+  );
+  @override
+  late final GeneratedColumn<String> counterId = GeneratedColumn<String>(
+    'counter_id',
+    aliasedName,
+    false,
+    type: DriftSqlType.string,
+    requiredDuringInsert: true,
+  );
+  static const VerificationMeta _labelMeta = const VerificationMeta('label');
+  @override
+  late final GeneratedColumn<String> label = GeneratedColumn<String>(
+    'label',
+    aliasedName,
+    false,
+    type: DriftSqlType.string,
+    requiredDuringInsert: true,
+  );
+  static const VerificationMeta _priorStartMsMeta = const VerificationMeta(
+    'priorStartMs',
+  );
+  @override
+  late final GeneratedColumn<int> priorStartMs = GeneratedColumn<int>(
+    'prior_start_ms',
+    aliasedName,
+    false,
+    type: DriftSqlType.int,
+    requiredDuringInsert: true,
+  );
+  static const VerificationMeta _lapseMsMeta = const VerificationMeta(
+    'lapseMs',
+  );
+  @override
+  late final GeneratedColumn<int> lapseMs = GeneratedColumn<int>(
+    'lapse_ms',
+    aliasedName,
+    false,
+    type: DriftSqlType.int,
+    requiredDuringInsert: true,
+  );
+  static const VerificationMeta _priorDaysMeta = const VerificationMeta(
+    'priorDays',
+  );
+  @override
+  late final GeneratedColumn<int> priorDays = GeneratedColumn<int>(
+    'prior_days',
+    aliasedName,
+    false,
+    type: DriftSqlType.int,
+    requiredDuringInsert: true,
+  );
+  static const VerificationMeta _haltFlagsJsonMeta = const VerificationMeta(
+    'haltFlagsJson',
+  );
+  @override
+  late final GeneratedColumn<String> haltFlagsJson = GeneratedColumn<String>(
+    'halt_flags_json',
+    aliasedName,
+    false,
+    type: DriftSqlType.string,
+    requiredDuringInsert: false,
+    defaultValue: const Constant('[]'),
+  );
+  static const VerificationMeta _noteEncryptedMeta = const VerificationMeta(
+    'noteEncrypted',
+  );
+  @override
+  late final GeneratedColumn<String> noteEncrypted = GeneratedColumn<String>(
+    'note_encrypted',
+    aliasedName,
+    false,
+    type: DriftSqlType.string,
+    requiredDuringInsert: false,
+    defaultValue: const Constant(''),
+  );
+  @override
+  List<GeneratedColumn> get $columns => [
+    id,
+    counterId,
+    label,
+    priorStartMs,
+    lapseMs,
+    priorDays,
+    haltFlagsJson,
+    noteEncrypted,
+  ];
+  @override
+  String get aliasedName => _alias ?? actualTableName;
+  @override
+  String get actualTableName => $name;
+  static const String $name = 'counter_lapses';
+  @override
+  VerificationContext validateIntegrity(
+    Insertable<CounterLapseRow> instance, {
+    bool isInserting = false,
+  }) {
+    final context = VerificationContext();
+    final data = instance.toColumns(true);
+    if (data.containsKey('id')) {
+      context.handle(_idMeta, id.isAcceptableOrUnknown(data['id']!, _idMeta));
+    } else if (isInserting) {
+      context.missing(_idMeta);
+    }
+    if (data.containsKey('counter_id')) {
+      context.handle(
+        _counterIdMeta,
+        counterId.isAcceptableOrUnknown(data['counter_id']!, _counterIdMeta),
+      );
+    } else if (isInserting) {
+      context.missing(_counterIdMeta);
+    }
+    if (data.containsKey('label')) {
+      context.handle(
+        _labelMeta,
+        label.isAcceptableOrUnknown(data['label']!, _labelMeta),
+      );
+    } else if (isInserting) {
+      context.missing(_labelMeta);
+    }
+    if (data.containsKey('prior_start_ms')) {
+      context.handle(
+        _priorStartMsMeta,
+        priorStartMs.isAcceptableOrUnknown(
+          data['prior_start_ms']!,
+          _priorStartMsMeta,
+        ),
+      );
+    } else if (isInserting) {
+      context.missing(_priorStartMsMeta);
+    }
+    if (data.containsKey('lapse_ms')) {
+      context.handle(
+        _lapseMsMeta,
+        lapseMs.isAcceptableOrUnknown(data['lapse_ms']!, _lapseMsMeta),
+      );
+    } else if (isInserting) {
+      context.missing(_lapseMsMeta);
+    }
+    if (data.containsKey('prior_days')) {
+      context.handle(
+        _priorDaysMeta,
+        priorDays.isAcceptableOrUnknown(data['prior_days']!, _priorDaysMeta),
+      );
+    } else if (isInserting) {
+      context.missing(_priorDaysMeta);
+    }
+    if (data.containsKey('halt_flags_json')) {
+      context.handle(
+        _haltFlagsJsonMeta,
+        haltFlagsJson.isAcceptableOrUnknown(
+          data['halt_flags_json']!,
+          _haltFlagsJsonMeta,
+        ),
+      );
+    }
+    if (data.containsKey('note_encrypted')) {
+      context.handle(
+        _noteEncryptedMeta,
+        noteEncrypted.isAcceptableOrUnknown(
+          data['note_encrypted']!,
+          _noteEncryptedMeta,
+        ),
+      );
+    }
+    return context;
+  }
+
+  @override
+  Set<GeneratedColumn> get $primaryKey => {id};
+  @override
+  CounterLapseRow map(Map<String, dynamic> data, {String? tablePrefix}) {
+    final effectivePrefix = tablePrefix != null ? '$tablePrefix.' : '';
+    return CounterLapseRow(
+      id: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}id'],
+      )!,
+      counterId: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}counter_id'],
+      )!,
+      label: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}label'],
+      )!,
+      priorStartMs: attachedDatabase.typeMapping.read(
+        DriftSqlType.int,
+        data['${effectivePrefix}prior_start_ms'],
+      )!,
+      lapseMs: attachedDatabase.typeMapping.read(
+        DriftSqlType.int,
+        data['${effectivePrefix}lapse_ms'],
+      )!,
+      priorDays: attachedDatabase.typeMapping.read(
+        DriftSqlType.int,
+        data['${effectivePrefix}prior_days'],
+      )!,
+      haltFlagsJson: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}halt_flags_json'],
+      )!,
+      noteEncrypted: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}note_encrypted'],
+      )!,
+    );
+  }
+
+  @override
+  $CounterLapsesTable createAlias(String alias) {
+    return $CounterLapsesTable(attachedDatabase, alias);
+  }
+}
+
+class CounterLapseRow extends DataClass implements Insertable<CounterLapseRow> {
+  final String id;
+  final String counterId;
+  final String label;
+  final int priorStartMs;
+  final int lapseMs;
+  final int priorDays;
+  final String haltFlagsJson;
+  final String noteEncrypted;
+  const CounterLapseRow({
+    required this.id,
+    required this.counterId,
+    required this.label,
+    required this.priorStartMs,
+    required this.lapseMs,
+    required this.priorDays,
+    required this.haltFlagsJson,
+    required this.noteEncrypted,
+  });
+  @override
+  Map<String, Expression> toColumns(bool nullToAbsent) {
+    final map = <String, Expression>{};
+    map['id'] = Variable<String>(id);
+    map['counter_id'] = Variable<String>(counterId);
+    map['label'] = Variable<String>(label);
+    map['prior_start_ms'] = Variable<int>(priorStartMs);
+    map['lapse_ms'] = Variable<int>(lapseMs);
+    map['prior_days'] = Variable<int>(priorDays);
+    map['halt_flags_json'] = Variable<String>(haltFlagsJson);
+    map['note_encrypted'] = Variable<String>(noteEncrypted);
+    return map;
+  }
+
+  CounterLapsesCompanion toCompanion(bool nullToAbsent) {
+    return CounterLapsesCompanion(
+      id: Value(id),
+      counterId: Value(counterId),
+      label: Value(label),
+      priorStartMs: Value(priorStartMs),
+      lapseMs: Value(lapseMs),
+      priorDays: Value(priorDays),
+      haltFlagsJson: Value(haltFlagsJson),
+      noteEncrypted: Value(noteEncrypted),
+    );
+  }
+
+  factory CounterLapseRow.fromJson(
+    Map<String, dynamic> json, {
+    ValueSerializer? serializer,
+  }) {
+    serializer ??= driftRuntimeOptions.defaultSerializer;
+    return CounterLapseRow(
+      id: serializer.fromJson<String>(json['id']),
+      counterId: serializer.fromJson<String>(json['counterId']),
+      label: serializer.fromJson<String>(json['label']),
+      priorStartMs: serializer.fromJson<int>(json['priorStartMs']),
+      lapseMs: serializer.fromJson<int>(json['lapseMs']),
+      priorDays: serializer.fromJson<int>(json['priorDays']),
+      haltFlagsJson: serializer.fromJson<String>(json['haltFlagsJson']),
+      noteEncrypted: serializer.fromJson<String>(json['noteEncrypted']),
+    );
+  }
+  @override
+  Map<String, dynamic> toJson({ValueSerializer? serializer}) {
+    serializer ??= driftRuntimeOptions.defaultSerializer;
+    return <String, dynamic>{
+      'id': serializer.toJson<String>(id),
+      'counterId': serializer.toJson<String>(counterId),
+      'label': serializer.toJson<String>(label),
+      'priorStartMs': serializer.toJson<int>(priorStartMs),
+      'lapseMs': serializer.toJson<int>(lapseMs),
+      'priorDays': serializer.toJson<int>(priorDays),
+      'haltFlagsJson': serializer.toJson<String>(haltFlagsJson),
+      'noteEncrypted': serializer.toJson<String>(noteEncrypted),
+    };
+  }
+
+  CounterLapseRow copyWith({
+    String? id,
+    String? counterId,
+    String? label,
+    int? priorStartMs,
+    int? lapseMs,
+    int? priorDays,
+    String? haltFlagsJson,
+    String? noteEncrypted,
+  }) => CounterLapseRow(
+    id: id ?? this.id,
+    counterId: counterId ?? this.counterId,
+    label: label ?? this.label,
+    priorStartMs: priorStartMs ?? this.priorStartMs,
+    lapseMs: lapseMs ?? this.lapseMs,
+    priorDays: priorDays ?? this.priorDays,
+    haltFlagsJson: haltFlagsJson ?? this.haltFlagsJson,
+    noteEncrypted: noteEncrypted ?? this.noteEncrypted,
+  );
+  CounterLapseRow copyWithCompanion(CounterLapsesCompanion data) {
+    return CounterLapseRow(
+      id: data.id.present ? data.id.value : this.id,
+      counterId: data.counterId.present ? data.counterId.value : this.counterId,
+      label: data.label.present ? data.label.value : this.label,
+      priorStartMs: data.priorStartMs.present
+          ? data.priorStartMs.value
+          : this.priorStartMs,
+      lapseMs: data.lapseMs.present ? data.lapseMs.value : this.lapseMs,
+      priorDays: data.priorDays.present ? data.priorDays.value : this.priorDays,
+      haltFlagsJson: data.haltFlagsJson.present
+          ? data.haltFlagsJson.value
+          : this.haltFlagsJson,
+      noteEncrypted: data.noteEncrypted.present
+          ? data.noteEncrypted.value
+          : this.noteEncrypted,
+    );
+  }
+
+  @override
+  String toString() {
+    return (StringBuffer('CounterLapseRow(')
+          ..write('id: $id, ')
+          ..write('counterId: $counterId, ')
+          ..write('label: $label, ')
+          ..write('priorStartMs: $priorStartMs, ')
+          ..write('lapseMs: $lapseMs, ')
+          ..write('priorDays: $priorDays, ')
+          ..write('haltFlagsJson: $haltFlagsJson, ')
+          ..write('noteEncrypted: $noteEncrypted')
+          ..write(')'))
+        .toString();
+  }
+
+  @override
+  int get hashCode => Object.hash(
+    id,
+    counterId,
+    label,
+    priorStartMs,
+    lapseMs,
+    priorDays,
+    haltFlagsJson,
+    noteEncrypted,
+  );
+  @override
+  bool operator ==(Object other) =>
+      identical(this, other) ||
+      (other is CounterLapseRow &&
+          other.id == this.id &&
+          other.counterId == this.counterId &&
+          other.label == this.label &&
+          other.priorStartMs == this.priorStartMs &&
+          other.lapseMs == this.lapseMs &&
+          other.priorDays == this.priorDays &&
+          other.haltFlagsJson == this.haltFlagsJson &&
+          other.noteEncrypted == this.noteEncrypted);
+}
+
+class CounterLapsesCompanion extends UpdateCompanion<CounterLapseRow> {
+  final Value<String> id;
+  final Value<String> counterId;
+  final Value<String> label;
+  final Value<int> priorStartMs;
+  final Value<int> lapseMs;
+  final Value<int> priorDays;
+  final Value<String> haltFlagsJson;
+  final Value<String> noteEncrypted;
+  final Value<int> rowid;
+  const CounterLapsesCompanion({
+    this.id = const Value.absent(),
+    this.counterId = const Value.absent(),
+    this.label = const Value.absent(),
+    this.priorStartMs = const Value.absent(),
+    this.lapseMs = const Value.absent(),
+    this.priorDays = const Value.absent(),
+    this.haltFlagsJson = const Value.absent(),
+    this.noteEncrypted = const Value.absent(),
+    this.rowid = const Value.absent(),
+  });
+  CounterLapsesCompanion.insert({
+    required String id,
+    required String counterId,
+    required String label,
+    required int priorStartMs,
+    required int lapseMs,
+    required int priorDays,
+    this.haltFlagsJson = const Value.absent(),
+    this.noteEncrypted = const Value.absent(),
+    this.rowid = const Value.absent(),
+  }) : id = Value(id),
+       counterId = Value(counterId),
+       label = Value(label),
+       priorStartMs = Value(priorStartMs),
+       lapseMs = Value(lapseMs),
+       priorDays = Value(priorDays);
+  static Insertable<CounterLapseRow> custom({
+    Expression<String>? id,
+    Expression<String>? counterId,
+    Expression<String>? label,
+    Expression<int>? priorStartMs,
+    Expression<int>? lapseMs,
+    Expression<int>? priorDays,
+    Expression<String>? haltFlagsJson,
+    Expression<String>? noteEncrypted,
+    Expression<int>? rowid,
+  }) {
+    return RawValuesInsertable({
+      if (id != null) 'id': id,
+      if (counterId != null) 'counter_id': counterId,
+      if (label != null) 'label': label,
+      if (priorStartMs != null) 'prior_start_ms': priorStartMs,
+      if (lapseMs != null) 'lapse_ms': lapseMs,
+      if (priorDays != null) 'prior_days': priorDays,
+      if (haltFlagsJson != null) 'halt_flags_json': haltFlagsJson,
+      if (noteEncrypted != null) 'note_encrypted': noteEncrypted,
+      if (rowid != null) 'rowid': rowid,
+    });
+  }
+
+  CounterLapsesCompanion copyWith({
+    Value<String>? id,
+    Value<String>? counterId,
+    Value<String>? label,
+    Value<int>? priorStartMs,
+    Value<int>? lapseMs,
+    Value<int>? priorDays,
+    Value<String>? haltFlagsJson,
+    Value<String>? noteEncrypted,
+    Value<int>? rowid,
+  }) {
+    return CounterLapsesCompanion(
+      id: id ?? this.id,
+      counterId: counterId ?? this.counterId,
+      label: label ?? this.label,
+      priorStartMs: priorStartMs ?? this.priorStartMs,
+      lapseMs: lapseMs ?? this.lapseMs,
+      priorDays: priorDays ?? this.priorDays,
+      haltFlagsJson: haltFlagsJson ?? this.haltFlagsJson,
+      noteEncrypted: noteEncrypted ?? this.noteEncrypted,
+      rowid: rowid ?? this.rowid,
+    );
+  }
+
+  @override
+  Map<String, Expression> toColumns(bool nullToAbsent) {
+    final map = <String, Expression>{};
+    if (id.present) {
+      map['id'] = Variable<String>(id.value);
+    }
+    if (counterId.present) {
+      map['counter_id'] = Variable<String>(counterId.value);
+    }
+    if (label.present) {
+      map['label'] = Variable<String>(label.value);
+    }
+    if (priorStartMs.present) {
+      map['prior_start_ms'] = Variable<int>(priorStartMs.value);
+    }
+    if (lapseMs.present) {
+      map['lapse_ms'] = Variable<int>(lapseMs.value);
+    }
+    if (priorDays.present) {
+      map['prior_days'] = Variable<int>(priorDays.value);
+    }
+    if (haltFlagsJson.present) {
+      map['halt_flags_json'] = Variable<String>(haltFlagsJson.value);
+    }
+    if (noteEncrypted.present) {
+      map['note_encrypted'] = Variable<String>(noteEncrypted.value);
+    }
+    if (rowid.present) {
+      map['rowid'] = Variable<int>(rowid.value);
+    }
+    return map;
+  }
+
+  @override
+  String toString() {
+    return (StringBuffer('CounterLapsesCompanion(')
+          ..write('id: $id, ')
+          ..write('counterId: $counterId, ')
+          ..write('label: $label, ')
+          ..write('priorStartMs: $priorStartMs, ')
+          ..write('lapseMs: $lapseMs, ')
+          ..write('priorDays: $priorDays, ')
+          ..write('haltFlagsJson: $haltFlagsJson, ')
+          ..write('noteEncrypted: $noteEncrypted, ')
+          ..write('rowid: $rowid')
+          ..write(')'))
+        .toString();
+  }
+}
+
+class $EncryptedWorksheetsTable extends EncryptedWorksheets
+    with TableInfo<$EncryptedWorksheetsTable, EncryptedWorksheetRow> {
+  @override
+  final GeneratedDatabase attachedDatabase;
+  final String? _alias;
+  $EncryptedWorksheetsTable(this.attachedDatabase, [this._alias]);
+  static const VerificationMeta _idMeta = const VerificationMeta('id');
+  @override
+  late final GeneratedColumn<String> id = GeneratedColumn<String>(
+    'id',
+    aliasedName,
+    false,
+    type: DriftSqlType.string,
+    requiredDuringInsert: true,
+  );
+  static const VerificationMeta _categoryMeta = const VerificationMeta(
+    'category',
+  );
+  @override
+  late final GeneratedColumn<String> category = GeneratedColumn<String>(
+    'category',
+    aliasedName,
+    false,
+    type: DriftSqlType.string,
+    requiredDuringInsert: true,
+  );
+  static const VerificationMeta _completedMeta = const VerificationMeta(
+    'completed',
+  );
+  @override
+  late final GeneratedColumn<bool> completed = GeneratedColumn<bool>(
+    'completed',
+    aliasedName,
+    false,
+    type: DriftSqlType.bool,
+    requiredDuringInsert: false,
+    defaultConstraints: GeneratedColumn.constraintIsAlways(
+      'CHECK ("completed" IN (0, 1))',
+    ),
+    defaultValue: const Constant(false),
+  );
+  static const VerificationMeta _updatedAtMsMeta = const VerificationMeta(
+    'updatedAtMs',
+  );
+  @override
+  late final GeneratedColumn<int> updatedAtMs = GeneratedColumn<int>(
+    'updated_at_ms',
+    aliasedName,
+    false,
+    type: DriftSqlType.int,
+    requiredDuringInsert: true,
+  );
+  static const VerificationMeta _payloadEncryptedMeta = const VerificationMeta(
+    'payloadEncrypted',
+  );
+  @override
+  late final GeneratedColumn<String> payloadEncrypted = GeneratedColumn<String>(
+    'payload_encrypted',
+    aliasedName,
+    false,
+    type: DriftSqlType.string,
+    requiredDuringInsert: false,
+    defaultValue: const Constant(''),
+  );
+  static const VerificationMeta _signOffJsonMeta = const VerificationMeta(
+    'signOffJson',
+  );
+  @override
+  late final GeneratedColumn<String> signOffJson = GeneratedColumn<String>(
+    'sign_off_json',
+    aliasedName,
+    true,
+    type: DriftSqlType.string,
+    requiredDuringInsert: false,
+  );
+  @override
+  List<GeneratedColumn> get $columns => [
+    id,
+    category,
+    completed,
+    updatedAtMs,
+    payloadEncrypted,
+    signOffJson,
+  ];
+  @override
+  String get aliasedName => _alias ?? actualTableName;
+  @override
+  String get actualTableName => $name;
+  static const String $name = 'encrypted_worksheets';
+  @override
+  VerificationContext validateIntegrity(
+    Insertable<EncryptedWorksheetRow> instance, {
+    bool isInserting = false,
+  }) {
+    final context = VerificationContext();
+    final data = instance.toColumns(true);
+    if (data.containsKey('id')) {
+      context.handle(_idMeta, id.isAcceptableOrUnknown(data['id']!, _idMeta));
+    } else if (isInserting) {
+      context.missing(_idMeta);
+    }
+    if (data.containsKey('category')) {
+      context.handle(
+        _categoryMeta,
+        category.isAcceptableOrUnknown(data['category']!, _categoryMeta),
+      );
+    } else if (isInserting) {
+      context.missing(_categoryMeta);
+    }
+    if (data.containsKey('completed')) {
+      context.handle(
+        _completedMeta,
+        completed.isAcceptableOrUnknown(data['completed']!, _completedMeta),
+      );
+    }
+    if (data.containsKey('updated_at_ms')) {
+      context.handle(
+        _updatedAtMsMeta,
+        updatedAtMs.isAcceptableOrUnknown(
+          data['updated_at_ms']!,
+          _updatedAtMsMeta,
+        ),
+      );
+    } else if (isInserting) {
+      context.missing(_updatedAtMsMeta);
+    }
+    if (data.containsKey('payload_encrypted')) {
+      context.handle(
+        _payloadEncryptedMeta,
+        payloadEncrypted.isAcceptableOrUnknown(
+          data['payload_encrypted']!,
+          _payloadEncryptedMeta,
+        ),
+      );
+    }
+    if (data.containsKey('sign_off_json')) {
+      context.handle(
+        _signOffJsonMeta,
+        signOffJson.isAcceptableOrUnknown(
+          data['sign_off_json']!,
+          _signOffJsonMeta,
+        ),
+      );
+    }
+    return context;
+  }
+
+  @override
+  Set<GeneratedColumn> get $primaryKey => {id};
+  @override
+  EncryptedWorksheetRow map(Map<String, dynamic> data, {String? tablePrefix}) {
+    final effectivePrefix = tablePrefix != null ? '$tablePrefix.' : '';
+    return EncryptedWorksheetRow(
+      id: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}id'],
+      )!,
+      category: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}category'],
+      )!,
+      completed: attachedDatabase.typeMapping.read(
+        DriftSqlType.bool,
+        data['${effectivePrefix}completed'],
+      )!,
+      updatedAtMs: attachedDatabase.typeMapping.read(
+        DriftSqlType.int,
+        data['${effectivePrefix}updated_at_ms'],
+      )!,
+      payloadEncrypted: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}payload_encrypted'],
+      )!,
+      signOffJson: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}sign_off_json'],
+      ),
+    );
+  }
+
+  @override
+  $EncryptedWorksheetsTable createAlias(String alias) {
+    return $EncryptedWorksheetsTable(attachedDatabase, alias);
+  }
+}
+
+class EncryptedWorksheetRow extends DataClass
+    implements Insertable<EncryptedWorksheetRow> {
+  final String id;
+  final String category;
+  final bool completed;
+  final int updatedAtMs;
+  final String payloadEncrypted;
+  final String? signOffJson;
+  const EncryptedWorksheetRow({
+    required this.id,
+    required this.category,
+    required this.completed,
+    required this.updatedAtMs,
+    required this.payloadEncrypted,
+    this.signOffJson,
+  });
+  @override
+  Map<String, Expression> toColumns(bool nullToAbsent) {
+    final map = <String, Expression>{};
+    map['id'] = Variable<String>(id);
+    map['category'] = Variable<String>(category);
+    map['completed'] = Variable<bool>(completed);
+    map['updated_at_ms'] = Variable<int>(updatedAtMs);
+    map['payload_encrypted'] = Variable<String>(payloadEncrypted);
+    if (!nullToAbsent || signOffJson != null) {
+      map['sign_off_json'] = Variable<String>(signOffJson);
+    }
+    return map;
+  }
+
+  EncryptedWorksheetsCompanion toCompanion(bool nullToAbsent) {
+    return EncryptedWorksheetsCompanion(
+      id: Value(id),
+      category: Value(category),
+      completed: Value(completed),
+      updatedAtMs: Value(updatedAtMs),
+      payloadEncrypted: Value(payloadEncrypted),
+      signOffJson: signOffJson == null && nullToAbsent
+          ? const Value.absent()
+          : Value(signOffJson),
+    );
+  }
+
+  factory EncryptedWorksheetRow.fromJson(
+    Map<String, dynamic> json, {
+    ValueSerializer? serializer,
+  }) {
+    serializer ??= driftRuntimeOptions.defaultSerializer;
+    return EncryptedWorksheetRow(
+      id: serializer.fromJson<String>(json['id']),
+      category: serializer.fromJson<String>(json['category']),
+      completed: serializer.fromJson<bool>(json['completed']),
+      updatedAtMs: serializer.fromJson<int>(json['updatedAtMs']),
+      payloadEncrypted: serializer.fromJson<String>(json['payloadEncrypted']),
+      signOffJson: serializer.fromJson<String?>(json['signOffJson']),
+    );
+  }
+  @override
+  Map<String, dynamic> toJson({ValueSerializer? serializer}) {
+    serializer ??= driftRuntimeOptions.defaultSerializer;
+    return <String, dynamic>{
+      'id': serializer.toJson<String>(id),
+      'category': serializer.toJson<String>(category),
+      'completed': serializer.toJson<bool>(completed),
+      'updatedAtMs': serializer.toJson<int>(updatedAtMs),
+      'payloadEncrypted': serializer.toJson<String>(payloadEncrypted),
+      'signOffJson': serializer.toJson<String?>(signOffJson),
+    };
+  }
+
+  EncryptedWorksheetRow copyWith({
+    String? id,
+    String? category,
+    bool? completed,
+    int? updatedAtMs,
+    String? payloadEncrypted,
+    Value<String?> signOffJson = const Value.absent(),
+  }) => EncryptedWorksheetRow(
+    id: id ?? this.id,
+    category: category ?? this.category,
+    completed: completed ?? this.completed,
+    updatedAtMs: updatedAtMs ?? this.updatedAtMs,
+    payloadEncrypted: payloadEncrypted ?? this.payloadEncrypted,
+    signOffJson: signOffJson.present ? signOffJson.value : this.signOffJson,
+  );
+  EncryptedWorksheetRow copyWithCompanion(EncryptedWorksheetsCompanion data) {
+    return EncryptedWorksheetRow(
+      id: data.id.present ? data.id.value : this.id,
+      category: data.category.present ? data.category.value : this.category,
+      completed: data.completed.present ? data.completed.value : this.completed,
+      updatedAtMs: data.updatedAtMs.present
+          ? data.updatedAtMs.value
+          : this.updatedAtMs,
+      payloadEncrypted: data.payloadEncrypted.present
+          ? data.payloadEncrypted.value
+          : this.payloadEncrypted,
+      signOffJson: data.signOffJson.present
+          ? data.signOffJson.value
+          : this.signOffJson,
+    );
+  }
+
+  @override
+  String toString() {
+    return (StringBuffer('EncryptedWorksheetRow(')
+          ..write('id: $id, ')
+          ..write('category: $category, ')
+          ..write('completed: $completed, ')
+          ..write('updatedAtMs: $updatedAtMs, ')
+          ..write('payloadEncrypted: $payloadEncrypted, ')
+          ..write('signOffJson: $signOffJson')
+          ..write(')'))
+        .toString();
+  }
+
+  @override
+  int get hashCode => Object.hash(
+    id,
+    category,
+    completed,
+    updatedAtMs,
+    payloadEncrypted,
+    signOffJson,
+  );
+  @override
+  bool operator ==(Object other) =>
+      identical(this, other) ||
+      (other is EncryptedWorksheetRow &&
+          other.id == this.id &&
+          other.category == this.category &&
+          other.completed == this.completed &&
+          other.updatedAtMs == this.updatedAtMs &&
+          other.payloadEncrypted == this.payloadEncrypted &&
+          other.signOffJson == this.signOffJson);
+}
+
+class EncryptedWorksheetsCompanion
+    extends UpdateCompanion<EncryptedWorksheetRow> {
+  final Value<String> id;
+  final Value<String> category;
+  final Value<bool> completed;
+  final Value<int> updatedAtMs;
+  final Value<String> payloadEncrypted;
+  final Value<String?> signOffJson;
+  final Value<int> rowid;
+  const EncryptedWorksheetsCompanion({
+    this.id = const Value.absent(),
+    this.category = const Value.absent(),
+    this.completed = const Value.absent(),
+    this.updatedAtMs = const Value.absent(),
+    this.payloadEncrypted = const Value.absent(),
+    this.signOffJson = const Value.absent(),
+    this.rowid = const Value.absent(),
+  });
+  EncryptedWorksheetsCompanion.insert({
+    required String id,
+    required String category,
+    this.completed = const Value.absent(),
+    required int updatedAtMs,
+    this.payloadEncrypted = const Value.absent(),
+    this.signOffJson = const Value.absent(),
+    this.rowid = const Value.absent(),
+  }) : id = Value(id),
+       category = Value(category),
+       updatedAtMs = Value(updatedAtMs);
+  static Insertable<EncryptedWorksheetRow> custom({
+    Expression<String>? id,
+    Expression<String>? category,
+    Expression<bool>? completed,
+    Expression<int>? updatedAtMs,
+    Expression<String>? payloadEncrypted,
+    Expression<String>? signOffJson,
+    Expression<int>? rowid,
+  }) {
+    return RawValuesInsertable({
+      if (id != null) 'id': id,
+      if (category != null) 'category': category,
+      if (completed != null) 'completed': completed,
+      if (updatedAtMs != null) 'updated_at_ms': updatedAtMs,
+      if (payloadEncrypted != null) 'payload_encrypted': payloadEncrypted,
+      if (signOffJson != null) 'sign_off_json': signOffJson,
+      if (rowid != null) 'rowid': rowid,
+    });
+  }
+
+  EncryptedWorksheetsCompanion copyWith({
+    Value<String>? id,
+    Value<String>? category,
+    Value<bool>? completed,
+    Value<int>? updatedAtMs,
+    Value<String>? payloadEncrypted,
+    Value<String?>? signOffJson,
+    Value<int>? rowid,
+  }) {
+    return EncryptedWorksheetsCompanion(
+      id: id ?? this.id,
+      category: category ?? this.category,
+      completed: completed ?? this.completed,
+      updatedAtMs: updatedAtMs ?? this.updatedAtMs,
+      payloadEncrypted: payloadEncrypted ?? this.payloadEncrypted,
+      signOffJson: signOffJson ?? this.signOffJson,
+      rowid: rowid ?? this.rowid,
+    );
+  }
+
+  @override
+  Map<String, Expression> toColumns(bool nullToAbsent) {
+    final map = <String, Expression>{};
+    if (id.present) {
+      map['id'] = Variable<String>(id.value);
+    }
+    if (category.present) {
+      map['category'] = Variable<String>(category.value);
+    }
+    if (completed.present) {
+      map['completed'] = Variable<bool>(completed.value);
+    }
+    if (updatedAtMs.present) {
+      map['updated_at_ms'] = Variable<int>(updatedAtMs.value);
+    }
+    if (payloadEncrypted.present) {
+      map['payload_encrypted'] = Variable<String>(payloadEncrypted.value);
+    }
+    if (signOffJson.present) {
+      map['sign_off_json'] = Variable<String>(signOffJson.value);
+    }
+    if (rowid.present) {
+      map['rowid'] = Variable<int>(rowid.value);
+    }
+    return map;
+  }
+
+  @override
+  String toString() {
+    return (StringBuffer('EncryptedWorksheetsCompanion(')
+          ..write('id: $id, ')
+          ..write('category: $category, ')
+          ..write('completed: $completed, ')
+          ..write('updatedAtMs: $updatedAtMs, ')
+          ..write('payloadEncrypted: $payloadEncrypted, ')
+          ..write('signOffJson: $signOffJson, ')
+          ..write('rowid: $rowid')
+          ..write(')'))
+        .toString();
+  }
+}
+
+class $MetaprogressionStatesTable extends MetaprogressionStates
+    with TableInfo<$MetaprogressionStatesTable, MetaprogressionStateRow> {
+  @override
+  final GeneratedDatabase attachedDatabase;
+  final String? _alias;
+  $MetaprogressionStatesTable(this.attachedDatabase, [this._alias]);
+  static const VerificationMeta _idMeta = const VerificationMeta('id');
+  @override
+  late final GeneratedColumn<String> id = GeneratedColumn<String>(
+    'id',
+    aliasedName,
+    false,
+    type: DriftSqlType.string,
+    requiredDuringInsert: true,
+  );
+  static const VerificationMeta _unlockedRelicsJsonMeta =
+      const VerificationMeta('unlockedRelicsJson');
+  @override
+  late final GeneratedColumn<String> unlockedRelicsJson =
+      GeneratedColumn<String>(
+        'unlocked_relics_json',
+        aliasedName,
+        false,
+        type: DriftSqlType.string,
+        requiredDuringInsert: false,
+        defaultValue: const Constant('[]'),
+      );
+  static const VerificationMeta _activeLoadoutJsonMeta = const VerificationMeta(
+    'activeLoadoutJson',
+  );
+  @override
+  late final GeneratedColumn<String> activeLoadoutJson =
+      GeneratedColumn<String>(
+        'active_loadout_json',
+        aliasedName,
+        false,
+        type: DriftSqlType.string,
+        requiredDuringInsert: false,
+        defaultValue: const Constant('[]'),
+      );
+  static const VerificationMeta _questStatesJsonMeta = const VerificationMeta(
+    'questStatesJson',
+  );
+  @override
+  late final GeneratedColumn<String> questStatesJson = GeneratedColumn<String>(
+    'quest_states_json',
+    aliasedName,
+    false,
+    type: DriftSqlType.string,
+    requiredDuringInsert: false,
+    defaultValue: const Constant('{}'),
+  );
+  static const VerificationMeta _weeklyArcJsonMeta = const VerificationMeta(
+    'weeklyArcJson',
+  );
+  @override
+  late final GeneratedColumn<String> weeklyArcJson = GeneratedColumn<String>(
+    'weekly_arc_json',
+    aliasedName,
+    false,
+    type: DriftSqlType.string,
+    requiredDuringInsert: false,
+    defaultValue: const Constant('{}'),
+  );
+  static const VerificationMeta _statsJsonMeta = const VerificationMeta(
+    'statsJson',
+  );
+  @override
+  late final GeneratedColumn<String> statsJson = GeneratedColumn<String>(
+    'stats_json',
+    aliasedName,
+    false,
+    type: DriftSqlType.string,
+    requiredDuringInsert: false,
+    defaultValue: const Constant('{}'),
+  );
+  static const VerificationMeta _updatedAtMsMeta = const VerificationMeta(
+    'updatedAtMs',
+  );
+  @override
+  late final GeneratedColumn<int> updatedAtMs = GeneratedColumn<int>(
+    'updated_at_ms',
+    aliasedName,
+    false,
+    type: DriftSqlType.int,
+    requiredDuringInsert: true,
+  );
+  @override
+  List<GeneratedColumn> get $columns => [
+    id,
+    unlockedRelicsJson,
+    activeLoadoutJson,
+    questStatesJson,
+    weeklyArcJson,
+    statsJson,
+    updatedAtMs,
+  ];
+  @override
+  String get aliasedName => _alias ?? actualTableName;
+  @override
+  String get actualTableName => $name;
+  static const String $name = 'metaprogression_states';
+  @override
+  VerificationContext validateIntegrity(
+    Insertable<MetaprogressionStateRow> instance, {
+    bool isInserting = false,
+  }) {
+    final context = VerificationContext();
+    final data = instance.toColumns(true);
+    if (data.containsKey('id')) {
+      context.handle(_idMeta, id.isAcceptableOrUnknown(data['id']!, _idMeta));
+    } else if (isInserting) {
+      context.missing(_idMeta);
+    }
+    if (data.containsKey('unlocked_relics_json')) {
+      context.handle(
+        _unlockedRelicsJsonMeta,
+        unlockedRelicsJson.isAcceptableOrUnknown(
+          data['unlocked_relics_json']!,
+          _unlockedRelicsJsonMeta,
+        ),
+      );
+    }
+    if (data.containsKey('active_loadout_json')) {
+      context.handle(
+        _activeLoadoutJsonMeta,
+        activeLoadoutJson.isAcceptableOrUnknown(
+          data['active_loadout_json']!,
+          _activeLoadoutJsonMeta,
+        ),
+      );
+    }
+    if (data.containsKey('quest_states_json')) {
+      context.handle(
+        _questStatesJsonMeta,
+        questStatesJson.isAcceptableOrUnknown(
+          data['quest_states_json']!,
+          _questStatesJsonMeta,
+        ),
+      );
+    }
+    if (data.containsKey('weekly_arc_json')) {
+      context.handle(
+        _weeklyArcJsonMeta,
+        weeklyArcJson.isAcceptableOrUnknown(
+          data['weekly_arc_json']!,
+          _weeklyArcJsonMeta,
+        ),
+      );
+    }
+    if (data.containsKey('stats_json')) {
+      context.handle(
+        _statsJsonMeta,
+        statsJson.isAcceptableOrUnknown(data['stats_json']!, _statsJsonMeta),
+      );
+    }
+    if (data.containsKey('updated_at_ms')) {
+      context.handle(
+        _updatedAtMsMeta,
+        updatedAtMs.isAcceptableOrUnknown(
+          data['updated_at_ms']!,
+          _updatedAtMsMeta,
+        ),
+      );
+    } else if (isInserting) {
+      context.missing(_updatedAtMsMeta);
+    }
+    return context;
+  }
+
+  @override
+  Set<GeneratedColumn> get $primaryKey => {id};
+  @override
+  MetaprogressionStateRow map(
+    Map<String, dynamic> data, {
+    String? tablePrefix,
+  }) {
+    final effectivePrefix = tablePrefix != null ? '$tablePrefix.' : '';
+    return MetaprogressionStateRow(
+      id: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}id'],
+      )!,
+      unlockedRelicsJson: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}unlocked_relics_json'],
+      )!,
+      activeLoadoutJson: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}active_loadout_json'],
+      )!,
+      questStatesJson: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}quest_states_json'],
+      )!,
+      weeklyArcJson: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}weekly_arc_json'],
+      )!,
+      statsJson: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}stats_json'],
+      )!,
+      updatedAtMs: attachedDatabase.typeMapping.read(
+        DriftSqlType.int,
+        data['${effectivePrefix}updated_at_ms'],
+      )!,
+    );
+  }
+
+  @override
+  $MetaprogressionStatesTable createAlias(String alias) {
+    return $MetaprogressionStatesTable(attachedDatabase, alias);
+  }
+}
+
+class MetaprogressionStateRow extends DataClass
+    implements Insertable<MetaprogressionStateRow> {
+  final String id;
+  final String unlockedRelicsJson;
+  final String activeLoadoutJson;
+  final String questStatesJson;
+  final String weeklyArcJson;
+  final String statsJson;
+  final int updatedAtMs;
+  const MetaprogressionStateRow({
+    required this.id,
+    required this.unlockedRelicsJson,
+    required this.activeLoadoutJson,
+    required this.questStatesJson,
+    required this.weeklyArcJson,
+    required this.statsJson,
+    required this.updatedAtMs,
+  });
+  @override
+  Map<String, Expression> toColumns(bool nullToAbsent) {
+    final map = <String, Expression>{};
+    map['id'] = Variable<String>(id);
+    map['unlocked_relics_json'] = Variable<String>(unlockedRelicsJson);
+    map['active_loadout_json'] = Variable<String>(activeLoadoutJson);
+    map['quest_states_json'] = Variable<String>(questStatesJson);
+    map['weekly_arc_json'] = Variable<String>(weeklyArcJson);
+    map['stats_json'] = Variable<String>(statsJson);
+    map['updated_at_ms'] = Variable<int>(updatedAtMs);
+    return map;
+  }
+
+  MetaprogressionStatesCompanion toCompanion(bool nullToAbsent) {
+    return MetaprogressionStatesCompanion(
+      id: Value(id),
+      unlockedRelicsJson: Value(unlockedRelicsJson),
+      activeLoadoutJson: Value(activeLoadoutJson),
+      questStatesJson: Value(questStatesJson),
+      weeklyArcJson: Value(weeklyArcJson),
+      statsJson: Value(statsJson),
+      updatedAtMs: Value(updatedAtMs),
+    );
+  }
+
+  factory MetaprogressionStateRow.fromJson(
+    Map<String, dynamic> json, {
+    ValueSerializer? serializer,
+  }) {
+    serializer ??= driftRuntimeOptions.defaultSerializer;
+    return MetaprogressionStateRow(
+      id: serializer.fromJson<String>(json['id']),
+      unlockedRelicsJson: serializer.fromJson<String>(
+        json['unlockedRelicsJson'],
+      ),
+      activeLoadoutJson: serializer.fromJson<String>(json['activeLoadoutJson']),
+      questStatesJson: serializer.fromJson<String>(json['questStatesJson']),
+      weeklyArcJson: serializer.fromJson<String>(json['weeklyArcJson']),
+      statsJson: serializer.fromJson<String>(json['statsJson']),
+      updatedAtMs: serializer.fromJson<int>(json['updatedAtMs']),
+    );
+  }
+  @override
+  Map<String, dynamic> toJson({ValueSerializer? serializer}) {
+    serializer ??= driftRuntimeOptions.defaultSerializer;
+    return <String, dynamic>{
+      'id': serializer.toJson<String>(id),
+      'unlockedRelicsJson': serializer.toJson<String>(unlockedRelicsJson),
+      'activeLoadoutJson': serializer.toJson<String>(activeLoadoutJson),
+      'questStatesJson': serializer.toJson<String>(questStatesJson),
+      'weeklyArcJson': serializer.toJson<String>(weeklyArcJson),
+      'statsJson': serializer.toJson<String>(statsJson),
+      'updatedAtMs': serializer.toJson<int>(updatedAtMs),
+    };
+  }
+
+  MetaprogressionStateRow copyWith({
+    String? id,
+    String? unlockedRelicsJson,
+    String? activeLoadoutJson,
+    String? questStatesJson,
+    String? weeklyArcJson,
+    String? statsJson,
+    int? updatedAtMs,
+  }) => MetaprogressionStateRow(
+    id: id ?? this.id,
+    unlockedRelicsJson: unlockedRelicsJson ?? this.unlockedRelicsJson,
+    activeLoadoutJson: activeLoadoutJson ?? this.activeLoadoutJson,
+    questStatesJson: questStatesJson ?? this.questStatesJson,
+    weeklyArcJson: weeklyArcJson ?? this.weeklyArcJson,
+    statsJson: statsJson ?? this.statsJson,
+    updatedAtMs: updatedAtMs ?? this.updatedAtMs,
+  );
+  MetaprogressionStateRow copyWithCompanion(
+    MetaprogressionStatesCompanion data,
+  ) {
+    return MetaprogressionStateRow(
+      id: data.id.present ? data.id.value : this.id,
+      unlockedRelicsJson: data.unlockedRelicsJson.present
+          ? data.unlockedRelicsJson.value
+          : this.unlockedRelicsJson,
+      activeLoadoutJson: data.activeLoadoutJson.present
+          ? data.activeLoadoutJson.value
+          : this.activeLoadoutJson,
+      questStatesJson: data.questStatesJson.present
+          ? data.questStatesJson.value
+          : this.questStatesJson,
+      weeklyArcJson: data.weeklyArcJson.present
+          ? data.weeklyArcJson.value
+          : this.weeklyArcJson,
+      statsJson: data.statsJson.present ? data.statsJson.value : this.statsJson,
+      updatedAtMs: data.updatedAtMs.present
+          ? data.updatedAtMs.value
+          : this.updatedAtMs,
+    );
+  }
+
+  @override
+  String toString() {
+    return (StringBuffer('MetaprogressionStateRow(')
+          ..write('id: $id, ')
+          ..write('unlockedRelicsJson: $unlockedRelicsJson, ')
+          ..write('activeLoadoutJson: $activeLoadoutJson, ')
+          ..write('questStatesJson: $questStatesJson, ')
+          ..write('weeklyArcJson: $weeklyArcJson, ')
+          ..write('statsJson: $statsJson, ')
+          ..write('updatedAtMs: $updatedAtMs')
+          ..write(')'))
+        .toString();
+  }
+
+  @override
+  int get hashCode => Object.hash(
+    id,
+    unlockedRelicsJson,
+    activeLoadoutJson,
+    questStatesJson,
+    weeklyArcJson,
+    statsJson,
+    updatedAtMs,
+  );
+  @override
+  bool operator ==(Object other) =>
+      identical(this, other) ||
+      (other is MetaprogressionStateRow &&
+          other.id == this.id &&
+          other.unlockedRelicsJson == this.unlockedRelicsJson &&
+          other.activeLoadoutJson == this.activeLoadoutJson &&
+          other.questStatesJson == this.questStatesJson &&
+          other.weeklyArcJson == this.weeklyArcJson &&
+          other.statsJson == this.statsJson &&
+          other.updatedAtMs == this.updatedAtMs);
+}
+
+class MetaprogressionStatesCompanion
+    extends UpdateCompanion<MetaprogressionStateRow> {
+  final Value<String> id;
+  final Value<String> unlockedRelicsJson;
+  final Value<String> activeLoadoutJson;
+  final Value<String> questStatesJson;
+  final Value<String> weeklyArcJson;
+  final Value<String> statsJson;
+  final Value<int> updatedAtMs;
+  final Value<int> rowid;
+  const MetaprogressionStatesCompanion({
+    this.id = const Value.absent(),
+    this.unlockedRelicsJson = const Value.absent(),
+    this.activeLoadoutJson = const Value.absent(),
+    this.questStatesJson = const Value.absent(),
+    this.weeklyArcJson = const Value.absent(),
+    this.statsJson = const Value.absent(),
+    this.updatedAtMs = const Value.absent(),
+    this.rowid = const Value.absent(),
+  });
+  MetaprogressionStatesCompanion.insert({
+    required String id,
+    this.unlockedRelicsJson = const Value.absent(),
+    this.activeLoadoutJson = const Value.absent(),
+    this.questStatesJson = const Value.absent(),
+    this.weeklyArcJson = const Value.absent(),
+    this.statsJson = const Value.absent(),
+    required int updatedAtMs,
+    this.rowid = const Value.absent(),
+  }) : id = Value(id),
+       updatedAtMs = Value(updatedAtMs);
+  static Insertable<MetaprogressionStateRow> custom({
+    Expression<String>? id,
+    Expression<String>? unlockedRelicsJson,
+    Expression<String>? activeLoadoutJson,
+    Expression<String>? questStatesJson,
+    Expression<String>? weeklyArcJson,
+    Expression<String>? statsJson,
+    Expression<int>? updatedAtMs,
+    Expression<int>? rowid,
+  }) {
+    return RawValuesInsertable({
+      if (id != null) 'id': id,
+      if (unlockedRelicsJson != null)
+        'unlocked_relics_json': unlockedRelicsJson,
+      if (activeLoadoutJson != null) 'active_loadout_json': activeLoadoutJson,
+      if (questStatesJson != null) 'quest_states_json': questStatesJson,
+      if (weeklyArcJson != null) 'weekly_arc_json': weeklyArcJson,
+      if (statsJson != null) 'stats_json': statsJson,
+      if (updatedAtMs != null) 'updated_at_ms': updatedAtMs,
+      if (rowid != null) 'rowid': rowid,
+    });
+  }
+
+  MetaprogressionStatesCompanion copyWith({
+    Value<String>? id,
+    Value<String>? unlockedRelicsJson,
+    Value<String>? activeLoadoutJson,
+    Value<String>? questStatesJson,
+    Value<String>? weeklyArcJson,
+    Value<String>? statsJson,
+    Value<int>? updatedAtMs,
+    Value<int>? rowid,
+  }) {
+    return MetaprogressionStatesCompanion(
+      id: id ?? this.id,
+      unlockedRelicsJson: unlockedRelicsJson ?? this.unlockedRelicsJson,
+      activeLoadoutJson: activeLoadoutJson ?? this.activeLoadoutJson,
+      questStatesJson: questStatesJson ?? this.questStatesJson,
+      weeklyArcJson: weeklyArcJson ?? this.weeklyArcJson,
+      statsJson: statsJson ?? this.statsJson,
+      updatedAtMs: updatedAtMs ?? this.updatedAtMs,
+      rowid: rowid ?? this.rowid,
+    );
+  }
+
+  @override
+  Map<String, Expression> toColumns(bool nullToAbsent) {
+    final map = <String, Expression>{};
+    if (id.present) {
+      map['id'] = Variable<String>(id.value);
+    }
+    if (unlockedRelicsJson.present) {
+      map['unlocked_relics_json'] = Variable<String>(unlockedRelicsJson.value);
+    }
+    if (activeLoadoutJson.present) {
+      map['active_loadout_json'] = Variable<String>(activeLoadoutJson.value);
+    }
+    if (questStatesJson.present) {
+      map['quest_states_json'] = Variable<String>(questStatesJson.value);
+    }
+    if (weeklyArcJson.present) {
+      map['weekly_arc_json'] = Variable<String>(weeklyArcJson.value);
+    }
+    if (statsJson.present) {
+      map['stats_json'] = Variable<String>(statsJson.value);
+    }
+    if (updatedAtMs.present) {
+      map['updated_at_ms'] = Variable<int>(updatedAtMs.value);
+    }
+    if (rowid.present) {
+      map['rowid'] = Variable<int>(rowid.value);
+    }
+    return map;
+  }
+
+  @override
+  String toString() {
+    return (StringBuffer('MetaprogressionStatesCompanion(')
+          ..write('id: $id, ')
+          ..write('unlockedRelicsJson: $unlockedRelicsJson, ')
+          ..write('activeLoadoutJson: $activeLoadoutJson, ')
+          ..write('questStatesJson: $questStatesJson, ')
+          ..write('weeklyArcJson: $weeklyArcJson, ')
+          ..write('statsJson: $statsJson, ')
+          ..write('updatedAtMs: $updatedAtMs, ')
+          ..write('rowid: $rowid')
+          ..write(')'))
+        .toString();
+  }
+}
+
 abstract class _$RecoveryDatabase extends GeneratedDatabase {
   _$RecoveryDatabase(QueryExecutor e) : super(e);
   $RecoveryDatabaseManager get managers => $RecoveryDatabaseManager(this);
@@ -7633,6 +9663,12 @@ abstract class _$RecoveryDatabase extends GeneratedDatabase {
       $RaidVictoryReceiptsTable(this);
   late final $CircleOutboxEntriesTable circleOutboxEntries =
       $CircleOutboxEntriesTable(this);
+  late final $CravingLogsTable cravingLogs = $CravingLogsTable(this);
+  late final $CounterLapsesTable counterLapses = $CounterLapsesTable(this);
+  late final $EncryptedWorksheetsTable encryptedWorksheets =
+      $EncryptedWorksheetsTable(this);
+  late final $MetaprogressionStatesTable metaprogressionStates =
+      $MetaprogressionStatesTable(this);
   late final Index idxJournalTs = Index(
     'idx_journal_ts',
     'CREATE INDEX idx_journal_ts ON journal_entries (timestamp)',
@@ -7669,6 +9705,14 @@ abstract class _$RecoveryDatabase extends GeneratedDatabase {
     'idx_circle_outbox_status',
     'CREATE INDEX idx_circle_outbox_status ON circle_outbox_entries (status, created_at_utc_ms)',
   );
+  late final Index idxCravingTs = Index(
+    'idx_craving_ts',
+    'CREATE INDEX idx_craving_ts ON craving_logs (created_at_utc_ms)',
+  );
+  late final Index idxLapseCounterTs = Index(
+    'idx_lapse_counter_ts',
+    'CREATE INDEX idx_lapse_counter_ts ON counter_lapses (counter_id, lapse_ms)',
+  );
   @override
   Iterable<TableInfo<Table, Object?>> get allTables =>
       allSchemaEntities.whereType<TableInfo<Table, Object?>>();
@@ -7690,6 +9734,10 @@ abstract class _$RecoveryDatabase extends GeneratedDatabase {
     raidDamageReceipts,
     raidVictoryReceipts,
     circleOutboxEntries,
+    cravingLogs,
+    counterLapses,
+    encryptedWorksheets,
+    metaprogressionStates,
     idxJournalTs,
     idxPointsTs,
     idxCheckinTs,
@@ -7699,6 +9747,8 @@ abstract class _$RecoveryDatabase extends GeneratedDatabase {
     idxSyncPeerTs,
     idxSyncKeyTs,
     idxCircleOutboxStatus,
+    idxCravingTs,
+    idxLapseCounterTs,
   ];
 }
 
@@ -11709,6 +13759,1081 @@ typedef $$CircleOutboxEntriesTableProcessedTableManager =
       CircleOutboxEntry,
       PrefetchHooks Function()
     >;
+typedef $$CravingLogsTableCreateCompanionBuilder =
+    CravingLogsCompanion Function({
+      required String id,
+      required int createdAtUtcMs,
+      Value<String> substance,
+      required int intensityBefore,
+      Value<int?> intensityAfter,
+      Value<String> haltFlagsJson,
+      Value<String> copingTool,
+      Value<int> surfSeconds,
+      Value<String> noteEncrypted,
+      Value<int> rowid,
+    });
+typedef $$CravingLogsTableUpdateCompanionBuilder =
+    CravingLogsCompanion Function({
+      Value<String> id,
+      Value<int> createdAtUtcMs,
+      Value<String> substance,
+      Value<int> intensityBefore,
+      Value<int?> intensityAfter,
+      Value<String> haltFlagsJson,
+      Value<String> copingTool,
+      Value<int> surfSeconds,
+      Value<String> noteEncrypted,
+      Value<int> rowid,
+    });
+
+class $$CravingLogsTableFilterComposer
+    extends Composer<_$RecoveryDatabase, $CravingLogsTable> {
+  $$CravingLogsTableFilterComposer({
+    required super.$db,
+    required super.$table,
+    super.joinBuilder,
+    super.$addJoinBuilderToRootComposer,
+    super.$removeJoinBuilderFromRootComposer,
+  });
+  ColumnFilters<String> get id => $composableBuilder(
+    column: $table.id,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<int> get createdAtUtcMs => $composableBuilder(
+    column: $table.createdAtUtcMs,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<String> get substance => $composableBuilder(
+    column: $table.substance,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<int> get intensityBefore => $composableBuilder(
+    column: $table.intensityBefore,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<int> get intensityAfter => $composableBuilder(
+    column: $table.intensityAfter,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<String> get haltFlagsJson => $composableBuilder(
+    column: $table.haltFlagsJson,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<String> get copingTool => $composableBuilder(
+    column: $table.copingTool,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<int> get surfSeconds => $composableBuilder(
+    column: $table.surfSeconds,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<String> get noteEncrypted => $composableBuilder(
+    column: $table.noteEncrypted,
+    builder: (column) => ColumnFilters(column),
+  );
+}
+
+class $$CravingLogsTableOrderingComposer
+    extends Composer<_$RecoveryDatabase, $CravingLogsTable> {
+  $$CravingLogsTableOrderingComposer({
+    required super.$db,
+    required super.$table,
+    super.joinBuilder,
+    super.$addJoinBuilderToRootComposer,
+    super.$removeJoinBuilderFromRootComposer,
+  });
+  ColumnOrderings<String> get id => $composableBuilder(
+    column: $table.id,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<int> get createdAtUtcMs => $composableBuilder(
+    column: $table.createdAtUtcMs,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<String> get substance => $composableBuilder(
+    column: $table.substance,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<int> get intensityBefore => $composableBuilder(
+    column: $table.intensityBefore,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<int> get intensityAfter => $composableBuilder(
+    column: $table.intensityAfter,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<String> get haltFlagsJson => $composableBuilder(
+    column: $table.haltFlagsJson,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<String> get copingTool => $composableBuilder(
+    column: $table.copingTool,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<int> get surfSeconds => $composableBuilder(
+    column: $table.surfSeconds,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<String> get noteEncrypted => $composableBuilder(
+    column: $table.noteEncrypted,
+    builder: (column) => ColumnOrderings(column),
+  );
+}
+
+class $$CravingLogsTableAnnotationComposer
+    extends Composer<_$RecoveryDatabase, $CravingLogsTable> {
+  $$CravingLogsTableAnnotationComposer({
+    required super.$db,
+    required super.$table,
+    super.joinBuilder,
+    super.$addJoinBuilderToRootComposer,
+    super.$removeJoinBuilderFromRootComposer,
+  });
+  GeneratedColumn<String> get id =>
+      $composableBuilder(column: $table.id, builder: (column) => column);
+
+  GeneratedColumn<int> get createdAtUtcMs => $composableBuilder(
+    column: $table.createdAtUtcMs,
+    builder: (column) => column,
+  );
+
+  GeneratedColumn<String> get substance =>
+      $composableBuilder(column: $table.substance, builder: (column) => column);
+
+  GeneratedColumn<int> get intensityBefore => $composableBuilder(
+    column: $table.intensityBefore,
+    builder: (column) => column,
+  );
+
+  GeneratedColumn<int> get intensityAfter => $composableBuilder(
+    column: $table.intensityAfter,
+    builder: (column) => column,
+  );
+
+  GeneratedColumn<String> get haltFlagsJson => $composableBuilder(
+    column: $table.haltFlagsJson,
+    builder: (column) => column,
+  );
+
+  GeneratedColumn<String> get copingTool => $composableBuilder(
+    column: $table.copingTool,
+    builder: (column) => column,
+  );
+
+  GeneratedColumn<int> get surfSeconds => $composableBuilder(
+    column: $table.surfSeconds,
+    builder: (column) => column,
+  );
+
+  GeneratedColumn<String> get noteEncrypted => $composableBuilder(
+    column: $table.noteEncrypted,
+    builder: (column) => column,
+  );
+}
+
+class $$CravingLogsTableTableManager
+    extends
+        RootTableManager<
+          _$RecoveryDatabase,
+          $CravingLogsTable,
+          CravingLogRow,
+          $$CravingLogsTableFilterComposer,
+          $$CravingLogsTableOrderingComposer,
+          $$CravingLogsTableAnnotationComposer,
+          $$CravingLogsTableCreateCompanionBuilder,
+          $$CravingLogsTableUpdateCompanionBuilder,
+          (
+            CravingLogRow,
+            BaseReferences<
+              _$RecoveryDatabase,
+              $CravingLogsTable,
+              CravingLogRow
+            >,
+          ),
+          CravingLogRow,
+          PrefetchHooks Function()
+        > {
+  $$CravingLogsTableTableManager(_$RecoveryDatabase db, $CravingLogsTable table)
+    : super(
+        TableManagerState(
+          db: db,
+          table: table,
+          createFilteringComposer: () =>
+              $$CravingLogsTableFilterComposer($db: db, $table: table),
+          createOrderingComposer: () =>
+              $$CravingLogsTableOrderingComposer($db: db, $table: table),
+          createComputedFieldComposer: () =>
+              $$CravingLogsTableAnnotationComposer($db: db, $table: table),
+          updateCompanionCallback:
+              ({
+                Value<String> id = const Value.absent(),
+                Value<int> createdAtUtcMs = const Value.absent(),
+                Value<String> substance = const Value.absent(),
+                Value<int> intensityBefore = const Value.absent(),
+                Value<int?> intensityAfter = const Value.absent(),
+                Value<String> haltFlagsJson = const Value.absent(),
+                Value<String> copingTool = const Value.absent(),
+                Value<int> surfSeconds = const Value.absent(),
+                Value<String> noteEncrypted = const Value.absent(),
+                Value<int> rowid = const Value.absent(),
+              }) => CravingLogsCompanion(
+                id: id,
+                createdAtUtcMs: createdAtUtcMs,
+                substance: substance,
+                intensityBefore: intensityBefore,
+                intensityAfter: intensityAfter,
+                haltFlagsJson: haltFlagsJson,
+                copingTool: copingTool,
+                surfSeconds: surfSeconds,
+                noteEncrypted: noteEncrypted,
+                rowid: rowid,
+              ),
+          createCompanionCallback:
+              ({
+                required String id,
+                required int createdAtUtcMs,
+                Value<String> substance = const Value.absent(),
+                required int intensityBefore,
+                Value<int?> intensityAfter = const Value.absent(),
+                Value<String> haltFlagsJson = const Value.absent(),
+                Value<String> copingTool = const Value.absent(),
+                Value<int> surfSeconds = const Value.absent(),
+                Value<String> noteEncrypted = const Value.absent(),
+                Value<int> rowid = const Value.absent(),
+              }) => CravingLogsCompanion.insert(
+                id: id,
+                createdAtUtcMs: createdAtUtcMs,
+                substance: substance,
+                intensityBefore: intensityBefore,
+                intensityAfter: intensityAfter,
+                haltFlagsJson: haltFlagsJson,
+                copingTool: copingTool,
+                surfSeconds: surfSeconds,
+                noteEncrypted: noteEncrypted,
+                rowid: rowid,
+              ),
+          withReferenceMapper: (p0) => p0
+              .map((e) => (e.readTable(table), BaseReferences(db, table, e)))
+              .toList(),
+          prefetchHooksCallback: null,
+        ),
+      );
+}
+
+typedef $$CravingLogsTableProcessedTableManager =
+    ProcessedTableManager<
+      _$RecoveryDatabase,
+      $CravingLogsTable,
+      CravingLogRow,
+      $$CravingLogsTableFilterComposer,
+      $$CravingLogsTableOrderingComposer,
+      $$CravingLogsTableAnnotationComposer,
+      $$CravingLogsTableCreateCompanionBuilder,
+      $$CravingLogsTableUpdateCompanionBuilder,
+      (
+        CravingLogRow,
+        BaseReferences<_$RecoveryDatabase, $CravingLogsTable, CravingLogRow>,
+      ),
+      CravingLogRow,
+      PrefetchHooks Function()
+    >;
+typedef $$CounterLapsesTableCreateCompanionBuilder =
+    CounterLapsesCompanion Function({
+      required String id,
+      required String counterId,
+      required String label,
+      required int priorStartMs,
+      required int lapseMs,
+      required int priorDays,
+      Value<String> haltFlagsJson,
+      Value<String> noteEncrypted,
+      Value<int> rowid,
+    });
+typedef $$CounterLapsesTableUpdateCompanionBuilder =
+    CounterLapsesCompanion Function({
+      Value<String> id,
+      Value<String> counterId,
+      Value<String> label,
+      Value<int> priorStartMs,
+      Value<int> lapseMs,
+      Value<int> priorDays,
+      Value<String> haltFlagsJson,
+      Value<String> noteEncrypted,
+      Value<int> rowid,
+    });
+
+class $$CounterLapsesTableFilterComposer
+    extends Composer<_$RecoveryDatabase, $CounterLapsesTable> {
+  $$CounterLapsesTableFilterComposer({
+    required super.$db,
+    required super.$table,
+    super.joinBuilder,
+    super.$addJoinBuilderToRootComposer,
+    super.$removeJoinBuilderFromRootComposer,
+  });
+  ColumnFilters<String> get id => $composableBuilder(
+    column: $table.id,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<String> get counterId => $composableBuilder(
+    column: $table.counterId,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<String> get label => $composableBuilder(
+    column: $table.label,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<int> get priorStartMs => $composableBuilder(
+    column: $table.priorStartMs,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<int> get lapseMs => $composableBuilder(
+    column: $table.lapseMs,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<int> get priorDays => $composableBuilder(
+    column: $table.priorDays,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<String> get haltFlagsJson => $composableBuilder(
+    column: $table.haltFlagsJson,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<String> get noteEncrypted => $composableBuilder(
+    column: $table.noteEncrypted,
+    builder: (column) => ColumnFilters(column),
+  );
+}
+
+class $$CounterLapsesTableOrderingComposer
+    extends Composer<_$RecoveryDatabase, $CounterLapsesTable> {
+  $$CounterLapsesTableOrderingComposer({
+    required super.$db,
+    required super.$table,
+    super.joinBuilder,
+    super.$addJoinBuilderToRootComposer,
+    super.$removeJoinBuilderFromRootComposer,
+  });
+  ColumnOrderings<String> get id => $composableBuilder(
+    column: $table.id,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<String> get counterId => $composableBuilder(
+    column: $table.counterId,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<String> get label => $composableBuilder(
+    column: $table.label,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<int> get priorStartMs => $composableBuilder(
+    column: $table.priorStartMs,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<int> get lapseMs => $composableBuilder(
+    column: $table.lapseMs,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<int> get priorDays => $composableBuilder(
+    column: $table.priorDays,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<String> get haltFlagsJson => $composableBuilder(
+    column: $table.haltFlagsJson,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<String> get noteEncrypted => $composableBuilder(
+    column: $table.noteEncrypted,
+    builder: (column) => ColumnOrderings(column),
+  );
+}
+
+class $$CounterLapsesTableAnnotationComposer
+    extends Composer<_$RecoveryDatabase, $CounterLapsesTable> {
+  $$CounterLapsesTableAnnotationComposer({
+    required super.$db,
+    required super.$table,
+    super.joinBuilder,
+    super.$addJoinBuilderToRootComposer,
+    super.$removeJoinBuilderFromRootComposer,
+  });
+  GeneratedColumn<String> get id =>
+      $composableBuilder(column: $table.id, builder: (column) => column);
+
+  GeneratedColumn<String> get counterId =>
+      $composableBuilder(column: $table.counterId, builder: (column) => column);
+
+  GeneratedColumn<String> get label =>
+      $composableBuilder(column: $table.label, builder: (column) => column);
+
+  GeneratedColumn<int> get priorStartMs => $composableBuilder(
+    column: $table.priorStartMs,
+    builder: (column) => column,
+  );
+
+  GeneratedColumn<int> get lapseMs =>
+      $composableBuilder(column: $table.lapseMs, builder: (column) => column);
+
+  GeneratedColumn<int> get priorDays =>
+      $composableBuilder(column: $table.priorDays, builder: (column) => column);
+
+  GeneratedColumn<String> get haltFlagsJson => $composableBuilder(
+    column: $table.haltFlagsJson,
+    builder: (column) => column,
+  );
+
+  GeneratedColumn<String> get noteEncrypted => $composableBuilder(
+    column: $table.noteEncrypted,
+    builder: (column) => column,
+  );
+}
+
+class $$CounterLapsesTableTableManager
+    extends
+        RootTableManager<
+          _$RecoveryDatabase,
+          $CounterLapsesTable,
+          CounterLapseRow,
+          $$CounterLapsesTableFilterComposer,
+          $$CounterLapsesTableOrderingComposer,
+          $$CounterLapsesTableAnnotationComposer,
+          $$CounterLapsesTableCreateCompanionBuilder,
+          $$CounterLapsesTableUpdateCompanionBuilder,
+          (
+            CounterLapseRow,
+            BaseReferences<
+              _$RecoveryDatabase,
+              $CounterLapsesTable,
+              CounterLapseRow
+            >,
+          ),
+          CounterLapseRow,
+          PrefetchHooks Function()
+        > {
+  $$CounterLapsesTableTableManager(
+    _$RecoveryDatabase db,
+    $CounterLapsesTable table,
+  ) : super(
+        TableManagerState(
+          db: db,
+          table: table,
+          createFilteringComposer: () =>
+              $$CounterLapsesTableFilterComposer($db: db, $table: table),
+          createOrderingComposer: () =>
+              $$CounterLapsesTableOrderingComposer($db: db, $table: table),
+          createComputedFieldComposer: () =>
+              $$CounterLapsesTableAnnotationComposer($db: db, $table: table),
+          updateCompanionCallback:
+              ({
+                Value<String> id = const Value.absent(),
+                Value<String> counterId = const Value.absent(),
+                Value<String> label = const Value.absent(),
+                Value<int> priorStartMs = const Value.absent(),
+                Value<int> lapseMs = const Value.absent(),
+                Value<int> priorDays = const Value.absent(),
+                Value<String> haltFlagsJson = const Value.absent(),
+                Value<String> noteEncrypted = const Value.absent(),
+                Value<int> rowid = const Value.absent(),
+              }) => CounterLapsesCompanion(
+                id: id,
+                counterId: counterId,
+                label: label,
+                priorStartMs: priorStartMs,
+                lapseMs: lapseMs,
+                priorDays: priorDays,
+                haltFlagsJson: haltFlagsJson,
+                noteEncrypted: noteEncrypted,
+                rowid: rowid,
+              ),
+          createCompanionCallback:
+              ({
+                required String id,
+                required String counterId,
+                required String label,
+                required int priorStartMs,
+                required int lapseMs,
+                required int priorDays,
+                Value<String> haltFlagsJson = const Value.absent(),
+                Value<String> noteEncrypted = const Value.absent(),
+                Value<int> rowid = const Value.absent(),
+              }) => CounterLapsesCompanion.insert(
+                id: id,
+                counterId: counterId,
+                label: label,
+                priorStartMs: priorStartMs,
+                lapseMs: lapseMs,
+                priorDays: priorDays,
+                haltFlagsJson: haltFlagsJson,
+                noteEncrypted: noteEncrypted,
+                rowid: rowid,
+              ),
+          withReferenceMapper: (p0) => p0
+              .map((e) => (e.readTable(table), BaseReferences(db, table, e)))
+              .toList(),
+          prefetchHooksCallback: null,
+        ),
+      );
+}
+
+typedef $$CounterLapsesTableProcessedTableManager =
+    ProcessedTableManager<
+      _$RecoveryDatabase,
+      $CounterLapsesTable,
+      CounterLapseRow,
+      $$CounterLapsesTableFilterComposer,
+      $$CounterLapsesTableOrderingComposer,
+      $$CounterLapsesTableAnnotationComposer,
+      $$CounterLapsesTableCreateCompanionBuilder,
+      $$CounterLapsesTableUpdateCompanionBuilder,
+      (
+        CounterLapseRow,
+        BaseReferences<
+          _$RecoveryDatabase,
+          $CounterLapsesTable,
+          CounterLapseRow
+        >,
+      ),
+      CounterLapseRow,
+      PrefetchHooks Function()
+    >;
+typedef $$EncryptedWorksheetsTableCreateCompanionBuilder =
+    EncryptedWorksheetsCompanion Function({
+      required String id,
+      required String category,
+      Value<bool> completed,
+      required int updatedAtMs,
+      Value<String> payloadEncrypted,
+      Value<String?> signOffJson,
+      Value<int> rowid,
+    });
+typedef $$EncryptedWorksheetsTableUpdateCompanionBuilder =
+    EncryptedWorksheetsCompanion Function({
+      Value<String> id,
+      Value<String> category,
+      Value<bool> completed,
+      Value<int> updatedAtMs,
+      Value<String> payloadEncrypted,
+      Value<String?> signOffJson,
+      Value<int> rowid,
+    });
+
+class $$EncryptedWorksheetsTableFilterComposer
+    extends Composer<_$RecoveryDatabase, $EncryptedWorksheetsTable> {
+  $$EncryptedWorksheetsTableFilterComposer({
+    required super.$db,
+    required super.$table,
+    super.joinBuilder,
+    super.$addJoinBuilderToRootComposer,
+    super.$removeJoinBuilderFromRootComposer,
+  });
+  ColumnFilters<String> get id => $composableBuilder(
+    column: $table.id,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<String> get category => $composableBuilder(
+    column: $table.category,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<bool> get completed => $composableBuilder(
+    column: $table.completed,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<int> get updatedAtMs => $composableBuilder(
+    column: $table.updatedAtMs,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<String> get payloadEncrypted => $composableBuilder(
+    column: $table.payloadEncrypted,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<String> get signOffJson => $composableBuilder(
+    column: $table.signOffJson,
+    builder: (column) => ColumnFilters(column),
+  );
+}
+
+class $$EncryptedWorksheetsTableOrderingComposer
+    extends Composer<_$RecoveryDatabase, $EncryptedWorksheetsTable> {
+  $$EncryptedWorksheetsTableOrderingComposer({
+    required super.$db,
+    required super.$table,
+    super.joinBuilder,
+    super.$addJoinBuilderToRootComposer,
+    super.$removeJoinBuilderFromRootComposer,
+  });
+  ColumnOrderings<String> get id => $composableBuilder(
+    column: $table.id,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<String> get category => $composableBuilder(
+    column: $table.category,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<bool> get completed => $composableBuilder(
+    column: $table.completed,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<int> get updatedAtMs => $composableBuilder(
+    column: $table.updatedAtMs,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<String> get payloadEncrypted => $composableBuilder(
+    column: $table.payloadEncrypted,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<String> get signOffJson => $composableBuilder(
+    column: $table.signOffJson,
+    builder: (column) => ColumnOrderings(column),
+  );
+}
+
+class $$EncryptedWorksheetsTableAnnotationComposer
+    extends Composer<_$RecoveryDatabase, $EncryptedWorksheetsTable> {
+  $$EncryptedWorksheetsTableAnnotationComposer({
+    required super.$db,
+    required super.$table,
+    super.joinBuilder,
+    super.$addJoinBuilderToRootComposer,
+    super.$removeJoinBuilderFromRootComposer,
+  });
+  GeneratedColumn<String> get id =>
+      $composableBuilder(column: $table.id, builder: (column) => column);
+
+  GeneratedColumn<String> get category =>
+      $composableBuilder(column: $table.category, builder: (column) => column);
+
+  GeneratedColumn<bool> get completed =>
+      $composableBuilder(column: $table.completed, builder: (column) => column);
+
+  GeneratedColumn<int> get updatedAtMs => $composableBuilder(
+    column: $table.updatedAtMs,
+    builder: (column) => column,
+  );
+
+  GeneratedColumn<String> get payloadEncrypted => $composableBuilder(
+    column: $table.payloadEncrypted,
+    builder: (column) => column,
+  );
+
+  GeneratedColumn<String> get signOffJson => $composableBuilder(
+    column: $table.signOffJson,
+    builder: (column) => column,
+  );
+}
+
+class $$EncryptedWorksheetsTableTableManager
+    extends
+        RootTableManager<
+          _$RecoveryDatabase,
+          $EncryptedWorksheetsTable,
+          EncryptedWorksheetRow,
+          $$EncryptedWorksheetsTableFilterComposer,
+          $$EncryptedWorksheetsTableOrderingComposer,
+          $$EncryptedWorksheetsTableAnnotationComposer,
+          $$EncryptedWorksheetsTableCreateCompanionBuilder,
+          $$EncryptedWorksheetsTableUpdateCompanionBuilder,
+          (
+            EncryptedWorksheetRow,
+            BaseReferences<
+              _$RecoveryDatabase,
+              $EncryptedWorksheetsTable,
+              EncryptedWorksheetRow
+            >,
+          ),
+          EncryptedWorksheetRow,
+          PrefetchHooks Function()
+        > {
+  $$EncryptedWorksheetsTableTableManager(
+    _$RecoveryDatabase db,
+    $EncryptedWorksheetsTable table,
+  ) : super(
+        TableManagerState(
+          db: db,
+          table: table,
+          createFilteringComposer: () =>
+              $$EncryptedWorksheetsTableFilterComposer($db: db, $table: table),
+          createOrderingComposer: () =>
+              $$EncryptedWorksheetsTableOrderingComposer(
+                $db: db,
+                $table: table,
+              ),
+          createComputedFieldComposer: () =>
+              $$EncryptedWorksheetsTableAnnotationComposer(
+                $db: db,
+                $table: table,
+              ),
+          updateCompanionCallback:
+              ({
+                Value<String> id = const Value.absent(),
+                Value<String> category = const Value.absent(),
+                Value<bool> completed = const Value.absent(),
+                Value<int> updatedAtMs = const Value.absent(),
+                Value<String> payloadEncrypted = const Value.absent(),
+                Value<String?> signOffJson = const Value.absent(),
+                Value<int> rowid = const Value.absent(),
+              }) => EncryptedWorksheetsCompanion(
+                id: id,
+                category: category,
+                completed: completed,
+                updatedAtMs: updatedAtMs,
+                payloadEncrypted: payloadEncrypted,
+                signOffJson: signOffJson,
+                rowid: rowid,
+              ),
+          createCompanionCallback:
+              ({
+                required String id,
+                required String category,
+                Value<bool> completed = const Value.absent(),
+                required int updatedAtMs,
+                Value<String> payloadEncrypted = const Value.absent(),
+                Value<String?> signOffJson = const Value.absent(),
+                Value<int> rowid = const Value.absent(),
+              }) => EncryptedWorksheetsCompanion.insert(
+                id: id,
+                category: category,
+                completed: completed,
+                updatedAtMs: updatedAtMs,
+                payloadEncrypted: payloadEncrypted,
+                signOffJson: signOffJson,
+                rowid: rowid,
+              ),
+          withReferenceMapper: (p0) => p0
+              .map((e) => (e.readTable(table), BaseReferences(db, table, e)))
+              .toList(),
+          prefetchHooksCallback: null,
+        ),
+      );
+}
+
+typedef $$EncryptedWorksheetsTableProcessedTableManager =
+    ProcessedTableManager<
+      _$RecoveryDatabase,
+      $EncryptedWorksheetsTable,
+      EncryptedWorksheetRow,
+      $$EncryptedWorksheetsTableFilterComposer,
+      $$EncryptedWorksheetsTableOrderingComposer,
+      $$EncryptedWorksheetsTableAnnotationComposer,
+      $$EncryptedWorksheetsTableCreateCompanionBuilder,
+      $$EncryptedWorksheetsTableUpdateCompanionBuilder,
+      (
+        EncryptedWorksheetRow,
+        BaseReferences<
+          _$RecoveryDatabase,
+          $EncryptedWorksheetsTable,
+          EncryptedWorksheetRow
+        >,
+      ),
+      EncryptedWorksheetRow,
+      PrefetchHooks Function()
+    >;
+typedef $$MetaprogressionStatesTableCreateCompanionBuilder =
+    MetaprogressionStatesCompanion Function({
+      required String id,
+      Value<String> unlockedRelicsJson,
+      Value<String> activeLoadoutJson,
+      Value<String> questStatesJson,
+      Value<String> weeklyArcJson,
+      Value<String> statsJson,
+      required int updatedAtMs,
+      Value<int> rowid,
+    });
+typedef $$MetaprogressionStatesTableUpdateCompanionBuilder =
+    MetaprogressionStatesCompanion Function({
+      Value<String> id,
+      Value<String> unlockedRelicsJson,
+      Value<String> activeLoadoutJson,
+      Value<String> questStatesJson,
+      Value<String> weeklyArcJson,
+      Value<String> statsJson,
+      Value<int> updatedAtMs,
+      Value<int> rowid,
+    });
+
+class $$MetaprogressionStatesTableFilterComposer
+    extends Composer<_$RecoveryDatabase, $MetaprogressionStatesTable> {
+  $$MetaprogressionStatesTableFilterComposer({
+    required super.$db,
+    required super.$table,
+    super.joinBuilder,
+    super.$addJoinBuilderToRootComposer,
+    super.$removeJoinBuilderFromRootComposer,
+  });
+  ColumnFilters<String> get id => $composableBuilder(
+    column: $table.id,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<String> get unlockedRelicsJson => $composableBuilder(
+    column: $table.unlockedRelicsJson,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<String> get activeLoadoutJson => $composableBuilder(
+    column: $table.activeLoadoutJson,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<String> get questStatesJson => $composableBuilder(
+    column: $table.questStatesJson,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<String> get weeklyArcJson => $composableBuilder(
+    column: $table.weeklyArcJson,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<String> get statsJson => $composableBuilder(
+    column: $table.statsJson,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<int> get updatedAtMs => $composableBuilder(
+    column: $table.updatedAtMs,
+    builder: (column) => ColumnFilters(column),
+  );
+}
+
+class $$MetaprogressionStatesTableOrderingComposer
+    extends Composer<_$RecoveryDatabase, $MetaprogressionStatesTable> {
+  $$MetaprogressionStatesTableOrderingComposer({
+    required super.$db,
+    required super.$table,
+    super.joinBuilder,
+    super.$addJoinBuilderToRootComposer,
+    super.$removeJoinBuilderFromRootComposer,
+  });
+  ColumnOrderings<String> get id => $composableBuilder(
+    column: $table.id,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<String> get unlockedRelicsJson => $composableBuilder(
+    column: $table.unlockedRelicsJson,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<String> get activeLoadoutJson => $composableBuilder(
+    column: $table.activeLoadoutJson,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<String> get questStatesJson => $composableBuilder(
+    column: $table.questStatesJson,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<String> get weeklyArcJson => $composableBuilder(
+    column: $table.weeklyArcJson,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<String> get statsJson => $composableBuilder(
+    column: $table.statsJson,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<int> get updatedAtMs => $composableBuilder(
+    column: $table.updatedAtMs,
+    builder: (column) => ColumnOrderings(column),
+  );
+}
+
+class $$MetaprogressionStatesTableAnnotationComposer
+    extends Composer<_$RecoveryDatabase, $MetaprogressionStatesTable> {
+  $$MetaprogressionStatesTableAnnotationComposer({
+    required super.$db,
+    required super.$table,
+    super.joinBuilder,
+    super.$addJoinBuilderToRootComposer,
+    super.$removeJoinBuilderFromRootComposer,
+  });
+  GeneratedColumn<String> get id =>
+      $composableBuilder(column: $table.id, builder: (column) => column);
+
+  GeneratedColumn<String> get unlockedRelicsJson => $composableBuilder(
+    column: $table.unlockedRelicsJson,
+    builder: (column) => column,
+  );
+
+  GeneratedColumn<String> get activeLoadoutJson => $composableBuilder(
+    column: $table.activeLoadoutJson,
+    builder: (column) => column,
+  );
+
+  GeneratedColumn<String> get questStatesJson => $composableBuilder(
+    column: $table.questStatesJson,
+    builder: (column) => column,
+  );
+
+  GeneratedColumn<String> get weeklyArcJson => $composableBuilder(
+    column: $table.weeklyArcJson,
+    builder: (column) => column,
+  );
+
+  GeneratedColumn<String> get statsJson =>
+      $composableBuilder(column: $table.statsJson, builder: (column) => column);
+
+  GeneratedColumn<int> get updatedAtMs => $composableBuilder(
+    column: $table.updatedAtMs,
+    builder: (column) => column,
+  );
+}
+
+class $$MetaprogressionStatesTableTableManager
+    extends
+        RootTableManager<
+          _$RecoveryDatabase,
+          $MetaprogressionStatesTable,
+          MetaprogressionStateRow,
+          $$MetaprogressionStatesTableFilterComposer,
+          $$MetaprogressionStatesTableOrderingComposer,
+          $$MetaprogressionStatesTableAnnotationComposer,
+          $$MetaprogressionStatesTableCreateCompanionBuilder,
+          $$MetaprogressionStatesTableUpdateCompanionBuilder,
+          (
+            MetaprogressionStateRow,
+            BaseReferences<
+              _$RecoveryDatabase,
+              $MetaprogressionStatesTable,
+              MetaprogressionStateRow
+            >,
+          ),
+          MetaprogressionStateRow,
+          PrefetchHooks Function()
+        > {
+  $$MetaprogressionStatesTableTableManager(
+    _$RecoveryDatabase db,
+    $MetaprogressionStatesTable table,
+  ) : super(
+        TableManagerState(
+          db: db,
+          table: table,
+          createFilteringComposer: () =>
+              $$MetaprogressionStatesTableFilterComposer(
+                $db: db,
+                $table: table,
+              ),
+          createOrderingComposer: () =>
+              $$MetaprogressionStatesTableOrderingComposer(
+                $db: db,
+                $table: table,
+              ),
+          createComputedFieldComposer: () =>
+              $$MetaprogressionStatesTableAnnotationComposer(
+                $db: db,
+                $table: table,
+              ),
+          updateCompanionCallback:
+              ({
+                Value<String> id = const Value.absent(),
+                Value<String> unlockedRelicsJson = const Value.absent(),
+                Value<String> activeLoadoutJson = const Value.absent(),
+                Value<String> questStatesJson = const Value.absent(),
+                Value<String> weeklyArcJson = const Value.absent(),
+                Value<String> statsJson = const Value.absent(),
+                Value<int> updatedAtMs = const Value.absent(),
+                Value<int> rowid = const Value.absent(),
+              }) => MetaprogressionStatesCompanion(
+                id: id,
+                unlockedRelicsJson: unlockedRelicsJson,
+                activeLoadoutJson: activeLoadoutJson,
+                questStatesJson: questStatesJson,
+                weeklyArcJson: weeklyArcJson,
+                statsJson: statsJson,
+                updatedAtMs: updatedAtMs,
+                rowid: rowid,
+              ),
+          createCompanionCallback:
+              ({
+                required String id,
+                Value<String> unlockedRelicsJson = const Value.absent(),
+                Value<String> activeLoadoutJson = const Value.absent(),
+                Value<String> questStatesJson = const Value.absent(),
+                Value<String> weeklyArcJson = const Value.absent(),
+                Value<String> statsJson = const Value.absent(),
+                required int updatedAtMs,
+                Value<int> rowid = const Value.absent(),
+              }) => MetaprogressionStatesCompanion.insert(
+                id: id,
+                unlockedRelicsJson: unlockedRelicsJson,
+                activeLoadoutJson: activeLoadoutJson,
+                questStatesJson: questStatesJson,
+                weeklyArcJson: weeklyArcJson,
+                statsJson: statsJson,
+                updatedAtMs: updatedAtMs,
+                rowid: rowid,
+              ),
+          withReferenceMapper: (p0) => p0
+              .map((e) => (e.readTable(table), BaseReferences(db, table, e)))
+              .toList(),
+          prefetchHooksCallback: null,
+        ),
+      );
+}
+
+typedef $$MetaprogressionStatesTableProcessedTableManager =
+    ProcessedTableManager<
+      _$RecoveryDatabase,
+      $MetaprogressionStatesTable,
+      MetaprogressionStateRow,
+      $$MetaprogressionStatesTableFilterComposer,
+      $$MetaprogressionStatesTableOrderingComposer,
+      $$MetaprogressionStatesTableAnnotationComposer,
+      $$MetaprogressionStatesTableCreateCompanionBuilder,
+      $$MetaprogressionStatesTableUpdateCompanionBuilder,
+      (
+        MetaprogressionStateRow,
+        BaseReferences<
+          _$RecoveryDatabase,
+          $MetaprogressionStatesTable,
+          MetaprogressionStateRow
+        >,
+      ),
+      MetaprogressionStateRow,
+      PrefetchHooks Function()
+    >;
 
 class $RecoveryDatabaseManager {
   final _$RecoveryDatabase _db;
@@ -11745,4 +14870,12 @@ class $RecoveryDatabaseManager {
       $$RaidVictoryReceiptsTableTableManager(_db, _db.raidVictoryReceipts);
   $$CircleOutboxEntriesTableTableManager get circleOutboxEntries =>
       $$CircleOutboxEntriesTableTableManager(_db, _db.circleOutboxEntries);
+  $$CravingLogsTableTableManager get cravingLogs =>
+      $$CravingLogsTableTableManager(_db, _db.cravingLogs);
+  $$CounterLapsesTableTableManager get counterLapses =>
+      $$CounterLapsesTableTableManager(_db, _db.counterLapses);
+  $$EncryptedWorksheetsTableTableManager get encryptedWorksheets =>
+      $$EncryptedWorksheetsTableTableManager(_db, _db.encryptedWorksheets);
+  $$MetaprogressionStatesTableTableManager get metaprogressionStates =>
+      $$MetaprogressionStatesTableTableManager(_db, _db.metaprogressionStates);
 }

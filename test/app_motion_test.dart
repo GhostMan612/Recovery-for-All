@@ -12,6 +12,7 @@
 
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:shared_preferences/shared_preferences.dart';
 
 import 'package:recovery_for_all/core/motion/app_motion.dart';
 import 'package:recovery_for_all/widgets/themed_background.dart' show appReduceMotion;
@@ -92,5 +93,46 @@ void main() {
     final on = await _contextWith(tester, disableAnimations: true);
     expect(appReduceMotion(on), AppMotion.reduceMotionOf(on));
     expect(appReduceMotion(on), isTrue);
+  });
+
+  group('userReduceMotion preference & pageRoute', () {
+    setUp(() {
+      SharedPreferences.setMockInitialValues({});
+      AppMotion.debugReset();
+    });
+
+    tearDown(AppMotion.debugReset);
+
+    testWidgets('userReduceMotion overrides platform false when enabled',
+        (tester) async {
+      AppMotion.debugReset();
+      final off = await _contextWith(tester, disableAnimations: false);
+      expect(AppMotion.reduceMotionOf(off), isFalse);
+      expect(AppMotion.duration(off, AppMotion.normal), AppMotion.normal);
+
+      await AppMotion.setUserReduceMotion(true);
+      final on = await _contextWith(tester, disableAnimations: false);
+      expect(AppMotion.reduceMotionOf(on), isTrue);
+      expect(AppMotion.duration(on, AppMotion.normal), Duration.zero);
+    });
+
+    testWidgets('AppMotion.pageRoute collapses transition when reduced',
+        (tester) async {
+      await AppMotion.setUserReduceMotion(true);
+      final ctx = await _contextWith(tester, disableAnimations: false);
+      final reducedRoute = AppMotion.pageRoute<void>(
+        ctx,
+        builder: (_) => const SizedBox.shrink(),
+      ) as PageRouteBuilder<void>;
+      expect(reducedRoute.transitionDuration, Duration.zero);
+
+      await AppMotion.setUserReduceMotion(false);
+      final ctx2 = await _contextWith(tester, disableAnimations: false);
+      final normalRoute = AppMotion.pageRoute<void>(
+        ctx2,
+        builder: (_) => const SizedBox.shrink(),
+      ) as PageRouteBuilder<void>;
+      expect(normalRoute.transitionDuration, AppMotion.normal);
+    });
   });
 }

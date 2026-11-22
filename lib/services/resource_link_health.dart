@@ -19,6 +19,7 @@ import 'package:flutter/foundation.dart';
 import 'package:http/http.dart' as http;
 import 'package:shared_preferences/shared_preferences.dart';
 
+import '../core/resources/aa_step_resources.dart';
 import '../core/resources/resource_policy.dart';
 import '../data/recovery_literature.dart';
 import '../data/recovery_resources.dart';
@@ -186,11 +187,12 @@ class ResourceLinkHealth {
     }
   }
 
-  /// Convenience: collect every URL from both registries.
+  /// Convenience: collect every URL across registries and AA Step chapters.
   static List<String> allRegistryUrls() => [
         for (final (_, links) in RecoveryLiterature.sections)
           for (final l in links) l.url,
         for (final s in RecoveryResources.sections)
           for (final l in s.links) l.url,
+        for (final s in AaStepResources.all) s.url,
       ];
 }

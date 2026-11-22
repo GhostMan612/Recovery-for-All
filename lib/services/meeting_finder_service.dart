@@ -16,6 +16,7 @@ import 'package:path_provider/path_provider.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 import '../core/privacy/privacy_capability.dart';
+import '../core/resources/resource_policy.dart';
 import '../data/minnesota_pathway_meetings.dart';
 import '../data/meeting_directories.dart';
 
@@ -238,18 +239,6 @@ class MeetingFinderService {
     'https://bmlt.naminnesota.org/main_server/client_interface/tsml/?switcher=GetSearchResults',
     // BMLT aggregator — NA meetings worldwide (geo-bounded per request).
     'https://aggregator.bmltenabled.org/main_server/client_interface/tsml/?switcher=GetSearchResults',
-    // LifeRing — Calendar API (verified).
-    'https://meetings.lifering.org/tsml.json',
-    // Women for Sobriety — Calendar API (verified).
-    'https://meetings.womenforsobriety.org/tsml.json',
-    // Celebrate Recovery — Group Finder (verified).
-    'https://api.celebraterecovery.com/v1/meetings/tsml',
-    // Crystal Meth Anonymous — CMA World Services (geo-bounded).
-    'https://cma.mylifecycle.org/main_server/client_interface/tsml/?switcher=GetSearchResults',
-    // Cocaine Anonymous — CA World Services (geo-bounded).
-    'https://ca.mylifecycle.org/main_server/client_interface/tsml/?switcher=GetSearchResults',
-    // Overeaters Anonymous — OA.org (geo-bounded).
-    'https://oa.org/main_server/client_interface/tsml/?switcher=GetSearchResults',
     // Al-Anon / Alateen — WSO (geo-bounded).
     'https://al-anon.org/main_server/client_interface/tsml/?switcher=GetSearchResults',
     // All Recovery — secular non-12-step meetings.
@@ -274,21 +263,20 @@ class MeetingFinderService {
     }
   }
 
-  /// Cleartext feed endpoints can receive location-scoped meeting queries.
-  /// Keep legacy insecure entries visible in Settings for cleanup, but never
-  /// issue a directory request to them.
+  /// Cleartext or local/IP feed endpoints must not receive location-scoped
+  /// meeting queries. Enforces [ResourcePolicy] structural HTTPS rules and
+  /// rejects embedded credentials or URL fragments on feed endpoints.
   static bool isSecureFeedUrl(String raw) {
     if (raw != raw.trim()) return false;
-    try {
-      final uri = Uri.parse(raw);
-      return uri.scheme == 'https' &&
-          uri.host.isNotEmpty &&
-          uri.userInfo.isEmpty &&
-          !uri.hasFragment;
-    } catch (_) {
+    final uri = Uri.tryParse(raw);
+    if (uri == null || uri.hasFragment || uri.userInfo.isNotEmpty) {
       return false;
     }
+    return ResourcePolicy.defaultPolicy.unsafeHttpsReason(uri) == null;
   }
+
+  /// Most recent failed source URLs from [refresh], keyed by host/URL for Settings UX.
+  final Map<String, String> lastRefreshErrors = {};
 
   Future<void> setSources(List<String> urls) async {
     final prefs = await SharedPreferences.getInstance();
@@ -427,26 +415,44 @@ class MeetingFinderService {
       }
     }
 
-    if (meetings.isEmpty) {
-      return sampleDirectory(lat, lng);
-    }
+    final seedMeetings = meetings.isNotEmpty
+        ? meetings
+        : <RecoveryMeeting>[
+            ...MinnesotaPathwayMeetings.all,
+            ...MeetingDirectories.allNewPathways,
+          ];
 
-    final sorted = sortByDistance(meetings, lat, lng);
+    final sorted = sortByDistance(seedMeetings, lat, lng);
     final inRadius = <RecoveryMeeting>[];
     final online = <RecoveryMeeting>[];
+    final seenIds = <String>{};
+    void addUnique(List<RecoveryMeeting> dest, RecoveryMeeting m) {
+      if (seenIds.add(m.id)) dest.add(m);
+    }
     for (final m in sorted) {
       if (!m.hasLocation) {
-        if (online.length < maxOnline) online.add(m);
+        if (online.length < maxOnline) addUnique(online, m);
       } else if (distanceKm(lat, lng, m.latitude, m.longitude) <= radiusKm) {
-        inRadius.add(m);
+        addUnique(inRadius, m);
       }
       // Located-but-far meetings are dropped entirely: a Colorado user
       // should never scroll past a California church basement.
     }
     // Curated Minnesota pathway meetings (Dharma/Wellbriety etc.) always
-    // ride along — they're the reason this app exists in this state.
-    // New pathways (LifeRing, WFS, CR, SMART, InTheRooms) also ride along.
-    final result = [...inRadius, ...MinnesotaPathwayMeetings.all, ...MeetingDirectories.allNewPathways, ...online];
+    // ride along when within radius (or online) — never inject synthetic SAMPLE data.
+    if (meetings.isNotEmpty) {
+      for (final m in [
+        ...MinnesotaPathwayMeetings.all,
+        ...MeetingDirectories.allNewPathways,
+      ]) {
+        if (!m.hasLocation) {
+          addUnique(online, m);
+        } else if (distanceKm(lat, lng, m.latitude, m.longitude) <= radiusKm) {
+          addUnique(inRadius, m);
+        }
+      }
+    }
+    final result = [...inRadius, ...online];
 
     // Path-tailoring: when the user's chosen pathways map to fellowships,
     // keep only those — unless that would empty the circle entirely.
@@ -515,6 +521,7 @@ class MeetingFinderService {
     }
     final all = <String, RecoveryMeeting>{};
     var sourcesOk = 0;
+    lastRefreshErrors.clear();
 
     for (final url in sources) {
       try {
@@ -523,18 +530,28 @@ class MeetingFinderService {
             await http.get(uri, headers: {'Accept': 'application/json'}).timeout(
           const Duration(seconds: 25),
         );
-        if (response.statusCode != 200) continue;
+        if (response.statusCode != 200) {
+          lastRefreshErrors[url] = 'HTTP ${response.statusCode}';
+          continue;
+        }
         final decoded = jsonDecode(utf8.decode(response.bodyBytes));
-        if (decoded is! List) continue;
+        if (decoded is! List) {
+          lastRefreshErrors[url] = 'Unexpected payload';
+          continue;
+        }
         var parsed = 0;
         for (final m in parseTsmlFeed(decoded,
             fellowship: fellowshipForSource(url))) {
           all[sourceScopedCacheKey(url, m.id)] = m;
           parsed++;
         }
-        if (parsed > 0) sourcesOk++;
-      } catch (_) {
-        // One bad source must not sink the others.
+        if (parsed > 0) {
+          sourcesOk++;
+        } else {
+          lastRefreshErrors[url] = 'No parseable meetings';
+        }
+      } catch (e) {
+        lastRefreshErrors[url] = e.runtimeType.toString();
       }
     }
 
@@ -686,17 +703,37 @@ class MeetingFinderService {
       ];
       final time = parts.isNotEmpty ? parts.join(' · ') : 'By appointment';
 
-      final conferenceUrl = raw['conference_url'] as String?;
-
-      // Extract 7th Tradition contribution URL from common field names.
-      final seventhTraditionUrl = (raw['venmo'] as String?) ??
-          (raw['paypal'] as String?) ??
-          (raw['seventh_tradition'] as String?) ??
-          (raw['payment_url'] as String?) ??
-          (raw['seventh_tradition_url'] as String?);
+      String? safeExternalUrl(dynamic rawVal) {
+        if (rawVal is! String) return null;
+        final trimmed = rawVal.trim();
+        if (trimmed.isEmpty) return null;
+        final u = Uri.tryParse(trimmed);
+        if (u == null) return null;
+        final scheme = u.scheme.toLowerCase();
+        if (scheme == 'zoomus' && (u.host.isNotEmpty || u.path.isNotEmpty)) {
+          return trimmed;
+        }
+        if (scheme == 'https' &&
+            ResourcePolicy.defaultPolicy.unsafeHttpsReason(u) == null) {
+          return trimmed;
+        }
+        return null;
+      }
 
       final types = (raw['types'] as List?)?.map((e) => e.toString()).toList() ??
           const <String>[];
+      final rawConference = safeExternalUrl(raw['conference_url']) ??
+          safeExternalUrl(raw['website']) ??
+          safeExternalUrl(raw['url']);
+      final conferenceUrl = rawConference;
+
+      // Extract validated 7th Tradition contribution URL from common field names.
+      final seventhTraditionUrl = safeExternalUrl(raw['venmo']) ??
+          safeExternalUrl(raw['paypal']) ??
+          safeExternalUrl(raw['seventh_tradition']) ??
+          safeExternalUrl(raw['payment_url']) ??
+          safeExternalUrl(raw['seventh_tradition_url']);
+
       final isOnline = (conferenceUrl != null && conferenceUrl.isNotEmpty) ||
           types.any((t) => t == 'ONL' || t == 'VAR' || t == 'TC');
 

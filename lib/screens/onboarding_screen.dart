@@ -7,11 +7,15 @@
 
 import 'package:flutter/material.dart';
 import 'dart:convert';
-import 'package:url_launcher/url_launcher.dart';
 import '../database/recovery_database.dart';
 import '../core/motion/app_motion.dart';
+import '../core/resources/external_launch_helper.dart';
 import '../core/theme/app_colors.dart';
 import '../services/recovery_pet_service.dart';
+import '../services/sos_notification_service.dart';
+import 'package:shared_preferences/shared_preferences.dart';
+import '../widgets/app_primitives.dart';
+import '../widgets/celestial_artwork.dart';
 import '../widgets/cosmetic_icon_painter.dart';
 import '../widgets/themed_background.dart';
 import '../widgets/avatar_visual_layer.dart';
@@ -203,6 +207,34 @@ class _OnboardingScreenState extends State<OnboardingScreen> {
       // 1. Provision Local Drift Database
       await widget.database.saveProfile(profile);
 
+      // Seed active Counters from selected focus/substance goals on first setup.
+      final existingCounters = await widget.database.watchAllCounters().first;
+      if (existingCounters.isEmpty && _selectedGoals.isNotEmpty) {
+        final nowMs = DateTime.now().millisecondsSinceEpoch;
+        var idx = 0;
+        for (final goal in _selectedGoals.take(5)) {
+          await widget.database.addCounter(
+            Counter(
+              id: 'counter_${nowMs}_$idx',
+              label: goal,
+              startDateTime: nowMs,
+              isActive: true,
+              dailyCost: 0.0,
+            ),
+          );
+          idx++;
+        }
+      }
+
+      // Sync sponsor phone from onboarding into SOS quick-dial prefs.
+      final sponsorPhone = _sponsorPhoneController.text.trim();
+      if (sponsorPhone.isNotEmpty) {
+        try {
+          final prefs = await SharedPreferences.getInstance();
+          await prefs.setString(SosNotificationService.prefSponsor, sponsorPhone);
+        } catch (_) {}
+      }
+
       // 2. Hatch Local Companion
       await RecoveryPetService.ensureHatched(
         name: _usernameController.text.isNotEmpty
@@ -230,11 +262,16 @@ class _OnboardingScreenState extends State<OnboardingScreen> {
 
   @override
   Widget build(BuildContext context) {
+    final scheme = Theme.of(context).colorScheme;
+    final motionDur = AppMotion.duration(context, AppMotion.normal);
     return Scaffold(
       backgroundColor: Colors.transparent,
       body: ThemedBackground(
+        atmosphere: _currentStep == 0
+            ? BackgroundAtmosphere.celestial
+            : BackgroundAtmosphere.subtle,
         enableKenBurns: _currentStep == 0,
-        scrimOpacity: 0.85,
+        scrimOpacity: _currentStep == 0 ? 0.54 : 0.80,
         child: SafeArea(
           child: Stack(
             children: [
@@ -255,6 +292,29 @@ class _OnboardingScreenState extends State<OnboardingScreen> {
                       ],
                     ),
                   ),
+                  Padding(
+                    padding: const EdgeInsets.fromLTRB(24, 6, 24, 8),
+                    child: Row(
+                      children: [
+                        for (var step = 0; step <= _lastStepIndex; step++) ...[
+                          Expanded(
+                            child: AnimatedContainer(
+                              duration: motionDur,
+                              height: 4,
+                              decoration: BoxDecoration(
+                                borderRadius: BorderRadius.circular(4),
+                                color: step <= _currentStep
+                                    ? scheme.primary
+                                    : scheme.outlineVariant
+                                        .withValues(alpha: 0.45),
+                              ),
+                            ),
+                          ),
+                          if (step < _lastStepIndex) const SizedBox(width: 6),
+                        ],
+                      ],
+                    ),
+                  ),
                   // Phase 12/13: seven steps behind a non-scrollable PageView
                   // with no indicator anywhere. A sighted user can swipe or
                   // read the copy; a screen-reader user had no way to know
@@ -269,7 +329,7 @@ class _OnboardingScreenState extends State<OnboardingScreen> {
                         'Step ${_currentStep + 1} of ${_lastStepIndex + 1}',
                         textAlign: TextAlign.center,
                         style: TextStyle(
-                          color: Theme.of(context).colorScheme.onSurfaceVariant,
+                          color: scheme.onSurfaceVariant,
                           fontSize: 12,
                           fontWeight: FontWeight.w600,
                         ),
@@ -284,7 +344,7 @@ class _OnboardingScreenState extends State<OnboardingScreen> {
                         if (_currentStep > 0)
                           TextButton(
                             onPressed: _isFinalizing ? null : _previousStep,
-                            child: Text('Back', style: TextStyle(color: Theme.of(context).colorScheme.onSurfaceVariant, fontSize: 16)),
+                            child: Text('Back', style: TextStyle(color: scheme.onSurfaceVariant, fontSize: 16)),
                           )
                         else
                           const SizedBox(width: 64),
@@ -297,8 +357,8 @@ class _OnboardingScreenState extends State<OnboardingScreen> {
                           child: ElevatedButton(
                             onPressed: _isFinalizing ? null : _nextStep,
                             style: ElevatedButton.styleFrom(
-                              backgroundColor: Theme.of(context).colorScheme.primary,
-                              foregroundColor: Theme.of(context).colorScheme.onPrimary,
+                              backgroundColor: scheme.primary,
+                              foregroundColor: scheme.onPrimary,
                               padding: const EdgeInsets.symmetric(horizontal: 24, vertical: 12),
                               shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(24)),
                             ),
@@ -317,23 +377,21 @@ class _OnboardingScreenState extends State<OnboardingScreen> {
               ),
               if (_isFinalizing)
                 Container(
-                  color: Theme.of(context).colorScheme.surface.withValues(alpha: 0.9),
+                  color: scheme.surface.withValues(alpha: 0.92),
                   child: Center(
-                    child: Column(
-                      mainAxisSize: MainAxisSize.min,
-                      children: [
-                        CircularProgressIndicator(color: Theme.of(context).colorScheme.primary),
-                        SizedBox(height: 24),
-                        Text(
-                          'Constructing Your Path...',
-                          style: TextStyle(color: Theme.of(context).colorScheme.onSurface, fontSize: 18, fontWeight: FontWeight.bold),
+                    child: Padding(
+                      padding: const EdgeInsets.all(24),
+                      child: ConstrainedBox(
+                        constraints: const BoxConstraints(maxWidth: 360),
+                        child: AppCard(
+                          padding: const EdgeInsets.all(AppSpacing.xxl),
+                          child: const AppLoadingState(
+                            message: 'Constructing Your Path…',
+                            subtitle:
+                                'Encrypting local vault & awakening your companion',
+                          ),
                         ),
-                        SizedBox(height: 8),
-                        Text(
-                          'Encrypting databases & hatching companion',
-                          style: TextStyle(color: Theme.of(context).colorScheme.onSurfaceVariant, fontSize: 14),
-                        ),
-                      ],
+                      ),
                     ),
                   ),
                 ),
@@ -345,65 +403,71 @@ class _OnboardingScreenState extends State<OnboardingScreen> {
   }
 
   Widget _buildStep0Welcome() {
-    return Padding(
-      padding: const EdgeInsets.symmetric(horizontal: 32.0),
-      child: Column(
-        mainAxisAlignment: MainAxisAlignment.center,
-        children: [
-          Icon(Icons.terrain, size: 80, color: Theme.of(context).colorScheme.primary),
-          const SizedBox(height: 32),
-          Text(
-            'The Path You Build.',
-            style: TextStyle(color: Theme.of(context).colorScheme.onSurface, fontSize: 32, fontWeight: FontWeight.w900, height: 1.2),
-            textAlign: TextAlign.center,
-          ),
-          const SizedBox(height: 24),
-          Text(
-            'Recovery is deeply personal. No single program holds the monopoly on healing. This space is yours to build the exact combination of practices, teachings, and supports that keep you well.',
-            textAlign: TextAlign.center,
-            style: TextStyle(color: Theme.of(context).colorScheme.onSurfaceVariant, fontSize: 16, height: 1.5),
-          ),
-          const SizedBox(height: 48),
-          Container(
-            padding: const EdgeInsets.all(16),
-            decoration: BoxDecoration(
-              color: Theme.of(context).colorScheme.surfaceContainer.withValues(alpha: 0.5),
-              borderRadius: BorderRadius.circular(16),
-              border: Border.all(color: Theme.of(context).colorScheme.tertiary.withValues(alpha: 0.3)),
+    final scheme = Theme.of(context).colorScheme;
+    return Center(
+      child: SingleChildScrollView(
+        padding: const EdgeInsets.symmetric(horizontal: 28.0, vertical: 16.0),
+        child: Column(
+          mainAxisAlignment: MainAxisAlignment.center,
+          children: [
+            const CelestialCompassEmblem(
+              size: 112,
+              useRasterCore: true,
             ),
-            child: Row(
-              children: [
-                Icon(Icons.lock_outline, color: Theme.of(context).colorScheme.tertiary),
-                SizedBox(width: 16),
-                Expanded(
-                  child: Text(
-                    'Zero-Knowledge Environment. Your data stays securely encrypted on this device.',
-                    style: TextStyle(color: Theme.of(context).colorScheme.tertiary, fontSize: 13),
+            const SizedBox(height: 24),
+            Text(
+              'The Path You Build.',
+              style: TextStyle(color: scheme.onSurface, fontSize: 32, fontWeight: FontWeight.w900, height: 1.2),
+              textAlign: TextAlign.center,
+            ),
+            const SizedBox(height: 20),
+            Text(
+              'Recovery is deeply personal. No single program holds the monopoly on healing. This space is yours to build the exact combination of practices, teachings, and supports that keep you well.',
+              textAlign: TextAlign.center,
+              style: TextStyle(color: scheme.onSurfaceVariant, fontSize: 16, height: 1.5),
+            ),
+            const SizedBox(height: 36),
+            Container(
+              padding: const EdgeInsets.all(16),
+              decoration: BoxDecoration(
+                color: scheme.surfaceContainer.withValues(alpha: 0.78),
+                borderRadius: BorderRadius.circular(16),
+                border: Border.all(color: scheme.tertiary.withValues(alpha: 0.35)),
+              ),
+              child: Row(
+                children: [
+                  Icon(Icons.lock_outline, color: scheme.tertiary),
+                  const SizedBox(width: 16),
+                  Expanded(
+                    child: Text(
+                      'Zero-Knowledge Environment. Your data stays securely encrypted on this device.',
+                      style: TextStyle(color: scheme.tertiary, fontSize: 13),
+                    ),
                   ),
+                ],
+              ),
+            ),
+            const SizedBox(height: 20),
+            SizedBox(
+              width: double.infinity,
+              child: OutlinedButton.icon(
+                style: OutlinedButton.styleFrom(
+                  foregroundColor: AppColors.pink,
+                  side: const BorderSide(color: AppColors.pink, width: 1.2),
+                  padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 14),
+                  shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(28)),
+                  backgroundColor: AppColors.pink.withValues(alpha: 0.08),
                 ),
-              ],
-            ),
-          ),
-          const SizedBox(height: 24),
-          SizedBox(
-            width: double.infinity,
-            child: OutlinedButton.icon(
-              style: OutlinedButton.styleFrom(
-                foregroundColor: AppColors.pink,
-                side: BorderSide(color: AppColors.pink, width: 1.2),
-                padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 14),
-                shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(28)),
-                backgroundColor: AppColors.pink.withValues(alpha: 0.08),
+                icon: const Icon(Icons.emergency_outlined, size: 20),
+                label: const Text(
+                  'Need Help Now? (Rule 25 & Treatment)',
+                  style: TextStyle(fontWeight: FontWeight.bold, fontSize: 14),
+                ),
+                onPressed: _showRule25Sheet,
               ),
-              icon: const Icon(Icons.emergency_outlined, size: 20),
-              label: const Text(
-                'Need Help Now? (Rule 25 & Treatment)',
-                style: TextStyle(fontWeight: FontWeight.bold, fontSize: 14),
-              ),
-              onPressed: _showRule25Sheet,
             ),
-          ),
-        ],
+          ],
+        ),
       ),
     );
   }
@@ -453,22 +517,27 @@ class _OnboardingScreenState extends State<OnboardingScreen> {
               _Rule25Tile(
                 icon: Icons.search_outlined,
                 title: 'FastTrackerMN',
-                subtitle: 'State directory for SUD programs • fasttrackermn.org',
-                onTap: () => launchUrl(Uri.parse('https://fasttrackermn.org/'), mode: LaunchMode.externalApplication),
+                subtitle: 'State directory for SUD programs • www.fasttrackermn.org',
+                onTap: () => ExternalLaunchHelper.openUrl(
+                  context,
+                  'https://www.fasttrackermn.org/',
+                ),
               ),
               const SizedBox(height: 10),
               _Rule25Tile(
                 icon: Icons.phone_in_talk_outlined,
                 title: 'Hennepin County SUD Assessment',
                 subtitle: '612-348-4111 • confidential screening',
-                onTap: () => launchUrl(Uri(scheme: 'tel', path: '6123484111'), mode: LaunchMode.externalApplication),
+                onTap: () =>
+                    ExternalLaunchHelper.dialNumber(context, '6123484111'),
               ),
               const SizedBox(height: 10),
               _Rule25Tile(
                 icon: Icons.phone_in_talk_outlined,
                 title: 'Ramsey County SUD Assessment',
                 subtitle: '651-266-4008 • confidential screening',
-                onTap: () => launchUrl(Uri(scheme: 'tel', path: '6512664008'), mode: LaunchMode.externalApplication),
+                onTap: () =>
+                    ExternalLaunchHelper.dialNumber(context, '6512664008'),
               ),
               const SizedBox(height: 16),
               Center(

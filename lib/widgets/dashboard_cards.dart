@@ -5,6 +5,8 @@
 
 import 'package:flutter/material.dart';
 
+import '../core/motion/app_motion.dart';
+
 /// Daily pledge surface (Phase 8 task 1).
 ///
 /// Presentational by design: the caller owns both the state
@@ -23,23 +25,47 @@ class PledgeCard extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final scheme = Theme.of(context).colorScheme;
+    final dur = AppMotion.duration(context, AppMotion.normal);
 
     if (pledged) {
-      return Container(
+      return AnimatedContainer(
+        duration: dur,
         padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
         decoration: BoxDecoration(
-          color: scheme.tertiary.withValues(alpha: 0.12),
-          borderRadius: BorderRadius.circular(14),
-          border: Border.all(color: scheme.tertiary.withValues(alpha: 0.3)),
+          gradient: LinearGradient(
+            begin: Alignment.topLeft,
+            end: Alignment.bottomRight,
+            colors: [
+              scheme.tertiary.withValues(alpha: 0.14),
+              scheme.surfaceContainer.withValues(alpha: 0.94),
+            ],
+          ),
+          borderRadius: BorderRadius.circular(16),
+          border: Border.all(color: scheme.tertiary.withValues(alpha: 0.36)),
         ),
         child: Row(
           children: [
-            Icon(Icons.check_circle_outline, color: scheme.tertiary, size: 20),
+            Container(
+              padding: const EdgeInsets.all(6),
+              decoration: BoxDecoration(
+                color: scheme.tertiary.withValues(alpha: 0.16),
+                borderRadius: BorderRadius.circular(10),
+              ),
+              child: Icon(
+                Icons.check_circle_outline,
+                color: scheme.tertiary,
+                size: 18,
+              ),
+            ),
             const SizedBox(width: 10),
             Expanded(
               child: Text(
                 'Pledge confirmed. Today is yours.',
-                style: TextStyle(color: scheme.onSurface, fontSize: 13),
+                style: TextStyle(
+                  color: scheme.onSurface,
+                  fontSize: 13,
+                  fontWeight: FontWeight.w500,
+                ),
               ),
             ),
           ],
@@ -47,16 +73,28 @@ class PledgeCard extends StatelessWidget {
       );
     }
 
-    return Container(
-      padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
+    return AnimatedContainer(
+      duration: dur,
+      padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 10),
       decoration: BoxDecoration(
-        color: scheme.surfaceContainer,
-        borderRadius: BorderRadius.circular(14),
+        color: scheme.surfaceContainer.withValues(alpha: 0.92),
+        borderRadius: BorderRadius.circular(16),
         border: Border.all(color: scheme.outlineVariant),
       ),
       child: Row(
         children: [
-          Icon(Icons.wb_sunny_outlined, color: scheme.primary, size: 20),
+          Container(
+            padding: const EdgeInsets.all(6),
+            decoration: BoxDecoration(
+              color: scheme.primary.withValues(alpha: 0.14),
+              borderRadius: BorderRadius.circular(10),
+            ),
+            child: Icon(
+              Icons.wb_sunny_outlined,
+              color: scheme.primary,
+              size: 18,
+            ),
+          ),
           const SizedBox(width: 10),
           Expanded(
             child: Text(
@@ -274,8 +312,11 @@ class ToolCard extends StatelessWidget {
   Widget build(BuildContext context) {
     final scheme = Theme.of(context).colorScheme;
     return Material(
-      color: scheme.surfaceContainer,
-      borderRadius: BorderRadius.circular(16),
+      color: scheme.surfaceContainer.withValues(alpha: 0.94),
+      shape: RoundedRectangleBorder(
+        borderRadius: BorderRadius.circular(16),
+        side: BorderSide(color: scheme.outlineVariant.withValues(alpha: 0.72)),
+      ),
       child: Semantics(
         button: true,
         label: subtitle.isEmpty ? label : '$label. $subtitle',
@@ -288,54 +329,63 @@ class ToolCard extends StatelessWidget {
           borderRadius: BorderRadius.circular(16),
           child: Padding(
             padding: const EdgeInsets.all(14),
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              Icon(icon, color: scheme.primary, size: 28),
-              const SizedBox(height: 10),
-              // Phase 8 task 6: the toolbox grid gives each cell a fixed
-              // aspect ratio, so the copy must be allowed to shrink rather
-              // than overflow when the user runs a large accessibility text
-              // scale. FittedBox scales down only as far as it must; at 1.0
-              // it is a no-op and the rendering is unchanged.
-              Flexible(
-                child: FittedBox(
-                  fit: BoxFit.scaleDown,
-                  alignment: Alignment.centerLeft,
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    mainAxisSize: MainAxisSize.min,
-                    children: [
-                      Text(
-                        label,
-                        maxLines: 2,
-                        overflow: TextOverflow.ellipsis,
-                        style: TextStyle(
-                          color: scheme.onSurface,
-                          fontSize: 14,
-                          fontWeight: FontWeight.w600,
-                        ),
-                      ),
-                      if (subtitle.isNotEmpty) ...[
-                        const SizedBox(height: 2),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                Container(
+                  padding: const EdgeInsets.all(7),
+                  decoration: BoxDecoration(
+                    color: scheme.primary.withValues(alpha: 0.12),
+                    borderRadius: BorderRadius.circular(11),
+                  ),
+                  child: Icon(icon, color: scheme.primary, size: 20),
+                ),
+                const SizedBox(height: 8),
+                // Phase 8 task 6: the toolbox grid gives each cell a fixed
+                // aspect ratio, so the copy must be allowed to shrink rather
+                // than overflow when the user runs a large accessibility text
+                // scale. FittedBox scales down only as far as it must; at 1.0
+                // it is a no-op and the rendering is unchanged.
+                Flexible(
+                  child: FittedBox(
+                    fit: BoxFit.scaleDown,
+                    alignment: Alignment.centerLeft,
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
                         Text(
-                          subtitle,
-                          maxLines: 1,
+                          label,
+                          maxLines: 2,
                           overflow: TextOverflow.ellipsis,
                           style: TextStyle(
-                              color: scheme.onSurfaceVariant, fontSize: 11),
+                            color: scheme.onSurface,
+                            fontSize: 14,
+                            fontWeight: FontWeight.w600,
+                          ),
                         ),
+                        if (subtitle.isNotEmpty) ...[
+                          const SizedBox(height: 2),
+                          Text(
+                            subtitle,
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                            style: TextStyle(
+                              color: scheme.onSurfaceVariant,
+                              fontSize: 11,
+                            ),
+                          ),
+                        ],
                       ],
-                    ],
+                    ),
                   ),
                 ),
-              ),
-            ],
+              ],
+            ),
           ),
         ),
       ),
-    ),
     );
   }
 }

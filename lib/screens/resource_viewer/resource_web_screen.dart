@@ -46,10 +46,14 @@ class ResourceWebScreen extends StatefulWidget {
 class _ResourceWebScreenState extends State<ResourceWebScreen> {
   WebViewController? _controller;
   Uri? _currentUri;
+  Uri? _pendingUri;
   double _progress = 0;
   String _host = '';
   bool _canGoBack = false;
   bool _canGoForward = false;
+  bool _interactiveJs = false;
+  bool _isOfflineError = false;
+  int _loadGeneration = 0;
   String? _error;
 
   @override
@@ -57,47 +61,82 @@ class _ResourceWebScreenState extends State<ResourceWebScreen> {
     super.initState();
     _currentUri = widget.request.uri;
     _host = widget.request.uri.host;
+    final activePolicy = widget.policy ?? ResourcePolicy.defaultPolicy;
+    _interactiveJs = activePolicy.requiresInteractiveJs(widget.request.uri);
     unawaited(_load());
   }
 
-  Future<void> _load() async {
+  static bool _isSameDocumentUri(Uri a, Uri b) {
+    final normA = a.path.replaceAll(RegExp(r'/+$'), '');
+    final normB = b.path.replaceAll(RegExp(r'/+$'), '');
+    return a.scheme.toLowerCase() == b.scheme.toLowerCase() &&
+        a.host.toLowerCase() == b.host.toLowerCase() &&
+        normA == normB;
+  }
+
+  static bool _looksOffline(String description) {
+    final lower = description.toLowerCase();
+    return lower.contains('err_internet_disconnected') ||
+        lower.contains('err_name_not_resolved') ||
+        lower.contains('err_network_changed') ||
+        lower.contains('err_address_unreachable') ||
+        lower.contains('socketexception') ||
+        lower.contains('failed host lookup');
+  }
+
+  Future<void> _load({bool preserveCurrentUri = false}) async {
+    final generation = ++_loadGeneration;
+    final targetUri =
+        preserveCurrentUri ? (_currentUri ?? widget.request.uri) : widget.request.uri;
     setState(() {
       _controller = null;
-      _currentUri = widget.request.uri;
+      _currentUri = targetUri;
+      _pendingUri = targetUri;
+      _host = targetUri.host;
       _error = null;
+      _isOfflineError = false;
       _progress = 0;
     });
 
     try {
       final controller = widget.controllerBuilder == null
           ? WebViewController()
-          : await widget.controllerBuilder!(widget.request.uri);
-      if (!mounted) return;
+          : await widget.controllerBuilder!(targetUri);
+      if (!mounted || generation != _loadGeneration) return;
 
-      // JavaScript stays disabled. No site in the scoped registry needs it, and
-      // turning it on is a per-site decision that would require a documented
-      // exception plus tests (risk RV-13), not a default.
-      await controller.setJavaScriptMode(JavaScriptMode.disabled);
+      // Scripts remain disabled by default unless the approved host is on the
+      // interactive locator allowlist or the user explicitly toggles scripts
+      // for the active session.
+      await controller.setJavaScriptMode(
+        _interactiveJs
+            ? JavaScriptMode.unrestricted
+            : JavaScriptMode.disabled,
+      );
       await controller.setNavigationDelegate(
         NavigationDelegate(
           onProgress: (value) {
-            if (mounted) setState(() => _progress = value / 100);
+            if (mounted && generation == _loadGeneration) {
+              setState(() => _progress = value / 100);
+            }
           },
           onPageStarted: (url) {
-            if (!mounted) return;
+            if (!mounted || generation != _loadGeneration) return;
             final uri = Uri.tryParse(url);
             setState(() {
               _progress = 0;
               _error = null;
+              _isOfflineError = false;
+              _pendingUri = uri ?? _pendingUri;
               _currentUri = uri ?? _currentUri;
-              _host = uri?.host ?? '';
+              _host = uri?.host ?? _host;
             });
           },
           onPageFinished: (url) async {
-            if (!mounted) return;
+            if (!mounted || generation != _loadGeneration) return;
             final uri = Uri.tryParse(url);
             setState(() {
               _progress = 0;
+              _pendingUri = null;
               _currentUri = uri ?? _currentUri;
               _host = uri?.host ?? _host;
             });
@@ -108,39 +147,68 @@ class _ResourceWebScreenState extends State<ResourceWebScreen> {
             // failure is worth telling the user about. The flag is nullable on
             // this platform type, and absent means "unknown", so treat it as a
             // main-frame failure rather than silently swallowing it.
-            if (!mounted || error.isForMainFrame == false) return;
+            if (!mounted ||
+                generation != _loadGeneration ||
+                error.isForMainFrame == false) {
+              return;
+            }
             final description = error.description;
-            setState(() => _error = description.trim().isEmpty
-                ? 'This page could not be loaded.'
-                : description);
+            final offline = _looksOffline(description);
+            setState(() {
+              _isOfflineError = offline;
+              _error = offline
+                  ? 'You appear to be offline. Connect to load this resource or open it later.'
+                  : (description.trim().isEmpty
+                      ? 'This page could not be loaded.'
+                      : description);
+            });
           },
           onHttpError: (error) {
-            // A 404/403 that still renders an HTML body must read as an error
-            // rather than a successfully loaded page.
-            if (!mounted) return;
+            // Only replace the page when the main document URL returns >= 400.
+            // Subresource 404/403s (e.g. missing favicon or font on Android's
+            // WebView wrapper) must never brick an otherwise healthy page.
+            if (!mounted || generation != _loadGeneration) return;
+            final failingUri = error.request?.uri;
+            final activeTarget = _pendingUri ?? _currentUri;
+            if (failingUri != null &&
+                activeTarget != null &&
+                !_isSameDocumentUri(failingUri, activeTarget)) {
+              return;
+            }
             final status = error.response?.statusCode;
             if (status != null && status >= 400) {
-              setState(() => _error =
-                  'The site returned an error (HTTP $status).');
+              setState(() {
+                _isOfflineError = false;
+                _error = 'The site returned an error (HTTP $status).';
+              });
             }
           },
           onNavigationRequest: _decide,
         ),
       );
-      await controller.loadRequest(widget.request.uri);
-      if (!mounted) {
+      await controller.loadRequest(targetUri);
+      if (!mounted || generation != _loadGeneration) {
         return;
       }
       setState(() {
         _controller = controller;
-        _host = widget.request.uri.host;
+        _host = targetUri.host;
       });
       await _refreshNavState();
     } catch (error) {
       debugPrint('Resource WebView startup failed: $error');
-      if (!mounted) return;
-      setState(() => _error = 'This page could not be loaded. Check your connection.');
+      if (!mounted || generation != _loadGeneration) return;
+      setState(() {
+        _isOfflineError = false;
+        _error = 'This page could not be loaded. Check your connection.';
+      });
     }
+  }
+
+  Future<void> _toggleInteractiveJs() async {
+    final next = !_interactiveJs;
+    setState(() => _interactiveJs = next);
+    await _load(preserveCurrentUri: true);
   }
 
   /// Re-routes every navigation, including in-page link clicks, through policy.
@@ -326,6 +394,8 @@ class _ResourceWebScreenState extends State<ResourceWebScreen> {
             preferredSize: const Size.fromHeight(ResourceViewerToolbar.height),
             child: ResourceViewerToolbar(
               host: _host.isEmpty ? widget.request.uri.host : _host,
+              interactiveJs: _interactiveJs,
+              onToggleJs: _toggleInteractiveJs,
               onOpenExternal: widget.onOpenExternal == null
                   ? null
                   : () => widget.onOpenExternal!(
@@ -345,10 +415,31 @@ class _ResourceWebScreenState extends State<ResourceWebScreen> {
               Expanded(
                 child: _error != null
                     ? SingleChildScrollView(
-                        child: AppErrorState(
-                          title: 'Page unavailable',
-                          message: _error!,
-                          onRetry: _load,
+                        child: Column(
+                          children: [
+                            if (_isOfflineError)
+                              AppOfflineState(
+                                message: _error!,
+                                onRetry: () => _load(preserveCurrentUri: true),
+                              )
+                            else
+                              AppErrorState(
+                                title: 'Page unavailable',
+                                message: _error!,
+                                onRetry: () => _load(preserveCurrentUri: true),
+                              ),
+                            if (widget.onOpenExternal != null)
+                              Padding(
+                                padding: const EdgeInsets.only(bottom: 24),
+                                child: OutlinedButton.icon(
+                                  onPressed: () => widget.onOpenExternal!(
+                                    _currentUri ?? widget.request.uri,
+                                  ),
+                                  icon: const Icon(Icons.open_in_new),
+                                  label: const Text('Open in browser'),
+                                ),
+                              ),
+                          ],
                         ),
                       )
                     : (_controller == null

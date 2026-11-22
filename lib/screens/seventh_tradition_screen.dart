@@ -10,8 +10,8 @@
 // All links open in external browser per Google Play guidelines.
 
 import 'package:flutter/material.dart';
-import 'package:url_launcher/url_launcher.dart';
 
+import '../core/resources/external_launch_helper.dart';
 import '../core/theme/app_colors.dart';
 import '../services/meeting_finder_service.dart';
 
@@ -22,7 +22,7 @@ class SeventhTraditionScreen extends StatelessWidget {
     _SupportLink(
       fellowship: RecoveryFellowship.aa,
       label: 'AA General Service Office (GSO)',
-      url: 'https://www.aa.org/contributions',
+      url: 'https://www.aa.org/aa-contributions-self-support',
       description: 'Support AA World Services, GSO, and your local intergroup.',
     ),
     _SupportLink(
@@ -34,13 +34,13 @@ class SeventhTraditionScreen extends StatelessWidget {
     _SupportLink(
       fellowship: RecoveryFellowship.cma,
       label: 'CMA World Services',
-      url: 'https://crystalmeth.org/donate',
+      url: 'https://crystalmeth.org/',
       description: 'Support Crystal Meth Anonymous World Services.',
     ),
     _SupportLink(
       fellowship: RecoveryFellowship.ca,
       label: 'CA World Services',
-      url: 'https://ca.org/donate',
+      url: 'https://ca.org/',
       description: 'Support Cocaine Anonymous World Services.',
     ),
     _SupportLink(
@@ -64,7 +64,7 @@ class SeventhTraditionScreen extends StatelessWidget {
     _SupportLink(
       fellowship: RecoveryFellowship.dharma,
       label: 'Recovery Dharma',
-      url: 'https://recoverydharma.org/donate',
+      url: 'https://recoverydharma.org/',
       description: 'Support Buddhist-inspired recovery community.',
     ),
     _SupportLink(
@@ -82,7 +82,7 @@ class SeventhTraditionScreen extends StatelessWidget {
     _SupportLink(
       fellowship: RecoveryFellowship.cr,
       label: 'Celebrate Recovery',
-      url: 'https://celebraterecovery.com/give',
+      url: 'https://celebraterecovery.com/',
       description: 'Support Celebrate Recovery ministry.',
     ),
     _SupportLink(
@@ -96,8 +96,8 @@ class SeventhTraditionScreen extends StatelessWidget {
   static const List<_SupportLink> _literatureLinks = [
     _SupportLink(
       fellowship: RecoveryFellowship.aa,
-      label: 'AA Grapevine / AAWS Store',
-      url: 'https://www.aa.org/store',
+      label: 'AAWS Online Literature Store',
+      url: 'https://onlineliterature.aa.org/',
       description: 'Official AA literature: Big Book, 12&12, Daily Reflections, Grapevine.',
     ),
     _SupportLink(
@@ -133,7 +133,7 @@ class SeventhTraditionScreen extends StatelessWidget {
     _SupportLink(
       fellowship: RecoveryFellowship.dharma,
       label: 'Recovery Dharma Bookstore',
-      url: 'https://recoverydharma.org/bookstore',
+      url: 'https://recoverydharma.org/book',
       description: 'Recovery Dharma book, meeting format, and meditation guides.',
     ),
     _SupportLink(
@@ -309,18 +309,7 @@ class SeventhTraditionScreen extends StatelessWidget {
   }
 
   Future<void> _launchExternal(BuildContext context, String url, String label) async {
-    try {
-      final uri = Uri.parse(url);
-      await launchUrl(uri, mode: LaunchMode.externalApplication);
-    } catch (_) {
-      if (!context.mounted) return;
-      ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(
-          backgroundColor: Theme.of(context).colorScheme.surfaceContainer,
-          content: Text('Could not open $label'),
-        ),
-      );
-    }
+    await ExternalLaunchHelper.openUrl(context, url, label: label);
   }
 }
 

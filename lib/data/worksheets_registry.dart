@@ -133,6 +133,21 @@ class WorksheetsRegistry {
         'One person I can call when my cup is empty:',
       ],
     ),
+    WorksheetEntry(
+      id: 'abcde',
+      title: 'SMART ABCDE Belief Dispute',
+      tool: 'SMART Recovery',
+      description:
+          'Challenge irrational urge-driving beliefs (B) using evidence so '
+          'you choose a healthier emotional & behavioral outcome (E).',
+      prompts: [
+        'A — Activating Event (what happened right before the urge?):',
+        'B — Belief / Self-Talk (what did I tell myself about it?):',
+        'C — Consequences (how did that belief make me feel/want to act?):',
+        'D — Dispute (what facts challenge that catastrophizing or demand?):',
+        'E — Effective New Response (a grounded, rational path forward):',
+      ],
+    ),
   ];
 
   static WorksheetEntry byId(String id) =>

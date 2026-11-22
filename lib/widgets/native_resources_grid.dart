@@ -4,6 +4,9 @@
 // ============================================================
 import 'package:flutter/material.dart';
 import 'package:geolocator/geolocator.dart';
+
+import '../core/resources/external_launch_helper.dart';
+
 class NativeResource {
   final String name;
   final String address;
@@ -14,6 +17,7 @@ class NativeResource {
   final String type;
   final String description;
   final List<String> programs;
+  final String? websiteUrl;
   const NativeResource({
     required this.name,
     required this.address,
@@ -24,6 +28,7 @@ class NativeResource {
     required this.type,
     required this.description,
     required this.programs,
+    this.websiteUrl,
   });
 }
 class NativeResourcesGrid extends StatefulWidget {
@@ -42,13 +47,37 @@ class _NativeResourcesGridState extends State<NativeResourcesGrid> {
     NativeResource(
       name: 'Khunsi Onikan Outpatient Program',
       address: '579 Wells Street',
-      city: 'St. Paul',
+      city: 'St. Paul, MN',
       phone: '651-300-4585',
-      latitude: 44.9537,
-      longitude: -93.0900,
+      latitude: 44.9612,
+      longitude: -93.0772,
       type: 'Outpatient',
       description: 'Culturally specific healing center focusing on holistic community-based recovery.',
-      programs: ['Wellbriety', 'Counseling'],
+      programs: ['Wellbriety', 'Outpatient SUD', 'Counseling'],
+    ),
+    NativeResource(
+      name: 'Indigenous Peoples Task Force',
+      address: '1335 E 23rd Street',
+      city: 'Minneapolis, MN',
+      phone: '612-870-1723',
+      latitude: 44.9592,
+      longitude: -93.2554,
+      type: 'Harm Reduction & Cultural Healing',
+      description: 'Culturally grounded harm reduction, peer outreach, naloxone access, and Indigenous community healing.',
+      programs: ['Harm Reduction', 'Peer Support', 'Cultural Healing'],
+      websiteUrl: 'https://indigenouspeoplestf.org/',
+    ),
+    NativeResource(
+      name: 'Native American Community Clinic (NACC)',
+      address: '1213 E Franklin Ave',
+      city: 'Minneapolis, MN',
+      phone: '612-872-8086',
+      latitude: 44.9628,
+      longitude: -93.2564,
+      type: 'Clinic & MAT / SUD Care',
+      description: 'Integrated medical, behavioral health, and culturally grounded substance-use & MAT care.',
+      programs: ['MAT Care', 'Behavioral Health', 'Primary Care'],
+      websiteUrl: 'https://nacc-healthcare.org/',
     ),
   ];
   double _calculateDistance(double lat, double lon) {
@@ -145,6 +174,44 @@ class _NativeResourcesGridState extends State<NativeResourcesGrid> {
                           fontWeight: FontWeight.bold,
                         ),
                       ),
+                  ],
+                ),
+                const SizedBox(height: 12),
+                Row(
+                  children: [
+                    Expanded(
+                      child: OutlinedButton.icon(
+                        onPressed: () {
+                          widget.onResourceTap?.call();
+                          ExternalLaunchHelper.dialNumber(
+                            context,
+                            resource.phone,
+                            label: resource.name,
+                          );
+                        },
+                        icon: const Icon(Icons.phone_outlined, size: 16),
+                        label: Text(resource.phone),
+                      ),
+                    ),
+                    const SizedBox(width: 10),
+                    Expanded(
+                      child: OutlinedButton.icon(
+                        onPressed: () {
+                          widget.onResourceTap?.call();
+                          final query = '${resource.address}, ${resource.city}';
+                          ExternalLaunchHelper.openUri(
+                            context,
+                            Uri.parse(
+                              'geo:${resource.latitude},${resource.longitude}?q=${Uri.encodeComponent(query)}',
+                            ),
+                            label: '${resource.name} directions',
+                            fallbackMapsQuery: query,
+                          );
+                        },
+                        icon: const Icon(Icons.directions_outlined, size: 16),
+                        label: const Text('Directions'),
+                      ),
+                    ),
                   ],
                 ),
               ],

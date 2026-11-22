@@ -11,7 +11,7 @@ import 'package:flutter_map_marker_cluster/flutter_map_marker_cluster.dart';
 import 'package:geolocator/geolocator.dart';
 import 'package:latlong2/latlong.dart' as ll;
 import 'package:flutter_riverpod/flutter_riverpod.dart';
-import 'package:url_launcher/url_launcher.dart';
+import '../core/resources/external_launch_helper.dart';
 import '../core/theme/app_colors.dart';
 import '../core/meeting_radius_logic.dart';
 import '../core/dashboard_providers.dart' show meetingRadiusProvider;
@@ -30,6 +30,7 @@ import '../features/navigator/data/atlas_dtos.dart';
 import '../features/navigator/ui/widgets/journey_weather_card.dart';
 import '../features/progression/application/recovery_action_coordinator.dart';
 import '../features/progression/domain/recovery_action.dart';
+import '../features/progression/domain/reward_policy.dart';
 import '../features/navigator/ui/meeting_search_delegate.dart';
 import '../features/navigator/domain/street_route.dart';
 import '../features/navigator/application/street_route_provider.dart';
@@ -1090,7 +1091,7 @@ final proceed = await showDialog<bool>(
     String travelMode = 'walking',
   }) async {
     final consentOk = await _ensureExternalNavigationConsent();
-    if (!consentOk) return;
+    if (!consentOk || !mounted) return;
 
     final Uri uri;
     if (meeting.hasLocation) {
@@ -1102,22 +1103,19 @@ final proceed = await showDialog<bool>(
       final query = Uri.encodeComponent(meeting.address);
       uri = Uri.parse('https://www.google.com/maps/search/?api=1&query=$query');
     }
-    try {
-      await launchUrl(uri, mode: LaunchMode.externalApplication);
-    } catch (_) {}
+    await ExternalLaunchHelper.openUri(
+      context,
+      uri,
+      label: 'external directions',
+    );
   }
 
-  Future<void> _joinZoomMeeting(String url) async {
-    try {
-      final uri = Uri.parse(url);
-      // Zoom deep-link: externalApplication routes to OS Intent Resolver
-      // which auto-opens Zoom app and passes conference ID directly.
-      if (url.contains('zoom.us/j/')) {
-        await launchUrl(uri, mode: LaunchMode.externalApplication);
-      } else {
-        await launchUrl(uri, mode: LaunchMode.externalApplication);
-      }
-    } catch (_) {}
+  Future<void> _joinOnlineMeeting(String url) async {
+    await ExternalLaunchHelper.openUrl(
+      context,
+      url,
+      label: 'online meeting link',
+    );
   }
 
   Future<void> _logAttended(RecoveryMeeting meeting) async {
@@ -1236,7 +1234,9 @@ final proceed = await showDialog<bool>(
       }
 
       final coordinator = RecoveryActionCoordinator(database: db);
-      final eventId = RecoveryAction.generateEventId();
+      final dayKey = now.toIso8601String().substring(0, 10);
+      final safeId = meeting.id.replaceAll(RegExp(r'[^A-Za-z0-9_-]'), '_');
+      final eventId = 'meeting_${safeId}_$dayKey';
       final action = RecoveryAction(
         eventId: eventId,
         actionType: RecoveryActionType.meetingSelfReport,
@@ -1247,6 +1247,7 @@ final proceed = await showDialog<bool>(
       final result = await coordinator.processAction(action);
 
       if (!mounted) return;
+      final alreadyDone = result.outcome == RewardOutcome.alreadyApplied;
       final sparks = result.sparksAwarded;
       final xp = result.xpAwarded;
       final levelSuffix = result.leveledUp ? ' • LEVEL UP!' : '';
@@ -1254,9 +1255,11 @@ final proceed = await showDialog<bool>(
         SnackBar(
           backgroundColor: Theme.of(context).colorScheme.surfaceContainer,
           content: Text(
-            sparks > 0
-                ? 'Reflection saved · +$sparks Sparks · +$xp XP$levelSuffix${result.raidSuffix}'
-                : 'Reflection saved · daily Sparks cap reached, and that is fine',
+            alreadyDone
+                ? 'Reflection saved (attendance for this meeting already logged today)'
+                : sparks > 0
+                    ? 'Reflection saved · +$sparks Sparks · +$xp XP$levelSuffix${result.raidSuffix}'
+                    : 'Reflection saved · +$xp XP$levelSuffix${result.raidSuffix}',
           ),
         ),
       );
@@ -1358,7 +1361,7 @@ final proceed = await showDialog<bool>(
                 child: ElevatedButton(
                   style: ElevatedButton.styleFrom(
                       backgroundColor: Theme.of(context).colorScheme.primary,
-                      foregroundColor: Theme.of(context).colorScheme.onSurface,
+                      foregroundColor: Theme.of(context).colorScheme.onPrimary,
                       disabledBackgroundColor: Theme.of(context).colorScheme.outlineVariant,
                       disabledForegroundColor: Theme.of(context).colorScheme.outline),
                   onPressed: selectedTag == null
@@ -1367,7 +1370,7 @@ final proceed = await showDialog<bool>(
                           sheetContext,
                           _ReflectionData(
                               tag: selectedTag!, text: textController.text.trim())),
-                  child: const Text('Confirm Attendance (+8✦)',
+                  child: const Text('Confirm Attendance (+20 XP · +8✦)',
                       style: TextStyle(fontWeight: FontWeight.bold, fontSize: 15)),
                 ),
               ),
@@ -1437,7 +1440,7 @@ final proceed = await showDialog<bool>(
                 const SizedBox(height: 10),
               ],
               if (meeting.conferenceUrl != null &&
-                  meeting.conferenceUrl!.contains('zoom.us/j/')) ...[
+                  meeting.conferenceUrl!.trim().isNotEmpty) ...[
                 SizedBox(
                   width: double.infinity,
                   child: ElevatedButton.icon(
@@ -1454,10 +1457,14 @@ final proceed = await showDialog<bool>(
                         // sites, which DO need `AppColors.onDomainAccent`.
                         foregroundColor: Colors.white),
                     icon: const Icon(Icons.videocam_outlined),
-                    label: const Text('Join on Zoom'),
+                    label: Text(
+                      meeting.conferenceUrl!.toLowerCase().contains('zoom')
+                          ? 'Join on Zoom'
+                          : 'Join Online Meeting',
+                    ),
                     onPressed: () {
                       Navigator.pop(sheetContext);
-                      _joinZoomMeeting(meeting.conferenceUrl!);
+                      _joinOnlineMeeting(meeting.conferenceUrl!);
                     },
                   ),
                 ),
@@ -2593,18 +2600,7 @@ final proceed = await showDialog<bool>(
 
 /// Launches a URL in an external browser.
 Future<void> _launchExternal(BuildContext context, String url, String label) async {
-  try {
-    final uri = Uri.parse(url);
-    await launchUrl(uri, mode: LaunchMode.externalApplication);
-  } catch (_) {
-    if (!context.mounted) return;
-    ScaffoldMessenger.of(context).showSnackBar(
-      SnackBar(
-        backgroundColor: Theme.of(context).colorScheme.surfaceContainer,
-        content: Text('Could not open $label'),
-      ),
-    );
-  }
+  await ExternalLaunchHelper.openUrl(context, url, label: label);
 }
 
 /// Data returned from the Rule R3 reflection sheet.

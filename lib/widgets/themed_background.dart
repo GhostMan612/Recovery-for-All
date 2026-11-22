@@ -9,6 +9,23 @@ import 'package:flutter/material.dart';
 
 import '../core/motion/app_motion.dart';
 import '../services/hardware_tier_service.dart';
+import 'celestial_artwork.dart';
+
+/// Atmospheric intensity presets for [ThemedBackground].
+enum BackgroundAtmosphere {
+  /// Default screen atmosphere: backdrop artwork + subtle zenith aurora.
+  standard,
+
+  /// Hero/onboarding/constellation atmosphere: constellation lines + starlight.
+  celestial,
+
+  /// Quiet content-dense atmosphere: softened art + deeper readability scrim.
+  subtle,
+
+  /// Ultra-calm solid/gradient backdrop with zero decorative stars or motion
+  /// (reserved for SOS, Grounding, and high-stress crisis screens).
+  serene,
+}
 
 /// Reduce-motion predicate, kept for the existing call sites (constellation,
 /// pet trials, grounding, and this file's own Ken Burns gates).
@@ -20,18 +37,20 @@ bool appReduceMotion(BuildContext context) => AppMotion.reduceMotionOf(context);
 
 class ThemedBackground extends StatefulWidget {
   final Widget child;
-  final String assetPath;
+  final String? assetPath;
   final double scrimOpacity;
   final bool enableKenBurns;
   final bool safeArea;
+  final BackgroundAtmosphere atmosphere;
 
   const ThemedBackground({
     super.key,
     required this.child,
-    this.assetPath = 'assets/images/screen_background.png',
+    this.assetPath,
     this.scrimOpacity = 0.72,
     this.enableKenBurns = true,
     this.safeArea = true,
+    this.atmosphere = BackgroundAtmosphere.standard,
   });
 
   @override
@@ -49,15 +68,37 @@ class _ThemedBackgroundState extends State<ThemedBackground>
       vsync: this,
       duration: const Duration(seconds: 28),
     );
+    AppMotion.userReduceMotion.addListener(_handleMotionSettingChanged);
+  }
+
+  void _handleMotionSettingChanged() {
+    if (!mounted) return;
+    _syncController();
+    setState(() {});
   }
 
   @override
   void didChangeDependencies() {
     super.didChangeDependencies();
+    _syncController();
+  }
+
+  @override
+  void didUpdateWidget(covariant ThemedBackground oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (oldWidget.enableKenBurns != widget.enableKenBurns ||
+        oldWidget.atmosphere != widget.atmosphere) {
+      _syncController();
+    }
+  }
+
+  void _syncController() {
     final reduce = appReduceMotion(context) || HardwareTierService.isLowEnd;
+    final wantsMotion = widget.enableKenBurns &&
+        widget.atmosphere != BackgroundAtmosphere.serene;
     final ctrl = _controller;
     if (ctrl == null) return;
-    if (widget.enableKenBurns && !reduce) {
+    if (wantsMotion && !reduce) {
       if (!ctrl.isAnimating) {
         ctrl.repeat(reverse: true);
       }
@@ -69,55 +110,165 @@ class _ThemedBackgroundState extends State<ThemedBackground>
 
   @override
   void dispose() {
+    AppMotion.userReduceMotion.removeListener(_handleMotionSettingChanged);
     _controller?.dispose();
     super.dispose();
+  }
+
+  String _resolveAsset(ColorScheme scheme) {
+    final custom = widget.assetPath;
+    if (custom != null &&
+        custom.isNotEmpty &&
+        custom != 'assets/images/screen_background.png') {
+      return custom;
+    }
+    if (scheme.brightness == Brightness.light) {
+      return 'assets/images/bg_celestial_dawn.jpg';
+    }
+    return 'assets/images/bg_celestial_night.jpg';
   }
 
   @override
   Widget build(BuildContext context) {
     final reduce = appReduceMotion(context) || HardwareTierService.isLowEnd;
-    final animate = widget.enableKenBurns && !reduce && _controller != null;
+    final animate = widget.enableKenBurns &&
+        widget.atmosphere != BackgroundAtmosphere.serene &&
+        !reduce &&
+        _controller != null;
 
     final scheme = Theme.of(context).colorScheme;
-    Widget background = Container(
+    final isDark = scheme.brightness == Brightness.dark;
+    final isOled = isDark && scheme.surface.computeLuminance() < 0.002;
+    final resolvedAsset = _resolveAsset(scheme);
+
+    final baseGradient = Container(
       decoration: BoxDecoration(
         gradient: LinearGradient(
           begin: Alignment.topLeft,
           end: Alignment.bottomRight,
           colors: [
             scheme.surface,
-            scheme.surfaceContainer,
+            Color.lerp(scheme.surface, scheme.surfaceContainer, 0.72)!,
             scheme.surface,
           ],
         ),
       ),
     );
 
-    if (animate) {
-      background = AnimatedBuilder(
-        animation: _controller!,
-        builder: (context, child) {
-          final t = _controller!.value;
-          final scale = 1.0 + (0.06 * t);
-          final dx = -0.02 + (0.04 * t);
-          final dy = -0.015 + (0.03 * t);
-          return Transform.scale(
-            scale: scale,
-            alignment: Alignment(dx, dy),
-            child: child,
-          );
-        },
-        child: background,
+    Widget artwork = baseGradient;
+    if (widget.atmosphere != BackgroundAtmosphere.serene) {
+      final artOpacity = switch ((isDark, isOled, widget.atmosphere)) {
+        (true, true, _) => 0.34,
+        (true, false, BackgroundAtmosphere.celestial) => 0.88,
+        (true, false, BackgroundAtmosphere.subtle) => 0.48,
+        (true, false, _) => 0.68,
+        (false, _, BackgroundAtmosphere.celestial) => 0.85,
+        (false, _, BackgroundAtmosphere.subtle) => 0.50,
+        (false, _, _) => 0.68,
+      };
+      final auroraIntensity = switch (widget.atmosphere) {
+        BackgroundAtmosphere.celestial => 1.0,
+        BackgroundAtmosphere.subtle => 0.45,
+        _ => 0.72,
+      };
+
+      artwork = Stack(
+        fit: StackFit.expand,
+        children: [
+          baseGradient,
+          Opacity(
+            opacity: artOpacity,
+            child: Transform.scale(
+              scale: 1.03,
+              child: Image.asset(
+                resolvedAsset,
+                fit: BoxFit.cover,
+                color: !isOled && scheme.primary.g > scheme.primary.b
+                    ? scheme.tertiary.withValues(alpha: 0.14)
+                    : null,
+                colorBlendMode: !isOled && scheme.primary.g > scheme.primary.b
+                    ? BlendMode.softLight
+                    : null,
+                errorBuilder: (_, _, _) => const SizedBox.shrink(),
+              ),
+            ),
+          ),
+          if (animate)
+            AnimatedBuilder(
+              animation: _controller!,
+              builder: (context, _) => CustomPaint(
+                painter: HorizonAuroraPainter(
+                  scheme: scheme,
+                  phase: _controller!.value,
+                  intensity: auroraIntensity,
+                  drawConstellationLines:
+                      widget.atmosphere == BackgroundAtmosphere.celestial,
+                ),
+              ),
+            )
+          else
+            CustomPaint(
+              painter: HorizonAuroraPainter(
+                scheme: scheme,
+                phase: 0.25,
+                intensity: auroraIntensity,
+                drawConstellationLines:
+                    widget.atmosphere == BackgroundAtmosphere.celestial,
+              ),
+            ),
+        ],
       );
+
+      if (animate) {
+        artwork = AnimatedBuilder(
+          animation: _controller!,
+          builder: (context, child) {
+            final t = _controller!.value;
+            final scale = 1.0 + (0.045 * t);
+            final dx = -0.015 + (0.03 * t);
+            final dy = -0.01 + (0.02 * t);
+            return Transform.scale(
+              scale: scale,
+              alignment: Alignment(dx, dy),
+              child: child,
+            );
+          },
+          child: artwork,
+        );
+      }
     }
 
-    final content = widget.safeArea ? SafeArea(child: widget.child) : widget.child;
+    final effectiveScrim = switch (widget.atmosphere) {
+      BackgroundAtmosphere.serene => 1.0,
+      BackgroundAtmosphere.subtle =>
+        (widget.scrimOpacity + 0.10).clamp(0.0, 0.94),
+      BackgroundAtmosphere.celestial =>
+        (widget.scrimOpacity - 0.18).clamp(0.18, 0.88),
+      BackgroundAtmosphere.standard => widget.scrimOpacity.clamp(0.0, 0.94),
+    };
+
+    final content =
+        widget.safeArea ? SafeArea(child: widget.child) : widget.child;
 
     return Stack(
       fit: StackFit.expand,
       children: [
-        background,
-        Container(color: scheme.surface.withValues(alpha: widget.scrimOpacity)),
+        artwork,
+        if (widget.atmosphere != BackgroundAtmosphere.serene)
+          DecoratedBox(
+            decoration: BoxDecoration(
+              gradient: LinearGradient(
+                begin: Alignment.topCenter,
+                end: Alignment.bottomCenter,
+                colors: [
+                  scheme.surface.withValues(alpha: effectiveScrim * 0.78),
+                  scheme.surface.withValues(alpha: effectiveScrim),
+                  scheme.surface.withValues(alpha: effectiveScrim * 0.92),
+                ],
+                stops: const [0.0, 0.5, 1.0],
+              ),
+            ),
+          ),
         content,
       ],
     );

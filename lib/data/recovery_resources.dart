@@ -129,7 +129,9 @@ class RecoveryResources {
           'SMART Recovery',
           'Recovery Dharma',
           'Secular/Agnostic',
-          'Celebrate Recovery (Christian)'
+          'LifeRing (Secular)',
+          'Women for Sobriety',
+          'Celebrate Recovery',
         },
         links: [
           ResourceLink('SMART Recovery Meetings',

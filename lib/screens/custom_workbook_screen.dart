@@ -130,10 +130,10 @@ class _CustomWorkbookScreenState extends State<CustomWorkbookScreen> {
     Navigator.push(
       context,
       MaterialPageRoute(
-        builder: (_) => ResourcePdfScreen.local(
+        builder: (routeContext) => ResourcePdfScreen.local(
           path: path,
           title: name,
-          onOpenResource: (request) => ResourceRouter.open(context, request),
+          onOpenResource: (request) => ResourceRouter.open(routeContext, request),
         ),
       ),
     );
@@ -160,7 +160,7 @@ class _CustomWorkbookScreenState extends State<CustomWorkbookScreen> {
                   padding: const EdgeInsets.all(14),
                   decoration: BoxDecoration(color: Theme.of(context).colorScheme.surfaceContainer.withValues(alpha: 0.7), borderRadius: BorderRadius.circular(14), border: Border.all(color: Theme.of(context).colorScheme.outlineVariant)),
                   child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-                    Row(children: [Icon(Icons.privacy_tip_outlined, color: Theme.of(context).colorScheme.primary, size: 18), SizedBox(width: 8), Text('On-device only', style: TextStyle(color: Theme.of(context).colorScheme.onPrimary, fontWeight: FontWeight.w600))]),
+                    Row(children: [Icon(Icons.privacy_tip_outlined, color: Theme.of(context).colorScheme.primary, size: 18), SizedBox(width: 8), Text('On-device only', style: TextStyle(color: Theme.of(context).colorScheme.onSurface, fontWeight: FontWeight.w600))]),
                     SizedBox(height: 8),
                     Text('Files you import stay on this device and are never uploaded. Only import files you own or have permission to use. Fellowship-approved NA literature (Basic Text, Step Working Guide) is copyrighted — please purchase via NAWS catalog or link to na.org.', style: TextStyle(color: Theme.of(context).colorScheme.onSurfaceVariant, fontSize: 12, height: 1.5)),
                   ]),
@@ -183,7 +183,7 @@ class _CustomWorkbookScreenState extends State<CustomWorkbookScreen> {
                         Icon(Icons.picture_as_pdf_outlined, color: Theme.of(context).colorScheme.primary),
                         const SizedBox(width: 12),
                         Expanded(child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-                          Text(entry['name']?.toString() ?? 'Workbook', style: TextStyle(color: Theme.of(context).colorScheme.onPrimary, fontSize: 14, fontWeight: FontWeight.w600), maxLines: 1, overflow: TextOverflow.ellipsis),
+                          Text(entry['name']?.toString() ?? 'Workbook', style: TextStyle(color: Theme.of(context).colorScheme.onSurface, fontSize: 14, fontWeight: FontWeight.w600), maxLines: 1, overflow: TextOverflow.ellipsis),
                           const SizedBox(height: 2),
                           Text('${((entry['size'] as int? ?? 0) / 1024).round()} KB • ${DateTime.fromMillisecondsSinceEpoch(entry['importedAt'] as int? ?? 0).toLocal().toString().substring(0, 10)}', style: TextStyle(color: Theme.of(context).colorScheme.outline, fontSize: 11)),
                         ])),
@@ -191,29 +191,6 @@ class _CustomWorkbookScreenState extends State<CustomWorkbookScreen> {
                         IconButton(tooltip: 'Delete ${entry['name']}', icon: Icon(Icons.delete_outline, color: Theme.of(context).colorScheme.onSurface.withValues(alpha: 0.38)), onPressed: () => _delete(entry)),
                       ]),
                     ),
-                if (_workbooks.isNotEmpty) const SizedBox(height: 12),
-                // Dev helper: if media/na_swg_12.pdf exists on dev machine, offer one-tap test import (not bundled)
-                FutureBuilder<bool>(
-                  future: File('media/na_swg_12.pdf').exists(),
-                  builder: (context, snapshot) {
-                    if (snapshot.data != true) return const SizedBox.shrink();
-                    return Padding(
-                      padding: const EdgeInsets.only(top: 8),
-                      child: TextButton.icon(icon: const Icon(Icons.bug_report_outlined, size: 16), label: const Text('Dev: import media/na_swg_12.pdf'), onPressed: () async {
-                        final src = File('media/na_swg_12.pdf');
-                        if (!await src.exists()) return;
-                        final dir = await _workbookDir();
-                        final destPath = p.join(dir.path, 'na_swg_12.pdf');
-                        await src.copy(destPath);
-                        final entry = {'name': 'na_swg_12.pdf', 'path': destPath, 'importedAt': DateTime.now().millisecondsSinceEpoch, 'size': await File(destPath).length()};
-                        final prefs = await SharedPreferences.getInstance();
-                        final updated = [..._workbooks.where((e) => e['path'] != destPath), entry];
-                        await prefs.setString(_keyWorkbooks, jsonEncode(updated));
-                        if (mounted) setState(() => _workbooks = updated);
-                      }),
-                    );
-                  },
-                ),
               ],
             ),
     );

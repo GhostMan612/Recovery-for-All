@@ -1,6 +1,9 @@
 import 'package:flutter/material.dart';
 import '../database/recovery_database.dart';
+import '../features/progression/application/recovery_action_coordinator.dart';
+import '../features/progression/domain/recovery_action.dart';
 import '../services/journal_crypto_service.dart';
+import 'craving_urge_screen.dart';
 
 class CopingToolScreen extends StatefulWidget {
   final RecoveryDatabase database;
@@ -18,42 +21,42 @@ class _CopingToolScreenState extends State<CopingToolScreen> {
       'description': 'Engage your senses to anchor yourself in the present moment',
       'steps': ['5 things you can see', '4 things you can touch', '3 things you can hear', '2 things you can smell', '1 thing you can taste'],
       'duration': '5-10 min',
-      'icon': '🌍',
+      'iconData': Icons.public,
     },
     {
       'title': 'Box Breathing',
       'description': 'Calm your nervous system with controlled breathing',
       'steps': ['Breathe in for 4 counts', 'Hold for 4 counts', 'Breathe out for 4 counts', 'Hold for 4 counts', 'Repeat 5-10 times'],
       'duration': '5 min',
-      'icon': '💨',
+      'iconData': Icons.air,
     },
     {
       'title': 'Progressive Muscle Relaxation',
       'description': 'Release tension by systematically tensing and relaxing muscles',
       'steps': ['Tense your toes for 5 seconds', 'Release and notice the difference', 'Move up through your body', 'Continue through entire body'],
       'duration': '10-15 min',
-      'icon': '💪',
+      'iconData': Icons.fitness_center,
     },
     {
       'title': 'Urge Surfing',
       'description': 'Observe your urge without acting on it - it will pass',
       'steps': ['Notice the urge without judgment', 'Observe where you feel it in your body', 'Rate its intensity 1-10', 'Wait 15-20 minutes and rate again'],
       'duration': '20 min',
-      'icon': '🌊',
+      'iconData': Icons.waves,
     },
     {
       'title': 'Cold Water Immersion',
       'description': 'Use cold water to interrupt urges through sensory shift',
       'steps': ['Splash cold water on your face', 'Or hold ice cubes in your hands', 'Or take a cold shower', 'The sensory shock interrupts the urge cycle'],
       'duration': '1-5 min',
-      'icon': '🧊',
+      'iconData': Icons.ac_unit,
     },
     {
       'title': 'Mindfulness Meditation',
       'description': 'Observe thoughts without judgment and return to breath',
       'steps': ['Find a comfortable position', 'Close your eyes and breathe naturally', 'When thoughts arise, acknowledge and let them pass', 'Return focus to your breath'],
       'duration': '10+ min',
-      'icon': '🧘',
+      'iconData': Icons.self_improvement,
     },
   ];
 
@@ -104,7 +107,11 @@ class _CopingToolScreenState extends State<CopingToolScreen> {
                   ),
                   child: Row(
                     children: [
-                      Text(tool['icon'] as String, style: const TextStyle(fontSize: 28)),
+                      Icon(
+                        tool['iconData'] as IconData,
+                        size: 28,
+                        color: Theme.of(context).colorScheme.primary,
+                      ),
                       const SizedBox(width: 12),
                       Expanded(
                         child: Column(
@@ -169,7 +176,7 @@ class _CopingToolScreenState extends State<CopingToolScreen> {
             ),
           ),
           const SizedBox(height: 24),
-          Text('Step-by-Step Guide', style: TextStyle(color: Theme.of(context).colorScheme.onPrimary, fontSize: 18, fontWeight: FontWeight.bold)),
+          Text('Step-by-Step Guide', style: TextStyle(color: Theme.of(context).colorScheme.onSurface, fontSize: 18, fontWeight: FontWeight.bold)),
           const SizedBox(height: 16),
           ...(tool['steps'] as List<String>).asMap().entries.map((entry) {
             return Padding(
@@ -195,6 +202,19 @@ class _CopingToolScreenState extends State<CopingToolScreen> {
             );
           }),
           const SizedBox(height: 24),
+          if (tool['title'] == 'Urge Surfing') ...[
+            OutlinedButton.icon(
+              onPressed: () => Navigator.push(
+                context,
+                MaterialPageRoute(
+                  builder: (_) => CravingUrgeScreen(database: widget.database),
+                ),
+              ),
+              icon: const Icon(Icons.timer_outlined),
+              label: const Text('Open Interactive Urge Wave Timer'),
+            ),
+            const SizedBox(height: 12),
+          ],
           ElevatedButton.icon(
             onPressed: () async {
               final text = 'Used ${tool['title']} coping tool';
@@ -204,18 +224,38 @@ class _CopingToolScreenState extends State<CopingToolScreen> {
                   hasExistingEntries: existing.isNotEmpty,
                 );
                 final payload = await JournalCryptoService.encrypt(text, key);
+                final nowMs = DateTime.now().millisecondsSinceEpoch;
                 await widget.database.addJournalEntry(
                   JournalEntry(
-                    id: DateTime.now().millisecondsSinceEpoch.toString(),
+                    id: nowMs.toString(),
                     contentEncrypted: payload,
                     moodRating: 5,
-                    timestamp: DateTime.now().millisecondsSinceEpoch,
+                    timestamp: nowMs,
                     isSyncedToCloud: false,
                   ),
                 );
+                final reward = await RecoveryActionCoordinator(
+                  database: widget.database,
+                  enableQuests: true,
+                ).processAction(RecoveryAction(
+                  eventId: 'coping_tool_$nowMs',
+                  actionType: RecoveryActionType.grounding,
+                  createdAtUtcMs: nowMs,
+                  origin: ActionOrigin.localUi,
+                  proofTier: ProofTier.selfReported,
+                  redactedMeta: const RedactedActionMeta(intentId: 'coping_tool'),
+                ));
                 if (mounted) {
                   ScaffoldMessenger.of(context).showSnackBar(
-                    const SnackBar(content: Text('Coping activity logged to your journal')),
+                    SnackBar(
+                      backgroundColor: Theme.of(context).colorScheme.surfaceContainer,
+                      content: Text(
+                        reward.xpAwarded > 0
+                            ? 'Session logged · +${reward.sparksAwarded} Sparks · +${reward.xpAwarded} XP'
+                            : 'Coping activity logged to your journal',
+                        style: TextStyle(color: Theme.of(context).colorScheme.onSurface),
+                      ),
+                    ),
                   );
                 }
               } catch (e) {

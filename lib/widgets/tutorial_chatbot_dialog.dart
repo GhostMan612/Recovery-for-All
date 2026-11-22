@@ -122,7 +122,10 @@ class _TutorialChatbotDialogState extends State<TutorialChatbotDialog> {
                     ),
                     TextButton(
                       onPressed: () => Navigator.pop(context, true),
-                      child: const Text('Clear', style: TextStyle(color: Colors.redAccent)),
+                      child: Text(
+                        'Clear',
+                        style: TextStyle(color: Theme.of(context).colorScheme.error),
+                      ),
                     ),
                   ],
                 ),

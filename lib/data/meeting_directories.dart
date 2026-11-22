@@ -111,8 +111,35 @@ class MeetingDirectories {
     'Sun': 0, 'Mon': 1, 'Tue': 2, 'Wed': 3, 'Thu': 4, 'Fri': 5, 'Sat': 6,
   };
 
-  static RecoveryMeeting _lr(String name, String time, String address) {
+  static (double, double) _coordsForAddress(String address, bool online) {
+    if (online) return (0.0, 0.0);
+    final lower = address.toLowerCase();
+    if (lower.contains('750 rice st')) return (44.9639, -93.1059);
+    if (lower.contains('3315 w broadway')) return (45.0132, -93.3324);
+    if (lower.contains('2540 3rd ave s')) return (44.9562, -93.2724);
+    if (lower.contains('2218 1st ave s')) return (44.9609, -93.2775);
+    if (lower.contains('3015 4th ave s')) return (44.9478, -93.2704);
+    if (lower.contains('732 holly ave')) return (44.9438, -93.1310);
+    if (lower.contains('4200 cedar ave s')) return (44.9267, -93.2473);
+    if (lower.contains('7015 20th ave s')) return (44.8763, -93.2452);
+    if (lower.contains('1700 105th ave ne')) return (45.1610, -93.2266);
+    if (lower.contains('7380 afton rd')) return (44.9184, -92.9569);
+    if (lower.contains('9301 eden prairie rd')) return (44.8350, -93.4281);
+    if (lower.contains('410 church st se')) return (44.9726, -93.2335);
+    return (0.0, 0.0);
+  }
+
+  static RecoveryMeeting _buildCurated({
+    required String prefix,
+    required String name,
+    required String time,
+    required String address,
+    required String fellowship,
+    required String label,
+    String? onlinePortalUrl,
+  }) {
     final online = address.startsWith('Online');
+    final (lat, lng) = _coordsForAddress(address, online);
     final parts = time.split('·');
     final day = _dayNames[parts.first.trim()];
     final clock = parts.length > 1 ? parts[1].trim() : '';
@@ -127,134 +154,74 @@ class MeetingDirectories {
       minutes = h * 60 + m;
     }
     return RecoveryMeeting(
-      id: 'mn_lr_${name.toLowerCase().replaceAll(RegExp(r'[^a-z0-9]'), '').hashCode.abs()}_${time.replaceAll(RegExp(r'[^a-z0-9]'), '').toLowerCase()}',
+      id: '${prefix}_${name.toLowerCase().replaceAll(RegExp(r'[^a-z0-9]'), '').hashCode.abs()}_${time.replaceAll(RegExp(r'[^a-z0-9]'), '').toLowerCase()}',
       name: name,
-      latitude: 0,
-      longitude: 0,
-      type: online ? 'LifeRing · Online' : 'LifeRing · Open',
+      latitude: lat,
+      longitude: lng,
+      type: online ? '$label · Online' : '$label · Open',
       time: time,
       address: address,
-      fellowship: 'LifeRing',
+      fellowship: fellowship,
       day: day,
       minutes: minutes,
+      conferenceUrl: online ? onlinePortalUrl : null,
     );
   }
 
-  static RecoveryMeeting _wfs(String name, String time, String address) {
-    final online = address.startsWith('Online');
-    final parts = time.split('·');
-    final day = _dayNames[parts.first.trim()];
-    final clock = parts.length > 1 ? parts[1].trim() : '';
-    final clockMatch = RegExp(r'(\d{1,2}):(\d{2})\s*(AM|PM)').firstMatch(clock);
-    int? minutes;
-    if (clockMatch != null) {
-      var h = int.parse(clockMatch.group(1)!);
-      final m = int.parse(clockMatch.group(2)!);
-      final pm = clockMatch.group(3) == 'PM';
-      if (pm && h != 12) h += 12;
-      if (!pm && h == 12) h = 0;
-      minutes = h * 60 + m;
-    }
-    return RecoveryMeeting(
-      id: 'mn_wfs_${name.toLowerCase().replaceAll(RegExp(r'[^a-z0-9]'), '').hashCode.abs()}_${time.replaceAll(RegExp(r'[^a-z0-9]'), '').toLowerCase()}',
-      name: name,
-      latitude: 0,
-      longitude: 0,
-      type: online ? 'WFS · Online' : 'WFS · Open',
-      time: time,
-      address: address,
-      fellowship: 'WFS',
-      day: day,
-      minutes: minutes,
-    );
-  }
+  static RecoveryMeeting _lr(String name, String time, String address) =>
+      _buildCurated(
+        prefix: 'mn_lr',
+        name: name,
+        time: time,
+        address: address,
+        fellowship: 'LifeRing',
+        label: 'LifeRing',
+        onlinePortalUrl: 'https://meetings.lifering.org/meetings/?scope=only',
+      );
 
-  static RecoveryMeeting _cr(String name, String time, String address) {
-    final online = address.startsWith('Online');
-    final parts = time.split('·');
-    final day = _dayNames[parts.first.trim()];
-    final clock = parts.length > 1 ? parts[1].trim() : '';
-    final clockMatch = RegExp(r'(\d{1,2}):(\d{2})\s*(AM|PM)').firstMatch(clock);
-    int? minutes;
-    if (clockMatch != null) {
-      var h = int.parse(clockMatch.group(1)!);
-      final m = int.parse(clockMatch.group(2)!);
-      final pm = clockMatch.group(3) == 'PM';
-      if (pm && h != 12) h += 12;
-      if (!pm && h == 12) h = 0;
-      minutes = h * 60 + m;
-    }
-    return RecoveryMeeting(
-      id: 'mn_cr_${name.toLowerCase().replaceAll(RegExp(r'[^a-z0-9]'), '').hashCode.abs()}_${time.replaceAll(RegExp(r'[^a-z0-9]'), '').toLowerCase()}',
-      name: name,
-      latitude: 0,
-      longitude: 0,
-      type: online ? 'CR · Online' : 'CR · Open',
-      time: time,
-      address: address,
-      fellowship: 'CR',
-      day: day,
-      minutes: minutes,
-    );
-  }
+  static RecoveryMeeting _wfs(String name, String time, String address) =>
+      _buildCurated(
+        prefix: 'mn_wfs',
+        name: name,
+        time: time,
+        address: address,
+        fellowship: 'WFS',
+        label: 'WFS',
+        onlinePortalUrl: 'https://meetings.womenforsobriety.org/meetings/',
+      );
 
-  static RecoveryMeeting _smart(String name, String time, String address) {
-    final online = address.startsWith('Online');
-    final parts = time.split('·');
-    final day = _dayNames[parts.first.trim()];
-    final clock = parts.length > 1 ? parts[1].trim() : '';
-    final clockMatch = RegExp(r'(\d{1,2}):(\d{2})\s*(AM|PM)').firstMatch(clock);
-    int? minutes;
-    if (clockMatch != null) {
-      var h = int.parse(clockMatch.group(1)!);
-      final m = int.parse(clockMatch.group(2)!);
-      final pm = clockMatch.group(3) == 'PM';
-      if (pm && h != 12) h += 12;
-      if (!pm && h == 12) h = 0;
-      minutes = h * 60 + m;
-    }
-    return RecoveryMeeting(
-      id: 'mn_smart_${name.toLowerCase().replaceAll(RegExp(r'[^a-z0-9]'), '').hashCode.abs()}_${time.replaceAll(RegExp(r'[^a-z0-9]'), '').toLowerCase()}',
-      name: name,
-      latitude: 0,
-      longitude: 0,
-      type: online ? 'SMART · Online' : 'SMART · Open',
-      time: time,
-      address: address,
-      fellowship: 'SMART',
-      day: day,
-      minutes: minutes,
-    );
-  }
+  static RecoveryMeeting _cr(String name, String time, String address) =>
+      _buildCurated(
+        prefix: 'mn_cr',
+        name: name,
+        time: time,
+        address: address,
+        fellowship: 'CR',
+        label: 'CR',
+        onlinePortalUrl: 'https://www.celebraterecovery.com/',
+      );
 
-  static RecoveryMeeting _itr(String name, String time, String address) {
-    final online = address.startsWith('Online');
-    final parts = time.split('·');
-    final day = _dayNames[parts.first.trim()];
-    final clock = parts.length > 1 ? parts[1].trim() : '';
-    final clockMatch = RegExp(r'(\d{1,2}):(\d{2})\s*(AM|PM)').firstMatch(clock);
-    int? minutes;
-    if (clockMatch != null) {
-      var h = int.parse(clockMatch.group(1)!);
-      final m = int.parse(clockMatch.group(2)!);
-      final pm = clockMatch.group(3) == 'PM';
-      if (pm && h != 12) h += 12;
-      if (!pm && h == 12) h = 0;
-      minutes = h * 60 + m;
-    }
-    return RecoveryMeeting(
-      id: 'mn_itr_${name.toLowerCase().replaceAll(RegExp(r'[^a-z0-9]'), '').hashCode.abs()}_${time.replaceAll(RegExp(r'[^a-z0-9]'), '').toLowerCase()}',
-      name: name,
-      latitude: 0,
-      longitude: 0,
-      type: online ? 'InTheRooms · Online' : 'InTheRooms · Open',
-      time: time,
-      address: address,
-      fellowship: 'InTheRooms',
-      day: day,
-      minutes: minutes,
-    );
-  }
+  static RecoveryMeeting _smart(String name, String time, String address) =>
+      _buildCurated(
+        prefix: 'mn_smart',
+        name: name,
+        time: time,
+        address: address,
+        fellowship: 'SMART',
+        label: 'SMART',
+        onlinePortalUrl: 'https://smartrecovery.org/meeting',
+      );
+
+  static RecoveryMeeting _itr(String name, String time, String address) =>
+      _buildCurated(
+        prefix: 'mn_itr',
+        name: name,
+        time: time,
+        address: address,
+        fellowship: 'InTheRooms',
+        label: 'InTheRooms',
+        onlinePortalUrl: 'https://www.intherooms.com/home/',
+      );
 
   /// All curated meetings for new pathways (LifeRing, WFS, CR, SMART, InTheRooms).
   /// These are merged into finder results alongside live feeds.

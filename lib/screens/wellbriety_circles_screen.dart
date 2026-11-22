@@ -4,7 +4,8 @@
 // ============================================================
 
 import 'package:flutter/material.dart';
-import 'package:url_launcher/url_launcher.dart';
+
+import '../core/resources/external_launch_helper.dart';
 
 
 class _Circle {
@@ -57,16 +58,15 @@ class WellbrietyCirclesScreen extends StatelessWidget {
   static const String _meditationUrl =
       'https://wellbrietymovement.com/meditations/';
 
-  Future<void> _open(String url) async {
-    try {
-      await launchUrl(Uri.parse(url), mode: LaunchMode.externalApplication);
-    } catch (_) {}
+  Future<void> _open(BuildContext context, String url, String title) {
+    return ExternalLaunchHelper.openUrl(context, url, label: title);
   }
 
   @override
   Widget build(BuildContext context) {
+    final scheme = Theme.of(context).colorScheme;
     return Scaffold(
-      backgroundColor: Theme.of(context).colorScheme.surface,
+      backgroundColor: scheme.surface,
       appBar: AppBar(
         title: const Text('Wellbriety Circles'),
       ),
@@ -76,17 +76,15 @@ class WellbrietyCirclesScreen extends StatelessWidget {
           Container(
             padding: const EdgeInsets.all(14),
             decoration: BoxDecoration(
-              color: Theme.of(context).colorScheme.primary.withValues(alpha: 0.08),
+              color: scheme.primary.withValues(alpha: 0.08),
               borderRadius: BorderRadius.circular(14),
-              border:
-                  Border.all(color: Theme.of(context).colorScheme.primary.withValues(alpha: 0.25)),
+              border: Border.all(color: scheme.primary.withValues(alpha: 0.25)),
             ),
             child: Text(
               'Recurring Wellbriety gatherings curated by White Bison. '
               'Tap any circle to open its official flyer with the current '
               'schedule and meeting link.',
-              style: TextStyle(color: Theme.of(context).colorScheme.onSurface, fontSize: 13,
-                  height: 1.45),
+              style: TextStyle(color: scheme.onSurface, fontSize: 13, height: 1.45),
             ),
           ),
           const SizedBox(height: 14),
@@ -94,7 +92,7 @@ class WellbrietyCirclesScreen extends StatelessWidget {
             Container(
               margin: const EdgeInsets.only(bottom: 10),
               child: Material(
-                color: Theme.of(context).colorScheme.surfaceContainer,
+                color: scheme.surfaceContainer,
                 borderRadius: BorderRadius.circular(14),
                 child: ListTile(
                   shape: RoundedRectangleBorder(
@@ -103,64 +101,59 @@ class WellbrietyCirclesScreen extends StatelessWidget {
                     circle.location == 'Virtual'
                         ? Icons.videocam_outlined
                         : Icons.location_on_outlined,
-                    color: Theme.of(context).colorScheme.primary,
+                    color: scheme.primary,
                   ),
                   title: Text(circle.name,
                       style: TextStyle(
-                          color: Theme.of(context).colorScheme.onPrimary,
+                          color: scheme.onSurface,
                           fontSize: 15,
                           fontWeight: FontWeight.w600)),
                   subtitle: Text(circle.location,
-                      style: TextStyle(
-                          color: Theme.of(context).colorScheme.onSurfaceVariant, fontSize: 12)),
+                      style: TextStyle(color: scheme.onSurfaceVariant, fontSize: 12)),
                   trailing: Icon(Icons.open_in_new,
-                      size: 18, color: Theme.of(context).colorScheme.onSurface.withValues(alpha: 0.38)),
-                  onTap: () => _open(circle.flyerUrl),
+                      size: 18, color: scheme.onSurface.withValues(alpha: 0.5)),
+                  onTap: () => _open(context, circle.flyerUrl, circle.name),
                 ),
               ),
             ),
           const SizedBox(height: 10),
           Material(
-            color: Theme.of(context).colorScheme.surfaceContainer.withValues(alpha: 0.7),
+            color: scheme.surfaceContainer.withValues(alpha: 0.7),
             borderRadius: BorderRadius.circular(14),
             child: Column(
               children: [
                 ListTile(
-                  leading:
-                      Icon(Icons.explore_outlined, color: Theme.of(context).colorScheme.primary),
+                  leading: Icon(Icons.explore_outlined, color: scheme.primary),
                   title: Text('All Meeting Flyers — whitebison.org',
-                      style: TextStyle(color: Theme.of(context).colorScheme.onPrimary, fontSize: 14)),
+                      style: TextStyle(color: scheme.onSurface, fontSize: 14)),
                   trailing: const Icon(Icons.chevron_right, size: 18),
-                  onTap: () => _open(_allFlyersUrl),
+                  onTap: () => _open(context, _allFlyersUrl, 'Wellbriety Flyers'),
                 ),
                 ListTile(
-                  leading:
-                      Icon(Icons.groups_3, color: Theme.of(context).colorScheme.primary),
+                  leading: Icon(Icons.groups_3, color: scheme.primary),
                   title: Text('24/7 Online Rooms — InTheRooms.com',
-                      style: TextStyle(color: Theme.of(context).colorScheme.onPrimary, fontSize: 14)),
+                      style: TextStyle(color: scheme.onSurface, fontSize: 14)),
                   subtitle: Text(
                       'Includes Wellbriety and other fellowship rooms',
-                      style: TextStyle(color: Theme.of(context).colorScheme.onSurfaceVariant, fontSize: 12)),
+                      style: TextStyle(color: scheme.onSurfaceVariant, fontSize: 12)),
                   trailing: const Icon(Icons.chevron_right, size: 18),
-                  onTap: () => _open(_inTheRoomsUrl),
+                  onTap: () => _open(context, _inTheRoomsUrl, 'InTheRooms'),
                 ),
                 ListTile(
-                  leading:
-                      Icon(Icons.self_improvement, color: Theme.of(context).colorScheme.primary),
+                  leading: Icon(Icons.self_improvement, color: scheme.primary),
                   title: Text('About Wellbriety Circles',
-                      style: TextStyle(color: Theme.of(context).colorScheme.onPrimary, fontSize: 14)),
+                      style: TextStyle(color: scheme.onSurface, fontSize: 14)),
                   trailing: const Icon(Icons.chevron_right, size: 18),
-                  onTap: () => _open(_circleMeetingsUrl),
+                  onTap: () => _open(context, _circleMeetingsUrl, 'Wellbriety Circles'),
                 ),
                 ListTile(
-                  leading: Icon(Icons.wb_twilight_outlined,
-                      color: Theme.of(context).colorScheme.primary),
+                  leading: Icon(Icons.wb_twilight_outlined, color: scheme.primary),
                   title: Text("Elder's Meditation of the Day",
-                      style: TextStyle(color: Theme.of(context).colorScheme.onPrimary, fontSize: 14)),
+                      style: TextStyle(color: scheme.onSurface, fontSize: 14)),
                   subtitle: Text('Daily teaching · Coyhis Publishing',
-                      style: TextStyle(color: Theme.of(context).colorScheme.onSurfaceVariant, fontSize: 12)),
+                      style: TextStyle(color: scheme.onSurfaceVariant, fontSize: 12)),
                   trailing: const Icon(Icons.chevron_right, size: 18),
-                  onTap: () => _open(_meditationUrl),
+                  onTap: () => _open(context, _meditationUrl, "Elder's Meditation"),
                 ),
               ],
             ),

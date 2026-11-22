@@ -386,10 +386,13 @@ class _AvatarVisualLayerState extends State<AvatarVisualLayer>
 
   Widget _buildCelebrationOverlay(double size) {
     if (!_isCelebrating) return const SizedBox.shrink();
-    return _CelebrationOverlay(
-      size: size,
-      progress: _celebrationController.value,
-      color: Theme.of(context).colorScheme.primary,
+    return AnimatedBuilder(
+      animation: _celebrationController,
+      builder: (context, _) => _CelebrationOverlay(
+        size: size,
+        progress: _celebrationController.value,
+        color: Theme.of(context).colorScheme.primary,
+      ),
     );
   }
 }

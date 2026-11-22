@@ -15,11 +15,31 @@ class IconRegistry {
     'star': Icons.star_outline,
     'meeting': Icons.groups_outlined,
     'walk': Icons.directions_walk_outlined,
+    'walk_verified': Icons.directions_walk_outlined,
+    'walk_manual': Icons.directions_walk,
     'wellness': Icons.favorite_border,
     'check_in': Icons.favorite_outline,
     'journal': Icons.book_outlined,
     'gratitude': Icons.sentiment_satisfied_outlined,
     'grounding': Icons.air_outlined,
+    'meeting_self_report': Icons.groups_outlined,
+    'meeting_peer_attestation': Icons.handshake_outlined,
+    'quest_completed': Icons.flag_outlined,
+    'battle_completed': Icons.shield_outlined,
+    'support_intention': Icons.volunteer_activism_outlined,
+    'raid_victory': Icons.bolt_outlined,
+    'step_milestone': Icons.stairs_outlined,
+    'pet_renamed': Icons.edit_outlined,
+    'action_check_in': Icons.favorite_outline,
+    'action_journal': Icons.book_outlined,
+    'action_gratitude': Icons.sentiment_satisfied_outlined,
+    'action_grounding': Icons.air_outlined,
+    'action_meeting_self_report': Icons.groups_outlined,
+    'action_meeting_peer_attestation': Icons.handshake_outlined,
+    'action_walk_verified': Icons.directions_walk_outlined,
+    'action_quest_completed': Icons.flag_outlined,
+    'action_battle_completed': Icons.shield_outlined,
+    'action_support_intention': Icons.volunteer_activism_outlined,
   };
 
   static const Map<String, IconData> toolIcons = {
@@ -39,6 +59,8 @@ class IconRegistry {
     if (eventType.startsWith('worksheet_')) {
       return Icons.assignment_turned_in_outlined;
     }
+    if (eventType.startsWith('xp_')) return Icons.trending_up_outlined;
+    if (eventType.startsWith('relic_')) return Icons.workspace_premium_outlined;
     return eventIcons[eventType] ?? Icons.circle_outlined;
   }
 

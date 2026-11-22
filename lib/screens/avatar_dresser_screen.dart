@@ -94,7 +94,7 @@ class _AvatarDresserScreenState extends State<AvatarDresserScreen>
               child: Icon(Icons.auto_awesome, color: Theme.of(context).colorScheme.primary, size: 20),
             ),
             const SizedBox(width: 10),
-            Expanded(child: Text('Unlock Item?', style: TextStyle(color: Theme.of(context).colorScheme.onPrimary, fontSize: 16, fontWeight: FontWeight.bold))),
+            Expanded(child: Text('Unlock Item?', style: TextStyle(color: Theme.of(context).colorScheme.onSurface, fontSize: 16, fontWeight: FontWeight.bold))),
           ],
         ),
         content: Text('Unlock ${item.label} for ${item.cost} Sparks?', style: TextStyle(color: Theme.of(context).colorScheme.onSurfaceVariant, fontSize: 14)),
@@ -132,7 +132,7 @@ class _AvatarDresserScreenState extends State<AvatarDresserScreen>
               children: [
                 Container(padding: const EdgeInsets.all(6), decoration: BoxDecoration(color: Theme.of(context).colorScheme.primary.withValues(alpha: 0.15), borderRadius: BorderRadius.circular(8)), child: Icon(Icons.celebration, color: Theme.of(context).colorScheme.primary, size: 18)),
                 const SizedBox(width: 10),
-                Expanded(child: Text('${item.label} unlocked! Equipped.', style: TextStyle(color: Theme.of(context).colorScheme.onPrimary, fontWeight: FontWeight.w600))),
+                Expanded(child: Text('${item.label} unlocked! Equipped.', style: TextStyle(color: Theme.of(context).colorScheme.onSurface, fontWeight: FontWeight.w600))),
               ],
             ),
             behavior: SnackBarBehavior.floating,
@@ -483,7 +483,7 @@ class _AvatarDresserScreenState extends State<AvatarDresserScreen>
                       child: Text(
                         'Looks good',
                         style: TextStyle(
-                          color: Theme.of(context).colorScheme.onSurface,
+                          color: Theme.of(context).colorScheme.onPrimary,
                           fontWeight: FontWeight.bold,
                         ),
                       ),

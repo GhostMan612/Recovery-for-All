@@ -6,9 +6,15 @@
 import 'dart:convert';
 
 import 'package:flutter/material.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
+import '../core/providers.dart' show databaseProvider;
 import '../data/worksheets_registry.dart';
+import '../database/recovery_database.dart';
+import '../features/progression/application/recovery_action_coordinator.dart';
+import '../features/progression/domain/recovery_action.dart';
+import '../services/encrypted_worksheet_service.dart';
 import '../services/feedback_service.dart';
 import '../services/recovery_pet_service.dart';
 import 'literature_library_screen.dart';
@@ -17,8 +23,9 @@ import 'literature_library_screen.dart';
 /// otherwise the worksheet editor for that entry.
 class WorksheetsScreen extends StatefulWidget {
   final String? id;
+  final RecoveryDatabase? database;
 
-  const WorksheetsScreen({super.key, this.id});
+  const WorksheetsScreen({super.key, this.id, this.database});
 
   @override
   State<WorksheetsScreen> createState() => _WorksheetsScreenState();
@@ -30,37 +37,91 @@ class _WorksheetsScreenState extends State<WorksheetsScreen> {
   Map<String, List<String>> _saved = {};
   bool _loaded = false;
 
+  RecoveryDatabase? _resolveDb() {
+    if (widget.database != null) return widget.database;
+    try {
+      return ProviderScope.containerOf(context, listen: false)
+          .read(databaseProvider);
+    } catch (_) {
+      return null;
+    }
+  }
+
   @override
   void initState() {
     super.initState();
-    _load();
+    WidgetsBinding.instance.addPostFrameCallback((_) => _load());
   }
 
   Future<void> _load() async {
-    final prefs = await SharedPreferences.getInstance();
-    final raw = prefs.getString(_storeKey);
+    final db = _resolveDb();
+    Map<String, List<String>> loadedMap = {};
+    if (db != null) {
+      final rawMap = await EncryptedWorksheetService.loadToolWorksheets(db);
+      loadedMap = rawMap.map((k, v) {
+        final keys = v.keys.toList()
+          ..sort((a, b) => (int.tryParse(a) ?? 0).compareTo(int.tryParse(b) ?? 0));
+        return MapEntry(k, [for (final idx in keys) v[idx] ?? '']);
+      });
+    } else {
+      final prefs = await SharedPreferences.getInstance();
+      final raw = prefs.getString(_storeKey);
+      if (raw != null) {
+        loadedMap = (jsonDecode(raw) as Map<String, dynamic>).map(
+          (k, v) => MapEntry(k, (v as List).map((e) => e.toString()).toList()),
+        );
+      }
+    }
     if (!mounted) return;
     setState(() {
-      _saved = raw == null
-          ? {}
-          : (jsonDecode(raw) as Map<String, dynamic>).map((k, v) =>
-              MapEntry(k, (v as List).map((e) => e.toString()).toList()));
+      _saved = loadedMap;
       _loaded = true;
     });
   }
 
   Future<void> _save(String id, List<String> answers) async {
     _saved[id] = answers;
-    final prefs = await SharedPreferences.getInstance();
-    await prefs.setString(_storeKey, jsonEncode(_saved));
-    await RecoveryPetService.logToolWorksheet(id);
+    final db = _resolveDb();
+    int sparks = RecoveryPetService.sparksWorksheet;
+    if (db != null) {
+      final asMap = _saved.map(
+        (k, v) => MapEntry(
+          k,
+          {for (var i = 0; i < v.length; i++) '$i': v[i]},
+        ),
+      );
+      await EncryptedWorksheetService.saveToolWorksheets(db, asMap);
+      final dayKey = DateTime.now().toIso8601String().substring(0, 10);
+      final res = await RecoveryActionCoordinator(
+        database: db,
+        enableQuests: true,
+      ).processAction(
+        RecoveryAction(
+          eventId: 'tool_ws_${id}_$dayKey',
+          actionType: RecoveryActionType.journal,
+          createdAtUtcMs: DateTime.now().millisecondsSinceEpoch,
+          origin: ActionOrigin.localUi,
+          proofTier: ProofTier.selfReported,
+          redactedMeta: RedactedActionMeta(intentId: 'worksheet_$id'),
+        ),
+      );
+      sparks = res.sparksAwarded;
+    } else {
+      final prefs = await SharedPreferences.getInstance();
+      await prefs.setString(_storeKey, jsonEncode(_saved));
+      await RecoveryPetService.logToolWorksheet(id);
+    }
     await FeedbackService.reward();
     if (!mounted) return;
     ScaffoldMessenger.of(context).showSnackBar(
       SnackBar(
         backgroundColor: Theme.of(context).colorScheme.surfaceContainer,
         content: Text(
-            'Worksheet saved · +${RecoveryPetService.sparksWorksheet} Sparks'),
+          sparks > 0
+              ? 'Worksheet encrypted · +$sparks Sparks'
+              : 'Worksheet saved privately on-device.',
+          style: TextStyle(color: Theme.of(context).colorScheme.onSurface),
+        ),
       ),
     );
     setState(() {});
@@ -105,7 +166,7 @@ class _WorksheetsScreenState extends State<WorksheetsScreen> {
                 color: Theme.of(context).colorScheme.primary, size: 20),
             title: Text('Literature Library',
                 style: TextStyle(
-                    color: Theme.of(context).colorScheme.onPrimary,
+                    color: Theme.of(context).colorScheme.onSurface,
                     fontSize: 14,
                     fontWeight: FontWeight.w600)),
             subtitle: Text(

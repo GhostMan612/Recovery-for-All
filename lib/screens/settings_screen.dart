@@ -10,12 +10,14 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:geolocator/geolocator.dart';
 import 'package:local_auth/local_auth.dart';
 import 'package:shared_preferences/shared_preferences.dart';
-import 'package:url_launcher/url_launcher.dart';
 import '../core/dashboard_providers.dart';
+import '../core/motion/app_motion.dart';
 import '../core/privacy/privacy_capability.dart';
 import '../core/providers.dart';
+import '../core/resources/external_launch_helper.dart';
 import '../core/theme/app_colors.dart';
 import '../widgets/app_primitives.dart';
+import '../widgets/themed_background.dart';
 import '../database/recovery_database.dart';
 import '../services/community_feed_service.dart';
 import '../services/feedback_service.dart';
@@ -110,12 +112,26 @@ class SettingsScreenState extends ConsumerState<SettingsScreen> {
 
   Future<void> _loadProfile() async {
     final profile = await widget.database.getProfile('active_user_profile');
+    final prefs = await SharedPreferences.getInstance();
     final moderator = await CommunityFeedService.isModerator();
     final reminderEnabled = await GentleReminderService.getEnabled();
     final reminderMinutes = await GentleReminderService.getMinutesOfDay();
     final sound = await FeedbackService.soundEnabled();
     final haptics = await FeedbackService.hapticsEnabled();
+    final sponsorPhone =
+        prefs.getString(SosNotificationService.prefSponsor) ??
+            profile?.sponsorPhone ??
+            '';
+    final customHelp =
+        prefs.getString(SosNotificationService.prefCustom) ??
+            profile?.customHelpPhone ??
+            '';
+    final safetyPlan =
+        prefs.getString(SosNotificationService.prefSafetyPlan) ?? '';
     if (mounted) {
+      _sponsorController.text = sponsorPhone;
+      _customHelpController.text = customHelp;
+      _safetyPlanController.text = safetyPlan;
       setState(() {
         _isLoading = false;
         _isModerator = moderator;
@@ -198,11 +214,14 @@ class SettingsScreenState extends ConsumerState<SettingsScreen> {
     ScaffoldMessenger.of(context).showSnackBar(
       SnackBar(
         backgroundColor: Theme.of(context).colorScheme.surfaceContainer,
-        content: Text(granted
-            ? (value
-                ? 'Daily invitation set for ${GentleReminderService.formatMinutes(_reminderMinutes)}'
-                : 'Reminder turned off')
-            : 'Notification permission was denied'),
+        content: Text(
+          granted
+              ? (value
+                  ? 'Daily invitation set for ${GentleReminderService.formatMinutes(_reminderMinutes)}'
+                  : 'Reminder turned off')
+              : 'Notification permission was denied',
+          style: TextStyle(color: Theme.of(context).colorScheme.onSurface),
+        ),
       ),
     );
   }
@@ -222,7 +241,10 @@ class SettingsScreenState extends ConsumerState<SettingsScreen> {
     ScaffoldMessenger.of(context).showSnackBar(
       SnackBar(
         backgroundColor: Theme.of(context).colorScheme.surfaceContainer,
-        content: Text('Invitation set for ${GentleReminderService.formatMinutes(minutes)}'),
+        content: Text(
+          'Invitation set for ${GentleReminderService.formatMinutes(minutes)}',
+          style: TextStyle(color: Theme.of(context).colorScheme.onSurface),
+        ),
       ),
     );
   }
@@ -410,7 +432,10 @@ class SettingsScreenState extends ConsumerState<SettingsScreen> {
     ScaffoldMessenger.of(context).showSnackBar(
       SnackBar(
         backgroundColor: Theme.of(context).colorScheme.surfaceContainer,
-        content: Text('Linked to ${identity.alias} — sign-offs are now verifiable.'),
+        content: Text(
+          'Linked to ${identity.alias} — sign-offs are now verifiable.',
+          style: TextStyle(color: Theme.of(context).colorScheme.onSurface),
+        ),
       ),
     );
   }
@@ -463,6 +488,7 @@ class SettingsScreenState extends ConsumerState<SettingsScreen> {
           failed
               ? 'Refresh failed — the cached directory still works offline.'
               : 'Directory refreshed · $count meetings cached for offline use',
+          style: TextStyle(color: Theme.of(context).colorScheme.onSurface),
         ),
       ),
     );
@@ -508,7 +534,10 @@ class SettingsScreenState extends ConsumerState<SettingsScreen> {
     ScaffoldMessenger.of(context).showSnackBar(
       SnackBar(
         backgroundColor: Theme.of(context).colorScheme.surfaceContainer,
-        content: Text(message),
+        content: Text(
+          message,
+          style: TextStyle(color: Theme.of(context).colorScheme.onSurface),
+        ),
       ),
     );
     await _loadTransitFeedStatus();
@@ -714,9 +743,11 @@ class SettingsScreenState extends ConsumerState<SettingsScreen> {
   @override
   Widget build(BuildContext context) {
     if (_isLoading) {
-      return Scaffold(
-        backgroundColor: Theme.of(context).colorScheme.surface,
-        body: Center(child: CircularProgressIndicator(color: Theme.of(context).colorScheme.primary)),
+      return const Scaffold(
+        body: AppScreenLoader(
+          message: 'Loading settings…',
+          skeletonCount: 3,
+        ),
       );
     }
 
@@ -727,8 +758,13 @@ class SettingsScreenState extends ConsumerState<SettingsScreen> {
         backgroundColor: Theme.of(context).colorScheme.surfaceContainer,
         elevation: 0,
       ),
-      body: SingleChildScrollView(
-        padding: const EdgeInsets.all(16.0),
+      body: ThemedBackground(
+        atmosphere: BackgroundAtmosphere.subtle,
+        enableKenBurns: false,
+        scrimOpacity: 0.88,
+        safeArea: false,
+        child: SingleChildScrollView(
+          padding: const EdgeInsets.all(16.0),
         child: Form(
           key: _formKey,
           child: Column(
@@ -777,13 +813,13 @@ class SettingsScreenState extends ConsumerState<SettingsScreen> {
                       child: Icon(icon,
                           size: 16,
                           color: selected
-                              ? Theme.of(context).colorScheme.onSurface
+                              ? Theme.of(context).colorScheme.onPrimary
                               : Theme.of(context).colorScheme.onSurfaceVariant),
                     ),
                     label: Text(label,
                         style: TextStyle(
                             color: selected
-                                ? Theme.of(context).colorScheme.onSurface
+                                ? Theme.of(context).colorScheme.onPrimary
                                 : Theme.of(context).colorScheme.onSurfaceVariant,
                             fontSize: 13)),
                     selected: selected,
@@ -817,25 +853,179 @@ class SettingsScreenState extends ConsumerState<SettingsScreen> {
               ),
               const SizedBox(height: 10),
               Builder(builder: (context) {
-                final current = ref.watch(themeProvider).palette;
-                Widget chip(AppTheme t, String label) => ChoiceChip(
-                      label: Text(label, style: TextStyle(color: current == t ? Theme.of(context).colorScheme.onSurface : Theme.of(context).colorScheme.onSurfaceVariant, fontSize: 13)),
-                      selected: current == t,
-                      selectedColor: Theme.of(context).colorScheme.primary,
-                      backgroundColor: Theme.of(context).colorScheme.surfaceContainer,
-                      avatar: Container(width: 14, height: 14, decoration: BoxDecoration(color: AppColors.paletteFor(t).bgDeep, shape: BoxShape.circle, border: Border.all(color: Theme.of(context).colorScheme.onSurface.withValues(alpha: 0.24)))),
-                      onSelected: (sel) {
-                        if (sel) {
-                          ref.read(themeProvider.notifier).setPalette(t);
-                        }
-                      },
-                    );
-                return Wrap(spacing: 8, runSpacing: 8, children: [
-                  chip(AppTheme.midnightSlate, 'Midnight Slate'),
-                  chip(AppTheme.deepForest, 'Deep Forest'),
-                  chip(AppTheme.oledPitch, 'OLED Pitch'),
-                ]);
+                final pref = ref.watch(themeProvider);
+                final current = pref.palette;
+                final activeBrightness =
+                    pref.resolve(MediaQuery.platformBrightnessOf(context));
+
+                Widget paletteCard(
+                  AppTheme t,
+                  String label,
+                  String caption,
+                ) {
+                  final preview = AppColors.schemeFor(
+                    AppColors.paletteFor(t),
+                    activeBrightness,
+                  );
+                  final selected = current == t;
+                  final scheme = Theme.of(context).colorScheme;
+                  return Semantics(
+                    button: true,
+                    selected: selected,
+                    label: '$label palette, $caption',
+                    excludeSemantics: true,
+                    onTap: () =>
+                        ref.read(themeProvider.notifier).setPalette(t),
+                    child: InkWell(
+                      borderRadius: BorderRadius.circular(14),
+                      onTap: () =>
+                          ref.read(themeProvider.notifier).setPalette(t),
+                      child: AnimatedContainer(
+                        duration: AppMotion.duration(context, AppMotion.fast),
+                        width: 148,
+                        padding: const EdgeInsets.all(10),
+                        decoration: BoxDecoration(
+                          color: selected
+                              ? scheme.primary.withValues(alpha: 0.14)
+                              : scheme.surfaceContainer.withValues(alpha: 0.9),
+                          borderRadius: BorderRadius.circular(14),
+                          border: Border.all(
+                            color: selected
+                                ? scheme.primary
+                                : scheme.outlineVariant,
+                            width: selected ? 1.8 : 1.0,
+                          ),
+                        ),
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          mainAxisSize: MainAxisSize.min,
+                          children: [
+                            Container(
+                              height: 36,
+                              padding: const EdgeInsets.all(6),
+                              decoration: BoxDecoration(
+                                color: preview.surface,
+                                borderRadius: BorderRadius.circular(9),
+                                border: Border.all(
+                                  color: preview.outlineVariant,
+                                ),
+                              ),
+                              child: Row(
+                                children: [
+                                  Expanded(
+                                    child: Container(
+                                      decoration: BoxDecoration(
+                                        color: preview.surfaceContainer,
+                                        borderRadius: BorderRadius.circular(5),
+                                      ),
+                                    ),
+                                  ),
+                                  const SizedBox(width: 5),
+                                  Container(
+                                    width: 12,
+                                    height: 12,
+                                    decoration: BoxDecoration(
+                                      color: preview.primary,
+                                      shape: BoxShape.circle,
+                                    ),
+                                  ),
+                                  const SizedBox(width: 4),
+                                  Container(
+                                    width: 10,
+                                    height: 10,
+                                    decoration: BoxDecoration(
+                                      color: preview.tertiary,
+                                      shape: BoxShape.circle,
+                                    ),
+                                  ),
+                                ],
+                              ),
+                            ),
+                            const SizedBox(height: 8),
+                            Row(
+                              children: [
+                                Expanded(
+                                  child: Text(
+                                    label,
+                                    maxLines: 1,
+                                    overflow: TextOverflow.ellipsis,
+                                    style: TextStyle(
+                                      color: scheme.onSurface,
+                                      fontSize: 13,
+                                      fontWeight: FontWeight.w700,
+                                    ),
+                                  ),
+                                ),
+                                if (selected)
+                                  Icon(
+                                    Icons.check_circle,
+                                    size: 16,
+                                    color: scheme.primary,
+                                  ),
+                              ],
+                            ),
+                            const SizedBox(height: 2),
+                            Text(
+                              caption,
+                              maxLines: 1,
+                              overflow: TextOverflow.ellipsis,
+                              style: TextStyle(
+                                color: scheme.onSurfaceVariant,
+                                fontSize: 11,
+                              ),
+                            ),
+                          ],
+                        ),
+                      ),
+                    ),
+                  );
+                }
+
+                return Wrap(
+                  spacing: 10,
+                  runSpacing: 10,
+                  children: [
+                    paletteCard(
+                      AppTheme.midnightSlate,
+                      'Midnight Slate',
+                      'Night sky & cyan',
+                    ),
+                    paletteCard(
+                      AppTheme.deepForest,
+                      'Deep Forest',
+                      'Evergreen & jade',
+                    ),
+                    paletteCard(
+                      AppTheme.oledPitch,
+                      'OLED Pitch',
+                      'True dark battery',
+                    ),
+                  ],
+                );
               }),
+              const SizedBox(height: 14),
+              ValueListenableBuilder<bool>(
+                valueListenable: AppMotion.userReduceMotion,
+                builder: (context, reduced, _) => SwitchListTile(
+                  contentPadding: EdgeInsets.zero,
+                  title: Text(
+                    'Reduce motion',
+                    style: TextStyle(
+                      color: Theme.of(context).colorScheme.onSurface,
+                    ),
+                  ),
+                  subtitle: Text(
+                    'Keep backgrounds & loaders still and transitions instant',
+                    style: TextStyle(
+                      color: Theme.of(context).colorScheme.onSurfaceVariant,
+                      fontSize: 12,
+                    ),
+                  ),
+                  value: reduced,
+                  activeThumbColor: Theme.of(context).colorScheme.primary,
+                  onChanged: (value) => AppMotion.setUserReduceMotion(value),
+                ),
+              ),
               const SizedBox(height: 24),
               SwitchListTile(
                 title: Text('Community moderator mode',
@@ -1001,7 +1191,7 @@ class SettingsScreenState extends ConsumerState<SettingsScreen> {
                       child: ElevatedButton.icon(
                         style: ElevatedButton.styleFrom(
                           backgroundColor: Theme.of(context).colorScheme.primary,
-                          foregroundColor: Theme.of(context).colorScheme.onSurface,
+                          foregroundColor: Theme.of(context).colorScheme.onPrimary,
                         ),
                         icon: const Icon(Icons.link, size: 18),
                         label: const Text('Link sponsor'),
@@ -1266,14 +1456,14 @@ class SettingsScreenState extends ConsumerState<SettingsScreen> {
                     child: ElevatedButton.icon(
                       style: ElevatedButton.styleFrom(
                         backgroundColor: Theme.of(context).colorScheme.primary,
-                        foregroundColor: Theme.of(context).colorScheme.onSurface,
+                        foregroundColor: Theme.of(context).colorScheme.onPrimary,
                       ),
                       icon: _refreshingMeetings
                           ? SizedBox(
                               width: 16,
                               height: 16,
                               child: CircularProgressIndicator(
-                                  strokeWidth: 2, color: Theme.of(context).colorScheme.onSurface))
+                                  strokeWidth: 2, color: Theme.of(context).colorScheme.onPrimary))
                           : const Icon(Icons.refresh, size: 18),
                       label: const Text('Refresh'),
                       onPressed:
@@ -1282,12 +1472,22 @@ class SettingsScreenState extends ConsumerState<SettingsScreen> {
                   ),
                 ],
               ),
+              if (_meetingFinder.lastRefreshErrors.isNotEmpty) ...[
+                const SizedBox(height: 6),
+                Text(
+                  'Last sync warning: ${_meetingFinder.lastRefreshErrors.values.first}',
+                  style: TextStyle(
+                    color: Theme.of(context).colorScheme.error,
+                    fontSize: 11,
+                  ),
+                ),
+              ],
               const SizedBox(height: 8),
               InkWell(
                 borderRadius: BorderRadius.circular(10),
-                onTap: () => launchUrl(
-                  Uri.parse('https://github.com/code4recovery/spec'),
-                  mode: LaunchMode.externalApplication,
+                onTap: () => ExternalLaunchHelper.openUrl(
+                  context,
+                  'https://github.com/code4recovery/spec',
                 ),
                 child: Container(
                   constraints: const BoxConstraints(minHeight: 48),
@@ -1428,6 +1628,77 @@ class SettingsScreenState extends ConsumerState<SettingsScreen> {
               }),
               const SizedBox(height: 24),
               const AppSectionHeader(
+                title: 'SOS Quick Contacts & Safety Plan',
+              ),
+              Text(
+                'Saved locally for 1-tap crisis calling & optional persistent notification.',
+                style: TextStyle(
+                  color: Theme.of(context).colorScheme.onSurfaceVariant,
+                  fontSize: 12,
+                ),
+              ),
+              const SizedBox(height: 10),
+              _buildPhoneField(
+                controller: _sponsorController,
+                label: 'Sponsor / Peer Phone',
+                hint: 'e.g. 612-555-0199',
+              ),
+              const SizedBox(height: 10),
+              _buildPhoneField(
+                controller: _customHelpController,
+                label: 'Backup Helpline / Clinic Phone',
+                hint: 'e.g. Case manager or local crisis line',
+              ),
+              const SizedBox(height: 10),
+              TextFormField(
+                controller: _safetyPlanController,
+                maxLines: 2,
+                style: TextStyle(color: Theme.of(context).colorScheme.onSurface),
+                decoration: _fieldDecoration(
+                  label: 'Quick SOS Reminder',
+                  hint: 'First thing to read when cravings or panic peak',
+                ),
+              ),
+              const SizedBox(height: 10),
+              SizedBox(
+                width: double.infinity,
+                child: ElevatedButton.icon(
+                  style: ElevatedButton.styleFrom(
+                    backgroundColor: Theme.of(context).colorScheme.primary,
+                    foregroundColor: Theme.of(context).colorScheme.onPrimary,
+                  ),
+                  icon: const Icon(Icons.save_outlined, size: 18),
+                  label: const Text('Save SOS Contacts'),
+                  onPressed: () async {
+                    if (!(_formKey.currentState?.validate() ?? true)) {
+                      return;
+                    }
+                    final messenger = ScaffoldMessenger.of(context);
+                    final scheme = Theme.of(context).colorScheme;
+                    final prefs = await SharedPreferences.getInstance();
+                    final sp = _sponsorController.text.trim();
+                    final cu = _customHelpController.text.trim();
+                    final pl = _safetyPlanController.text.trim();
+                    await prefs.setString(SosNotificationService.prefSponsor, sp);
+                    await prefs.setString(SosNotificationService.prefCustom, cu);
+                    await prefs.setString(SosNotificationService.prefSafetyPlan, pl);
+                    await SosNotificationService.ensureNotificationPermission();
+                    await SosNotificationService.startPersistentSos();
+                    if (!mounted) return;
+                    messenger.showSnackBar(
+                      SnackBar(
+                        backgroundColor: scheme.surfaceContainer,
+                        content: Text(
+                          'SOS contacts saved for offline access.',
+                          style: TextStyle(color: scheme.onSurface),
+                        ),
+                      ),
+                    );
+                  },
+                ),
+              ),
+              const SizedBox(height: 24),
+              const AppSectionHeader(
                 title: 'Legal',
               ),
               ListTile(
@@ -1438,7 +1709,7 @@ class SettingsScreenState extends ConsumerState<SettingsScreen> {
                 subtitle: Text('Offline-first, no analytics, no tracking',
                     style: TextStyle(color: Theme.of(context).colorScheme.onSurfaceVariant, fontSize: 12)),
                 trailing: Icon(Icons.chevron_right, color: Theme.of(context).colorScheme.outline),
-                onTap: () => launchUrl(Uri.parse('https://github.com/GhostMan612/Recovery-for-All/blob/main/PRIVACY_POLICY.md'), mode: LaunchMode.externalApplication),
+                onTap: () => ExternalLaunchHelper.openUrl(context, 'https://github.com/GhostMan612/Recovery-for-All/blob/main/PRIVACY_POLICY.md'),
               ),
               ListTile(
                 contentPadding: EdgeInsets.zero,
@@ -1448,7 +1719,7 @@ class SettingsScreenState extends ConsumerState<SettingsScreen> {
                 subtitle: Text('EULA — not medical advice',
                     style: TextStyle(color: Theme.of(context).colorScheme.onSurfaceVariant, fontSize: 12)),
                 trailing: Icon(Icons.chevron_right, color: Theme.of(context).colorScheme.outline),
-                onTap: () => launchUrl(Uri.parse('https://github.com/GhostMan612/Recovery-for-All/blob/main/TERMS.md'), mode: LaunchMode.externalApplication),
+                onTap: () => ExternalLaunchHelper.openUrl(context, 'https://github.com/GhostMan612/Recovery-for-All/blob/main/TERMS.md'),
               ),
               ListTile(
                 contentPadding: EdgeInsets.zero,
@@ -1468,11 +1739,12 @@ class SettingsScreenState extends ConsumerState<SettingsScreen> {
                 subtitle: Text('Report vulnerabilities privately',
                     style: TextStyle(color: Theme.of(context).colorScheme.onSurfaceVariant, fontSize: 12)),
                 trailing: Icon(Icons.chevron_right, color: Theme.of(context).colorScheme.outline),
-                onTap: () => launchUrl(Uri.parse('https://github.com/GhostMan612/Recovery-for-All/blob/main/SECURITY.md'), mode: LaunchMode.externalApplication),
+                onTap: () => ExternalLaunchHelper.openUrl(context, 'https://github.com/GhostMan612/Recovery-for-All/blob/main/SECURITY.md'),
               ),
             ],
           ),
         ),
+      ),
       ),
     );
   }

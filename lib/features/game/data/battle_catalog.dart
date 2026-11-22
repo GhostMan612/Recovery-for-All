@@ -111,4 +111,48 @@ class BattleCatalog {
     }
     return BattleAction.standardDeck;
   }
+
+  /// Resolves the active BattleAction deck for a player, combining always-on
+  /// core moves (`Take a Breath`, `Peaceful Retreat`) with up to `abilitySlots`
+  /// unlocked customizable recovery skills.
+  static List<BattleAction> resolveCombatDeck({
+    required bool isQuietMode,
+    required int petLevel,
+    required int abilitySlots,
+    List<String> preferredIds = const [],
+  }) {
+    if (isQuietMode) {
+      return actionsForSession(isQuietMode: true);
+    }
+    final unlocked = BattleAction.customizablePool
+        .where((a) => petLevel >= a.unlockLevel)
+        .toList();
+    final byName = {for (final a in unlocked) a.type.name: a};
+    final chosen = <BattleAction>[];
+    for (final id in preferredIds) {
+      final act = byName[id];
+      if (act != null && !chosen.any((c) => c.type == act.type)) {
+        chosen.add(act);
+      }
+      if (chosen.length >= abilitySlots) break;
+    }
+    for (final fallbackId in BattleAction.defaultLoadoutIds) {
+      if (chosen.length >= abilitySlots) break;
+      final act = byName[fallbackId];
+      if (act != null && !chosen.any((c) => c.type == act.type)) {
+        chosen.add(act);
+      }
+    }
+    for (final act in unlocked) {
+      if (chosen.length >= abilitySlots) break;
+      if (!chosen.any((c) => c.type == act.type)) {
+        chosen.add(act);
+      }
+    }
+    return [
+      BattleAction.takeBreath,
+      ...chosen,
+      BattleAction.peacefulRetreat,
+    ];
+  }
 }

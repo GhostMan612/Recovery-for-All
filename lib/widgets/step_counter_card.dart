@@ -10,6 +10,7 @@
 import 'package:flutter/material.dart';
 
 import '../services/step_counter_service.dart';
+import 'app_primitives.dart';
 
 class StepCounterCard extends StatefulWidget {
   final VoidCallback? onTap;
@@ -68,13 +69,7 @@ class _StepCounterCardState extends State<StepCounterCard> {
   @override
   Widget build(BuildContext context) {
     if (_isLoading) {
-      return Card(
-        color: Theme.of(context).colorScheme.surfaceContainer,
-        child: Padding(
-          padding: EdgeInsets.all(16),
-          child: Center(child: CircularProgressIndicator(color: Theme.of(context).colorScheme.primary)),
-        ),
-      );
+      return const AppLoadingSkeletonCard(lines: 2);
     }
 
     return Card(

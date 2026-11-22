@@ -16,6 +16,7 @@ import '../features/game/application/battle_session_service.dart';
 import '../features/game/data/battle_catalog.dart';
 import '../features/game/domain/battle_action.dart';
 import '../features/game/domain/battle_state.dart';
+import '../features/progression/application/metaprogression_service.dart';
 import '../services/feedback_service.dart';
 // Imported for the `RecoveryPet` TYPE only. This screen must not read pet
 // state from the service — see the class doc below — but the type is declared
@@ -67,6 +68,9 @@ class _PetTrialsScreenState extends ConsumerState<PetTrialsScreen>
   double _shakeX = 0;
   double _lunge = 0;
   final List<_Pop> _pops = [];
+  List<String> _activeLoadoutIds = BattleAction.defaultLoadoutIds;
+  TrialBuildModifiers _buildModifiers = const TrialBuildModifiers();
+  int _relicCount = 0;
 
   TrialMonsterKind _kindFor(BattleMonster m) => m.kind;
 
@@ -94,6 +98,53 @@ class _PetTrialsScreenState extends ConsumerState<PetTrialsScreen>
     _flash.addListener(() => setState(() => _hitFlash = 1 - _flash.value));
     _maybeShowTutorial();
     _restoreActiveSession();
+    _loadMetaprogression();
+  }
+
+  Future<void> _loadMetaprogression() async {
+    final db = ref.read(databaseProvider);
+    final pet = ref.read(dashboardDataProvider).pet;
+    if (pet == null) return;
+    try {
+      final snap = await MetaprogressionService.loadSnapshot(db);
+      final mods = await MetaprogressionService.computeBuildModifiers(
+        db,
+        pet: pet,
+      );
+      if (!mounted) return;
+      setState(() {
+        _relicCount = snap.unlockedRelicIds.length;
+        if (snap.activeLoadoutIds.isNotEmpty) {
+          _activeLoadoutIds = snap.activeLoadoutIds;
+        }
+        _buildModifiers = mods;
+      });
+    } catch (_) {}
+  }
+
+  Future<void> _toggleLoadoutSkill(String actionId, int maxSlots) async {
+    final next = List<String>.from(_activeLoadoutIds);
+    if (next.contains(actionId)) {
+      if (next.length <= 1) return;
+      next.remove(actionId);
+    } else {
+      if (next.length >= maxSlots) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(
+            content: Text(
+              'You can equip up to $maxSlots skills at your current Path Level.',
+            ),
+          ),
+        );
+        return;
+      }
+      next.add(actionId);
+    }
+    setState(() => _activeLoadoutIds = next);
+    await MetaprogressionService.saveActiveLoadout(
+      ref.read(databaseProvider),
+      next,
+    );
   }
 
   Future<void> _restoreActiveSession() async {
@@ -121,6 +172,10 @@ class _PetTrialsScreenState extends ConsumerState<PetTrialsScreen>
     if (!mounted) return;
     await prefs.setBool('seen_trials_tutorial', true);
     if (!mounted) return;
+    _showTutorialSheet();
+  }
+
+  void _showTutorialSheet() {
     showModalBottomSheet<void>(
       context: context,
       useSafeArea: true,
@@ -135,18 +190,16 @@ class _PetTrialsScreenState extends ConsumerState<PetTrialsScreen>
           const SizedBox(height: 12),
           Text('How Trials work',
               style: TextStyle(
-                  color: Theme.of(context).colorScheme.onPrimary,
+                  color: Theme.of(context).colorScheme.onSurface,
                   fontSize: 18,
                   fontWeight: FontWeight.bold)),
           const SizedBox(height: 10),
           Text(
-            'Focus is your inner steadiness. You start each battle with 2-3 Focus '
-            'and gain +1 every turn (max 5). Every coping skill costs Focus — '
-            'plan your moves.\n\n'
+            'Focus is your inner steadiness. You start each battle with 2-4 Focus '
+            '(boosted by Species & Relics) and gain +1 every turn (max 5).\n\n'
             'Take a Breath restores +2 Focus (free, always available).\n'
-            'Grounding Shield blocks the next hit.\n'
-            'Meeting Rally and Step Strike deal damage.\n'
-            'Gratitude Heal restores Resolve.\n\n'
+            'Customize your skill loadout in the Lobby as new Path Levels unlock '
+            '(Play Tape Forward Lv 3, HALT Reset Lv 5, Values Compass Lv 7, Sponsor Call Lv 8).\n\n'
             'Win or lose, your companion learns. Nothing here can hurt your '
             'real progress.',
             style: TextStyle(color: Theme.of(context).colorScheme.onSurfaceVariant, fontSize: 13, height: 1.45),
@@ -213,6 +266,7 @@ class _PetTrialsScreenState extends ConsumerState<PetTrialsScreen>
     _busy = true;
 
     final db = ref.read(databaseProvider);
+    final mods = await MetaprogressionService.computeBuildModifiers(db, pet: pet);
     final state = await BattleSessionService.startSession(
       db: db,
       petEnergy: pet.energy,
@@ -220,9 +274,12 @@ class _PetTrialsScreenState extends ConsumerState<PetTrialsScreen>
       petSparks: pet.sparks,
       difficulty: _selectedDifficulty,
       isQuietMode: _quietMode,
+      modifiers: mods,
     );
 
+    if (!mounted) return;
     setState(() {
+      _buildModifiers = mods;
       _battle = state;
       _busy = false;
     });
@@ -238,8 +295,22 @@ class _PetTrialsScreenState extends ConsumerState<PetTrialsScreen>
     if (ability.type == BattleActionType.takeBreath) {
       _spawnPop('+2 Focus', Theme.of(context).colorScheme.primary);
       await FeedbackService.battleShield();
+    } else if (ability.heals && ability.shields) {
+      _spawnPop(
+        '+${12 + battle.bonusHealAmount} & Shield',
+        Theme.of(context).colorScheme.tertiary,
+      );
+      await FeedbackService.battleHeal();
+    } else if (ability.minDamage > 0 && ability.shields) {
+      _doLunge();
+      _doFlash();
+      _spawnPop('Strike + Shield!', Theme.of(context).colorScheme.primary);
+      await FeedbackService.battleHit();
     } else if (ability.heals) {
-      _spawnPop('+15', Theme.of(context).colorScheme.tertiary);
+      _spawnPop(
+        '+${15 + battle.bonusHealAmount}',
+        Theme.of(context).colorScheme.tertiary,
+      );
       await FeedbackService.battleHeal();
     } else if (ability.shields) {
       _spawnPop('Shield', Theme.of(context).colorScheme.tertiary);
@@ -258,14 +329,19 @@ class _PetTrialsScreenState extends ConsumerState<PetTrialsScreen>
     // Pure reducer evaluates turn and monster reaction
     final nextState = BattleSessionService.dispatch(battle, ability);
     setState(() => _battle = nextState);
+    if (!nextState.isTerminal) {
+      await BattleSessionService.saveActiveSession(nextState);
+    }
 
     if (nextState.isTerminal) {
       final db = ref.read(databaseProvider);
       await BattleSessionService.completeSession(db, nextState);
+      await _loadMetaprogression();
+      if (!mounted) return;
 
       if (nextState.phase == BattlePhase.victory ||
           nextState.phase == BattlePhase.quietComplete) {
-        _spawnPop('Victory!', Colors.white);
+        _spawnPop('Victory!', Theme.of(context).colorScheme.primary);
         await FeedbackService.milestone();
       } else if (nextState.phase == BattlePhase.learnedDefeat) {
         await FeedbackService.battleDefeat();
@@ -305,7 +381,7 @@ class _PetTrialsScreenState extends ConsumerState<PetTrialsScreen>
           IconButton(
             tooltip: 'How Trials work',
             icon: Icon(Icons.help_outline, color: Theme.of(context).colorScheme.onSurface.withValues(alpha: 0.7)),
-            onPressed: _maybeShowTutorial,
+            onPressed: _showTutorialSheet,
           ),
         ],
       ),
@@ -335,7 +411,7 @@ class _PetTrialsScreenState extends ConsumerState<PetTrialsScreen>
                 const SizedBox(height: 16),
                 Text('Trials of the Path',
                     style: TextStyle(
-                        color: Theme.of(context).colorScheme.onPrimary,
+                        color: Theme.of(context).colorScheme.onSurface,
                         fontSize: 22,
                         fontWeight: FontWeight.bold)),
                 const SizedBox(height: 8),
@@ -366,9 +442,9 @@ class _PetTrialsScreenState extends ConsumerState<PetTrialsScreen>
                         mainAxisAlignment: MainAxisAlignment.spaceEvenly,
                         children: [
                           _GearStat(
-                            label: 'Gear Score',
-                            value: pet.gearScore.toString(),
-                            icon: Icons.diamond_outlined,
+                            label: 'Relics Earned',
+                            value: _relicCount.toString(),
+                            icon: Icons.workspace_premium_outlined,
                           ),
                           _GearStat(
                             label: 'Path Level',
@@ -392,9 +468,109 @@ class _PetTrialsScreenState extends ConsumerState<PetTrialsScreen>
                       ),
                       const SizedBox(height: 4),
                       Text(
-                        'XP to next level: ${100 - (pet.pathXp % 100)}',
+                        'XP to next level: ${100 - (pet.pathXp % 100)} · '
+                        '${MetaprogressionService.rankForLevel(pet.pathLevelComputed).title}',
                         style: TextStyle(
                             color: Theme.of(context).colorScheme.onSurfaceVariant, fontSize: 11),
+                      ),
+                      if (_buildModifiers.activeSynergies.isNotEmpty) ...[
+                        const SizedBox(height: 10),
+                        Align(
+                          alignment: Alignment.centerLeft,
+                          child: Text(
+                            'Active Synergies (Species · Relics · Path · Values)',
+                            style: TextStyle(
+                              color: Theme.of(context).colorScheme.primary,
+                              fontSize: 11,
+                              fontWeight: FontWeight.w600,
+                            ),
+                          ),
+                        ),
+                        const SizedBox(height: 6),
+                        Wrap(
+                          spacing: 6,
+                          runSpacing: 6,
+                          children: [
+                            for (final syn in _buildModifiers.activeSynergies)
+                              Container(
+                                padding: const EdgeInsets.symmetric(
+                                  horizontal: 8,
+                                  vertical: 4,
+                                ),
+                                decoration: BoxDecoration(
+                                  color: Theme.of(context).colorScheme.surface,
+                                  borderRadius: BorderRadius.circular(8),
+                                  border: Border.all(
+                                    color: Theme.of(context)
+                                        .colorScheme
+                                        .outlineVariant,
+                                  ),
+                                ),
+                                child: Text(
+                                  syn,
+                                  style: TextStyle(
+                                    color: Theme.of(context).colorScheme.onSurface,
+                                    fontSize: 11,
+                                  ),
+                                ),
+                              ),
+                          ],
+                        ),
+                      ],
+                    ],
+                  ),
+                ),
+                const SizedBox(height: 12),
+                // Customizable Skill Loadout (up to pet.abilitySlots)
+                Container(
+                  width: double.infinity,
+                  padding: const EdgeInsets.all(14),
+                  decoration: BoxDecoration(
+                    color: Theme.of(context).colorScheme.surfaceContainer,
+                    borderRadius: BorderRadius.circular(14),
+                    border: Border.all(
+                      color: Theme.of(context).colorScheme.outlineVariant,
+                    ),
+                  ),
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text(
+                        'Skill Loadout (${_activeLoadoutIds.length.clamp(0, pet.abilitySlots)}/${pet.abilitySlots} slots)',
+                        style: TextStyle(
+                          color: Theme.of(context).colorScheme.onSurface,
+                          fontSize: 13,
+                          fontWeight: FontWeight.bold,
+                        ),
+                      ),
+                      const SizedBox(height: 6),
+                      Wrap(
+                        spacing: 6,
+                        runSpacing: 6,
+                        children: [
+                          for (final skill in BattleAction.customizablePool)
+                            Builder(builder: (context) {
+                              final unlocked =
+                                  pet.pathLevelComputed >= skill.unlockLevel;
+                              final selected = _activeLoadoutIds
+                                  .contains(skill.type.name);
+                              return FilterChip(
+                                label: Text(
+                                  unlocked
+                                      ? skill.name
+                                      : '${skill.name} (Lv ${skill.unlockLevel})',
+                                  style: const TextStyle(fontSize: 12),
+                                ),
+                                selected: unlocked && selected,
+                                onSelected: unlocked
+                                    ? (_) => _toggleLoadoutSkill(
+                                          skill.type.name,
+                                          pet.abilitySlots,
+                                        )
+                                    : null,
+                              );
+                            }),
+                        ],
                       ),
                     ],
                   ),
@@ -449,8 +625,13 @@ class _PetTrialsScreenState extends ConsumerState<PetTrialsScreen>
 
   Widget _buildBattle(BattleState battle) {
     final monsterColor = _colorFor(battle.monster);
-    final availableActions =
-        BattleCatalog.actionsForSession(isQuietMode: battle.isQuietMode);
+    final pet = _pet;
+    final availableActions = BattleCatalog.resolveCombatDeck(
+      isQuietMode: battle.isQuietMode,
+      petLevel: pet?.pathLevelComputed ?? 1,
+      abilitySlots: pet?.abilitySlots ?? 4,
+      preferredIds: _activeLoadoutIds,
+    );
 
     return Transform.translate(
       offset: Offset(_shakeX, 0),
@@ -512,7 +693,7 @@ class _PetTrialsScreenState extends ConsumerState<PetTrialsScreen>
                       battle.battleLog[index],
                       style: TextStyle(
                           color: index == 0
-                              ? Theme.of(context).colorScheme.onPrimary
+                              ? Theme.of(context).colorScheme.onSurface
                               : Theme.of(context).colorScheme.onSurfaceVariant,
                           fontSize: 13),
                     ),
@@ -851,7 +1032,7 @@ class _AbilityButton extends StatelessWidget {
                 Text(ability.name,
                     style: TextStyle(
                         color: enabled
-                            ? Theme.of(context).colorScheme.onPrimary
+                            ? Theme.of(context).colorScheme.onSurface
                             : Theme.of(context).colorScheme.outline,
                         fontSize: 13,
                         fontWeight: FontWeight.w600)),
@@ -880,15 +1061,19 @@ class _AbilityButton extends StatelessWidget {
             ),
             const SizedBox(height: 2),
             Text(
-                ability.shields
-                    ? 'Block next hit'
-                    : ability.heals
-                        ? 'Restore 15 Resolve'
-                        : ability.isEscape
-                            ? 'Safe Exit'
-                            : ability.isReflection
-                                ? 'Mindful Step'
-                                : '${ability.minDamage}–${ability.maxDamage} dmg',
+                ability.heals && ability.shields
+                    ? 'Heal + Shield'
+                    : ability.minDamage > 0 && ability.shields
+                        ? '${ability.minDamage}–${ability.maxDamage} + Shield'
+                        : ability.shields
+                            ? 'Block next hit'
+                            : ability.heals
+                                ? 'Restore Resolve'
+                                : ability.isEscape
+                                    ? 'Safe Exit'
+                                    : ability.isReflection
+                                        ? 'Mindful Step'
+                                        : '${ability.minDamage}–${ability.maxDamage} dmg',
                 style: TextStyle(
                     color: enabled ? Theme.of(context).colorScheme.onSurfaceVariant : Theme.of(context).colorScheme.outline,
                     fontSize: 12)),
@@ -922,7 +1107,7 @@ class _GearStat extends StatelessWidget {
         Text(
           value,
           style: TextStyle(
-            color: Theme.of(context).colorScheme.onPrimary,
+            color: Theme.of(context).colorScheme.onSurface,
             fontSize: 20,
             fontWeight: FontWeight.bold,
           ),

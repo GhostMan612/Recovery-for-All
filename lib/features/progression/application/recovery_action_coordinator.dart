@@ -9,9 +9,12 @@ import 'package:flutter/foundation.dart';
 import '../../../database/recovery_database.dart';
 import '../../../services/constellation_service.dart';
 import '../../../services/raid_service.dart';
+import '../../../services/recovery_pet_service.dart';
+import '../../quests/application/quest_progressor.dart';
 import '../data/reward_ledger_repository.dart';
 import '../domain/recovery_action.dart';
 import '../domain/reward_policy.dart';
+import 'metaprogression_service.dart';
 
 /// Single authoritative orchestrator for recovery actions and reward allocation.
 ///
@@ -24,11 +27,13 @@ class RecoveryActionCoordinator {
   final RecoveryDatabase database;
   final RewardLedgerRepository repository;
   final Future<void> Function(RecoveryAction action)? onActionCommitted;
+  final bool enableQuests;
 
   RecoveryActionCoordinator({
     required this.database,
     RewardLedgerRepository? repository,
     this.onActionCommitted,
+    this.enableQuests = false,
   }) : repository = repository ?? RewardLedgerRepository(database);
 
   /// Process a canonical RecoveryAction domain event.
@@ -81,14 +86,17 @@ class RecoveryActionCoordinator {
       debugPrint('[progression] Raid projection error (non-fatal): $e');
     }
 
-    // 5. Idempotent Constellation Projection for mindfulness/community actions
+    // 5. Idempotent Constellation Projection for recovery milestones & practices
     try {
+      final intent = action.redactedMeta.intentId ?? '';
       if (action.actionType == RecoveryActionType.journal) {
         await ConstellationService.addStarForEvent(
           database,
           eventId: action.eventId,
           category: 'mindfulness',
-          title: 'Journal Entry',
+          title: intent == 'daily_reflection'
+              ? 'Daily Reflection'
+              : 'Journal Entry',
         );
       } else if (action.actionType == RecoveryActionType.gratitude) {
         await ConstellationService.addStarForEvent(
@@ -96,6 +104,13 @@ class RecoveryActionCoordinator {
           eventId: action.eventId,
           category: 'mindfulness',
           title: 'Daily Gratitude',
+        );
+      } else if (action.actionType == RecoveryActionType.grounding) {
+        await ConstellationService.addStarForEvent(
+          database,
+          eventId: action.eventId,
+          category: 'mindfulness',
+          title: intent == 'urge_surf' ? 'Urge Surfed' : 'Grounding Practice',
         );
       } else if (action.actionType == RecoveryActionType.meetingSelfReport ||
           action.actionType == RecoveryActionType.meetingPeerAttestation) {
@@ -105,18 +120,58 @@ class RecoveryActionCoordinator {
           category: 'community',
           title: 'Meeting Attendance',
         );
+      } else if (action.actionType == RecoveryActionType.checkIn &&
+          (intent == 'daily_pledge' ||
+              intent == 'relapse_plan' ||
+              intent == 'safety_plan')) {
+        await ConstellationService.addStarForEvent(
+          database,
+          eventId: action.eventId,
+          category: 'milestone',
+          title: intent == 'daily_pledge'
+              ? 'Daily Pledge Kept'
+              : 'Safety Plan Saved',
+        );
+      } else if (action.actionType == RecoveryActionType.questCompleted) {
+        await ConstellationService.addStarForEvent(
+          database,
+          eventId: action.eventId,
+          category: 'milestone',
+          title: 'Daily Quest Complete',
+        );
       }
     } catch (e) {
       debugPrint('[progression] Constellation projection error (non-fatal): $e');
     }
 
-    // 6. Notify external action listener (e.g. QuestProgressor)
-    if (onActionCommitted != null &&
-        action.actionType != RecoveryActionType.questCompleted) {
+    // 6. Advance Metaprogression (Weekly Progress Arc & Earned Relics) and Quests.
+    RecoveryPet? latestPet;
+    try {
+      final row = await database.getPet(RecoveryPetService.defaultPetId);
+      if (row != null) latestPet = RecoveryPetService.petFromRow(row);
+    } catch (_) {}
+    try {
+      await MetaprogressionService.recordCommittedAction(
+        database,
+        action,
+        pet: latestPet,
+      );
+    } catch (e) {
+      debugPrint('[progression] Metaprogression error (non-fatal): $e');
+    }
+
+    if (action.actionType != RecoveryActionType.questCompleted) {
       try {
-        await onActionCommitted!(action);
+        if (onActionCommitted != null) {
+          await onActionCommitted!(action);
+        } else if (enableQuests) {
+          await QuestProgressor(
+            database: database,
+            coordinator: this,
+          ).onActionCommitted(action);
+        }
       } catch (e) {
-        debugPrint('[progression] Action listener error (non-fatal): ');
+        debugPrint('[progression] Action listener error (non-fatal): $e');
       }
     }
 

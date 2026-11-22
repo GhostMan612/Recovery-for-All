@@ -30,9 +30,9 @@ class RecoveryPetCard extends StatelessWidget {
     // Nap-and-welcome tone: absence is never punished, return is celebrated.
     final hoursAway =
         (DateTime.now().millisecondsSinceEpoch - pet.lastFedAt) / 3600000.0;
-final statusLine = pet.isResting
+    final statusLine = pet.isResting
         ? (hoursAway >= 30
-            ? 'Napping · glad you are back ✨'
+            ? 'Napping · glad you are back'
             : 'Resting · I am here when you are')
         : pet.mood.label;
 

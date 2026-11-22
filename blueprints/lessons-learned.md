@@ -1459,3 +1459,34 @@ not a comment to any parser that is not specifically forgiving, and
   markers) before continuing the rebase, and let CI prove the combined tree.
   The same trap applies when squash-merging a PR whose base already contains a
   competing fix.
+
+---
+
+## L47 — Keep ledger isolation opt-in alongside UI quest wiring and surface clinical skills in Coach reply (Nov 22, 2026)
+
+- **What happened:** Adding cross-feature clinical/RPG wiring surfaced four
+  subtle integration mismatches in the test suite that `flutter analyze` could
+  not see:
+  1. `RecoveryActionCoordinator` invoked `QuestProgressor` even when
+     instantiated with default arguments (`onActionCommitted == null`), adding
+     a +30 XP quest completion bonus onto isolated CP-04 ledger contract tests.
+  2. `RewardLedgerRepository` recomputed `PetMoodX` purely from numeric thresholds,
+     demoting an already-`happy` pet back to `neutral` on routine care actions.
+  3. `RecoveryCoachService.reply()` called `classify()` without checking
+     `matchSkill()`, leaving clinically tailored skills (PAWS, HALT, SMART,
+     naloxone/withdrawal triage) unreachable from the normal Coach pipeline.
+  4. `BattleSessionService` moved `incrementBattlesToday()` from `startSession`
+     to `completeSession`, breaking `WO-1B`'s combat-start quota invariant; and
+     `MeetingFinderService.isSecureFeedUrl` dropped `#fragment` / `userinfo`
+     rejection when delegating to `ResourcePolicy.unsafeHttpsReason`.
+  5. Bumping Drift to v16 required updating rollback drops in
+     `test/play_store_upgrade_preservation_test.dart` (which opens the latest
+     schema and drops newer tables/indexes manually to simulate v12/v13);
+     omitting v16 index drops threw `index idx_craving_ts already exists`.
+- **The rule:** When wiring higher-level gamification or clinical skills onto
+  lower-level primitives, keep the primitive's standalone default contract
+  isolated (`enableQuests: false` by default, `enableQuests: true` on UI routes),
+  preserve positive companion state across ledger writes, wire skill matchers
+  into the public `reply()` entrypoint (behind crisis precedence), and update
+  every rollback harness whenever bumping `schemaVersion`.
+

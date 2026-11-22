@@ -7,9 +7,15 @@
 
 import 'package:flutter/material.dart';
 import 'package:shared_preferences/shared_preferences.dart';
-import 'package:url_launcher/url_launcher.dart';
+import 'avatar_dresser_screen.dart';
+import 'craving_urge_screen.dart';
+import 'grounding_screen.dart';
+import 'harm_reduction_screen.dart';
 import 'meeting_map_screen.dart';
+import 'relapse_plan_screen.dart';
+import 'settings_screen.dart';
 import 'steps_viewer_screen.dart';
+import 'wellness_check_in_screen.dart';
 import 'worksheets_screen.dart';
 
 import '../database/recovery_database.dart';
@@ -18,8 +24,10 @@ import '../services/coach_tflite_intent_service.dart';
 import '../services/gguf_inference_service.dart';
 import '../services/gguf_model_service.dart';
 import '../services/ollama_service.dart';
+import '../services/recovery_pet_service.dart';
 import '../services/safety_guardrail_service.dart';
 import '../services/journal_crypto_service.dart';
+import '../widgets/sos_hub_sheet.dart';
 
 class ChatbotScreen extends StatefulWidget {
   final RecoveryDatabase database;
@@ -130,26 +138,25 @@ class _ChatbotScreenState extends State<ChatbotScreen> {
 
     final SafetyAssessment assessment = SafetyGuardrailService.assessInput(text);
     if (assessment.isCrisisTriggered) {
-      setState(() => _isLoading = false);
-      final crisisMsg = '[CRISIS GUARDRAIL TRIGGERED: ${assessment.matchedPattern}]';
-      try {
-        final existing = await widget.database.getRecentJournals();
-        final key = await JournalCryptoService.loadMasterKey(
-          hasExistingEntries: existing.isNotEmpty,
-        );
-        final encryptedCrisis = await JournalCryptoService.encrypt(crisisMsg, key);
-        final entry = JournalEntry(
-          id: UniqueKey().toString(),
-          timestamp: DateTime.now().millisecondsSinceEpoch,
-          moodRating: 1,
-          contentEncrypted: encryptedCrisis,
-          isSyncedToCloud: false,
-        );
-        await widget.database.addJournalEntry(entry);
-      } catch (e) {
-        debugPrint('[Chatbot] Optional crisis journal log skipped due to encryption error: $e');
+      setState(() {
+        _isLoading = false;
+        if (assessment.guidanceMessage.isNotEmpty) {
+          _messages.add({
+            'sender': 'bot',
+            'text':
+                '${assessment.recommendedResource}\n\n${assessment.guidanceMessage}',
+            'action': assessment.isMedicalEmergency
+                ? CoachActionType.openHarmReduction
+                : CoachActionType.openSos,
+            'actionLabel': assessment.isMedicalEmergency
+                ? 'Overdose & Withdrawal Guide'
+                : 'Open SOS & Helplines',
+          });
+        }
+      });
+      if (mounted) {
+        SosHubSheet.show(context, database: widget.database);
       }
-      if (mounted) _showSOSBottomSheet(context);
       return;
     }
 
@@ -202,12 +209,15 @@ class _ChatbotScreenState extends State<ChatbotScreen> {
         return;
       }
 
-      // 2. Fall back to TFLite intent + skills + scripted coach
+      // 2. Fall back to TFLite intent + skills + personalized scripted coach
       final modelIntent = await CoachTfliteIntentService.classify(text);
       final CoachReply coachReply =
           (modelIntent == null || modelIntent == CoachIntent.unknown)
               ? (RecoveryCoachService.matchSkill(text) ??
-                  await RecoveryCoachService.reply(text))
+                  await RecoveryCoachService.replyPersonalized(
+                    text,
+                    database: widget.database,
+                  ))
               : await RecoveryCoachService.replyFromIntent(modelIntent);
 
       if (coachReply.isCrisis) {
@@ -221,7 +231,7 @@ class _ChatbotScreenState extends State<ChatbotScreen> {
           });
           _isLoading = false;
         });
-        if (mounted) _showSOSBottomSheet(context);
+        if (mounted) SosHubSheet.show(context, database: widget.database);
         return;
       }
 
@@ -249,24 +259,6 @@ $text
         }
       }
 
-      try {
-        final existing = await widget.database.getRecentJournals();
-        final key = await JournalCryptoService.loadMasterKey(
-          hasExistingEntries: existing.isNotEmpty,
-        );
-        final encryptedChat = await JournalCryptoService.encrypt(text, key);
-        final journal = JournalEntry(
-          id: UniqueKey().toString(),
-          timestamp: DateTime.now().millisecondsSinceEpoch,
-          moodRating: 3,
-          contentEncrypted: encryptedChat,
-          isSyncedToCloud: false,
-        );
-        await widget.database.addJournalEntry(journal);
-      } catch (e) {
-        debugPrint('[Chatbot] Optional chat journal log skipped due to encryption error: $e');
-      }
-
       if (!mounted) return;
       setState(() {
         _messages.add({
@@ -274,6 +266,7 @@ $text
           'text': botText,
           'action': coachReply.action,
           'actionLabel': coachReply.actionLabel,
+          'saveText': text,
         });
         _isLoading = false;
       });
@@ -289,21 +282,65 @@ $text
     }
   }
 
+  Future<void> _saveMessageToJournal(String content) async {
+    try {
+      final existing = await widget.database.getRecentJournals();
+      final key = await JournalCryptoService.loadMasterKey(
+        hasExistingEntries: existing.isNotEmpty,
+      );
+      final encryptedChat = await JournalCryptoService.encrypt(content, key);
+      await widget.database.addJournalEntry(
+        JournalEntry(
+          id: 'coach_${DateTime.now().millisecondsSinceEpoch}',
+          timestamp: DateTime.now().millisecondsSinceEpoch,
+          moodRating: 3,
+          contentEncrypted: encryptedChat,
+          isSyncedToCloud: false,
+        ),
+      );
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          backgroundColor: Theme.of(context).colorScheme.surfaceContainer,
+          content: Text(
+            'Saved thought to encrypted Journal.',
+            style: TextStyle(color: Theme.of(context).colorScheme.onSurface),
+          ),
+        ),
+      );
+    } catch (e) {
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(content: Text('Could not save to Journal: $e')),
+      );
+    }
+  }
+
   Future<void> _runAction(CoachActionType action) async {
     await RecoveryCoachService.runAction(action);
     if (!mounted) return;
     switch (action) {
       case CoachActionType.openSos:
-        _showSOSBottomSheet(context);
+        await SosHubSheet.show(context, database: widget.database);
         break;
       case CoachActionType.openDresser:
-        ScaffoldMessenger.of(context).showSnackBar(
-          const SnackBar(content: Text('Open the companion card on Home to use the dresser.')),
+        final petRow = await widget.database.getPet(RecoveryPetService.defaultPetId);
+        if (!mounted || petRow == null) return;
+        await Navigator.push(
+          context,
+          MaterialPageRoute(
+            builder: (_) => AvatarDresserScreen(
+              initialPet: RecoveryPetService.petFromRow(petRow),
+            ),
+          ),
         );
         break;
       case CoachActionType.openSettings:
-        ScaffoldMessenger.of(context).showSnackBar(
-          const SnackBar(content: Text('Open Settings to manage SOS contacts and 988.')),
+        Navigator.push(
+          context,
+          MaterialPageRoute(
+            builder: (_) => SettingsScreen(database: widget.database),
+          ),
         );
         break;
       case CoachActionType.openSteps:
@@ -335,95 +372,45 @@ $text
         );
         break;
       case CoachActionType.logGrounding:
-        ScaffoldMessenger.of(context).showSnackBar(
-          const SnackBar(content: Text('Grounding logged for your companion.')),
+        Navigator.push(
+          context,
+          MaterialPageRoute(builder: (_) => const GroundingScreen()),
         );
         break;
       case CoachActionType.suggestCheckIn:
+        Navigator.push(
+          context,
+          MaterialPageRoute(
+            builder: (_) => WellnessCheckInScreen(database: widget.database),
+          ),
+        );
+        break;
       case CoachActionType.suggestWalk:
+      case CoachActionType.openCravingSurf:
+        Navigator.push(
+          context,
+          MaterialPageRoute(
+            builder: (_) => CravingUrgeScreen(database: widget.database),
+          ),
+        );
+        break;
+      case CoachActionType.openRelapsePlan:
+        Navigator.push(
+          context,
+          MaterialPageRoute(
+            builder: (_) => RelapsePlanScreen(database: widget.database),
+          ),
+        );
+        break;
+      case CoachActionType.openHarmReduction:
+        Navigator.push(
+          context,
+          MaterialPageRoute(builder: (_) => const HarmReductionScreen()),
+        );
+        break;
       case CoachActionType.none:
         break;
     }
-  }
-
-  Future<void> _launch988() async {
-    final uri = Uri.parse('tel:988');
-    // This is the primary button on the crisis gate. It must never be a
-    // silent no-op: on a device with no dialer handler, or where policy blocks
-    // tel:, canLaunchUrl/launchUrl return false and the user would see
-    // nothing happen at the exact moment they asked for help.
-    final launched =
-        await canLaunchUrl(uri) ? await launchUrl(uri) : false;
-    if (!launched && mounted) {
-      ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(
-          content: Text('No dialer available — please call 988 directly.'),
-        ),
-      );
-    }
-  }
-
-  void _showSOSBottomSheet(BuildContext context) {
-    showModalBottomSheet(
-      context: context,
-      isScrollControlled: true,
-      backgroundColor: Theme.of(context).colorScheme.surfaceContainer,
-      shape: const RoundedRectangleBorder(
-        borderRadius: BorderRadius.vertical(top: Radius.circular(24)),
-      ),
-      builder: (context) {
-        return Padding(
-          padding: const EdgeInsets.all(24.0),
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            crossAxisAlignment: CrossAxisAlignment.stretch,
-            children: [
-              Row(
-                mainAxisAlignment: MainAxisAlignment.center,
-                children: [
-                  Icon(Icons.warning_amber_rounded, color: Theme.of(context).colorScheme.error, size: 28),
-                  SizedBox(width: 12),
-                  Text(
-                    'SOS Crisis Safety Gate',
-                    style: TextStyle(color: Theme.of(context).colorScheme.error, fontSize: 18, fontWeight: FontWeight.bold),
-                  ),
-                ],
-              ),
-              const SizedBox(height: 12),
-              Text(
-                'You are never alone on this path. Automated chat is paused so you can reach professional care.',
-                textAlign: TextAlign.center,
-                style: TextStyle(color: Theme.of(context).colorScheme.onSurfaceVariant, fontSize: 13, height: 1.4),
-              ),
-              const SizedBox(height: 24),
-              ElevatedButton.icon(
-                onPressed: _launch988,
-                style: ElevatedButton.styleFrom(
-                  backgroundColor: Theme.of(context).colorScheme.error,
-                  foregroundColor: Theme.of(context).colorScheme.onError,
-                  padding: const EdgeInsets.symmetric(vertical: 16),
-                  shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
-                ),
-                icon: const Icon(Icons.phone_in_talk),
-                label: const Text('Call 988 Crisis Lifeline (24/7)', style: TextStyle(fontWeight: FontWeight.bold)),
-              ),
-              const SizedBox(height: 12),
-              OutlinedButton.icon(
-                onPressed: () => Navigator.of(context).maybePop(),
-                style: OutlinedButton.styleFrom(
-                  foregroundColor: Theme.of(context).colorScheme.primary,
-                  side: BorderSide(color: Theme.of(context).colorScheme.primary),
-                  padding: const EdgeInsets.symmetric(vertical: 16),
-                  shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
-                ),
-                icon: const Icon(Icons.people_outline),
-                label: const Text('Close — use SOS contacts in Settings'),
-              ),
-            ],
-          ),
-        );
-      },
-    );
   }
 
   void _insertQuickPrompt(String prompt) {
@@ -524,6 +511,24 @@ $text
                                       : Theme.of(context).colorScheme.onSurface,
                                 ),
                               ),
+                              if (!isUser && message['saveText'] is String)
+                                Align(
+                                  alignment: Alignment.centerRight,
+                                  child: TextButton.icon(
+                                    style: TextButton.styleFrom(
+                                      padding: const EdgeInsets.symmetric(horizontal: 6),
+                                      minimumSize: const Size(0, 32),
+                                    ),
+                                    onPressed: () => _saveMessageToJournal(
+                                      message['saveText'] as String,
+                                    ),
+                                    icon: const Icon(Icons.bookmark_add_outlined, size: 14),
+                                    label: const Text(
+                                      'Save to Journal',
+                                      style: TextStyle(fontSize: 11),
+                                    ),
+                                  ),
+                                ),
                               if (!isUser &&
                                   action != null &&
                                   action != CoachActionType.none &&
@@ -657,6 +662,7 @@ $text
                     FloatingActionButton(
                       onPressed: _isLoading ? null : _sendMessage,
                       backgroundColor: Theme.of(context).colorScheme.primary,
+                      foregroundColor: Theme.of(context).colorScheme.onPrimary,
                       child: const Icon(Icons.send),
                     ),
                   ],

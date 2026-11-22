@@ -381,7 +381,7 @@ class PdfAcquirer {
   }
 
   void _rejectBadStatus(int status) {
-    if (status == 200) return;
+    if (status == 200 || status == 206) return;
     if (status == 404 || status == 410) {
       throw const PdfAcquisitionException(
         'This chapter is no longer available at its official address.',
@@ -409,7 +409,10 @@ class PdfAcquirer {
 
   void _rejectContentType(String? contentType) {
     final mediaType = contentType?.split(';').first.trim().toLowerCase();
-    if (mediaType != 'application/pdf') {
+    // Accept standard PDF MIME or generic binary stream (still strictly
+    // verified by %PDF- magic header and %%EOF trailer during write).
+    if (mediaType != 'application/pdf' &&
+        mediaType != 'application/octet-stream') {
       throw const PdfAcquisitionException(
         'The document source did not identify this response as a PDF.',
       );

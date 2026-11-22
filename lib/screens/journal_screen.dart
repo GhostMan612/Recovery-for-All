@@ -314,8 +314,13 @@ class _JournalScreenState extends State<JournalScreen> with WidgetsBindingObserv
       builder: (c) => PopScope(
         canPop: true,
         child: Center(
-          child: CircularProgressIndicator(
-              color: Theme.of(context).colorScheme.primary),
+          child: AppCard(
+            padding: const EdgeInsets.all(20),
+            child: const AppLoadingState(
+              compact: true,
+              message: 'Weaving your weekly reflection…',
+            ),
+          ),
         ),
       ),
     );
@@ -577,7 +582,9 @@ class _JournalScreenState extends State<JournalScreen> with WidgetsBindingObserv
               stream: widget.database.watchRecentJournals(),
               builder: (context, snapshot) {
                 if (snapshot.connectionState == ConnectionState.waiting) {
-                  return Center(child: CircularProgressIndicator(color: Theme.of(context).colorScheme.primary));
+                  return const AppLoadingState(
+                    message: 'Unlocking encrypted entries…',
+                  );
                 }
 
                 final List<JournalEntry> entries = snapshot.data ?? [];
@@ -713,7 +720,7 @@ class _JournalScreenState extends State<JournalScreen> with WidgetsBindingObserv
               }
 
               return IconButton(
-                tooltip: 'Mood ${rating + 1} of 5',
+                tooltip: 'Mood $rating of 5',
                 isSelected: isSelected,
                 icon: Icon(icon, size: 28),
                 color: isSelected ? color : Theme.of(context).colorScheme.outline,

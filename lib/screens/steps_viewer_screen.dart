@@ -13,6 +13,9 @@ import 'package:shared_preferences/shared_preferences.dart';
 import '../core/resources/resource_request.dart';
 import '../core/resources/resource_router.dart';
 import '../database/recovery_database.dart';
+import '../features/progression/application/recovery_action_coordinator.dart';
+import '../features/progression/domain/recovery_action.dart';
+import '../services/encrypted_worksheet_service.dart';
 import '../services/recovery_pet_service.dart';
 import '../services/sponsor_link_service.dart';
 
@@ -93,29 +96,35 @@ class _StepsViewerScreenState extends State<StepsViewerScreen> {
   }
 
   Future<void> _load() async {
-    final prefs = await SharedPreferences.getInstance();
-    final raw = prefs.getString(_prefsKey);
-    final wsRaw = prefs.getString(_worksheetKey);
-    final soRaw = prefs.getString(_signoffKey);
-    final bundleRaw = prefs.getString('step_bundles_v1');
+    final vault = await EncryptedWorksheetService.loadStepsData(widget.database);
     if (!mounted) return;
     setState(() {
-      _completed = raw == null
-          ? <int>{}
-          : (jsonDecode(raw) as List).map((e) => e as int).toSet();
-      _worksheets = wsRaw == null
-          ? {}
-          : (jsonDecode(wsRaw) as Map<String, dynamic>)
-              .map((k, v) => MapEntry(k, (v as List).map((e) => e.toString()).toList()));
-      _signoffs = soRaw == null
-          ? <int>{}
-          : (jsonDecode(soRaw) as List).map((e) => e as int).toSet();
-      if (bundleRaw != null) {
-        final decoded = jsonDecode(bundleRaw) as Map<String, dynamic>;
-        _bundles = decoded
-            .map((k, v) => MapEntry(int.parse(k), v as String));
-      }
+      _completed = Set<int>.from(vault.completedSteps);
+      _worksheets = Map<String, List<String>>.from(vault.worksheets);
+      _signoffs = Set<int>.from(vault.signoffs);
+      _bundles = Map<int, String>.from(vault.bundles);
     });
+  }
+
+  Future<void> _persistVault() async {
+    final data = StepsVaultData(
+      completedSteps: _completed,
+      worksheets: _worksheets,
+      signoffs: _signoffs,
+      bundles: _bundles,
+    );
+    if (widget.database != null) {
+      await EncryptedWorksheetService.saveStepsData(widget.database, data);
+      return;
+    }
+    final prefs = await SharedPreferences.getInstance();
+    await prefs.setString(_prefsKey, jsonEncode(_completed.toList()));
+    await prefs.setString(_worksheetKey, jsonEncode(_worksheets));
+    await prefs.setString(_signoffKey, jsonEncode(_signoffs.toList()));
+    await prefs.setString(
+      'step_bundles_v1',
+      jsonEncode(_bundles.map((k, v) => MapEntry(k.toString(), v))),
+    );
   }
 
   Future<void> _toggleWorked(int number) async {
@@ -123,13 +132,11 @@ class _StepsViewerScreenState extends State<StepsViewerScreen> {
     setState(() {
       if (!_completed.add(number)) _completed.remove(number);
     });
-    final prefs = await SharedPreferences.getInstance();
-    await prefs.setString(_prefsKey, jsonEncode(_completed.toList()));
+    await _persistVault();
 
     if (!wasDone) {
-      // Milestone: pet Sparks + a constellation star for the worked step.
-      await RecoveryPetService.logStar('Step $number — worked');
       final db = widget.database;
+      int gainedSparks = RecoveryPetService.sparksStar;
       if (db != null) {
         final step = _steps.firstWhere((s) => s.number == number);
         final angle = number * (3.141592653589793 / 6);
@@ -143,13 +150,33 @@ class _StepsViewerScreenState extends State<StepsViewerScreen> {
             positionY: 0.5 + 0.35 * sin(angle),
           ),
         );
+        final res = await RecoveryActionCoordinator(
+          database: db,
+          enableQuests: true,
+        ).processAction(
+          RecoveryAction(
+            eventId: 'step_worked_$number',
+            actionType: RecoveryActionType.checkIn,
+            createdAtUtcMs: DateTime.now().millisecondsSinceEpoch,
+            origin: ActionOrigin.localUi,
+            proofTier: ProofTier.selfReported,
+            redactedMeta: RedactedActionMeta(intentId: 'step_worked_$number'),
+          ),
+        );
+        gainedSparks = res.sparksAwarded;
+      } else {
+        await RecoveryPetService.logStar('Step $number — worked');
       }
       if (mounted) {
         ScaffoldMessenger.of(context).showSnackBar(
           SnackBar(
             backgroundColor: Theme.of(context).colorScheme.surfaceContainer,
             content: Text(
-                'Step $number worked · star added to your constellation · +${RecoveryPetService.sparksStar} Sparks'),
+              gainedSparks > 0
+                  ? 'Step $number worked · star added to your constellation · +$gainedSparks Sparks'
+                  : 'Step $number worked · milestone recorded',
+              style: TextStyle(color: Theme.of(context).colorScheme.onSurface),
+            ),
           ),
         );
       }
@@ -162,15 +189,35 @@ class _StepsViewerScreenState extends State<StepsViewerScreen> {
 
   Future<void> _saveWorksheet(int number, List<String> answers) async {
     _worksheets['$number'] = answers;
-    final prefs = await SharedPreferences.getInstance();
-    await prefs.setString(_worksheetKey, jsonEncode(_worksheets));
-    await RecoveryPetService.logWorksheet(number);
+    await _persistVault();
+    int gainedSparks = RecoveryPetService.sparksWorksheet;
+    final db = widget.database;
+    if (db != null) {
+      final dayKey = DateTime.now().toIso8601String().substring(0, 10);
+      final res = await RecoveryActionCoordinator(database: db).processAction(
+        RecoveryAction(
+          eventId: 'step_ws_${number}_$dayKey',
+          actionType: RecoveryActionType.journal,
+          createdAtUtcMs: DateTime.now().millisecondsSinceEpoch,
+          origin: ActionOrigin.localUi,
+          proofTier: ProofTier.selfReported,
+          redactedMeta: RedactedActionMeta(intentId: 'step_worksheet_$number'),
+        ),
+      );
+      gainedSparks = res.sparksAwarded;
+    } else {
+      await RecoveryPetService.logWorksheet(number);
+    }
     if (mounted) {
       ScaffoldMessenger.of(context).showSnackBar(
         SnackBar(
           backgroundColor: Theme.of(context).colorScheme.surfaceContainer,
-          content:
-              Text('Worksheet saved · +${RecoveryPetService.sparksWorksheet} Sparks'),
+          content: Text(
+            gainedSparks > 0
+                ? 'Worksheet encrypted · +$gainedSparks Sparks'
+                : 'Worksheet encrypted on-device',
+            style: TextStyle(color: Theme.of(context).colorScheme.onSurface),
+          ),
         ),
       );
     }
@@ -192,9 +239,7 @@ class _StepsViewerScreenState extends State<StepsViewerScreen> {
   Future<void> _copyForSponsor(int number) async {
     final bundle = await _bundleFor(number);
     _bundles[number] = bundle;
-    final prefs = await SharedPreferences.getInstance();
-    await prefs.setString('step_bundles_v1',
-        jsonEncode(_bundles.map((k, v) => MapEntry(k.toString(), v))));
+    await _persistVault();
     final step = _steps.firstWhere((s) => s.number == number);
     final readable = StringBuffer()
       ..writeln('RC-BUNDLE')
@@ -218,8 +263,9 @@ class _StepsViewerScreenState extends State<StepsViewerScreen> {
     ScaffoldMessenger.of(context).showSnackBar(
       SnackBar(
         backgroundColor: Theme.of(context).colorScheme.surfaceContainer,
-        content: const Text(
+        content: Text(
           'Bundle copied. Send it to your sponsor yourself and redeem their signed code here.',
+          style: TextStyle(color: Theme.of(context).colorScheme.onSurface),
         ),
       ),
     );
@@ -302,13 +348,32 @@ class _StepsViewerScreenState extends State<StepsViewerScreen> {
       signatureB64: confirmation.signatureB64,
     );
     setState(() => _signoffs.add(number));
-    await RecoveryPetService.logSignOff(number);
+    await _persistVault();
+    final db = widget.database;
+    int gainedSparks = RecoveryPetService.sparksSignOff;
+    if (db != null) {
+      final res = await RecoveryActionCoordinator(database: db).processAction(
+        RecoveryAction(
+          eventId: 'step_signoff_$number',
+          actionType: RecoveryActionType.meetingPeerAttestation,
+          createdAtUtcMs: DateTime.now().millisecondsSinceEpoch,
+          origin: ActionOrigin.localUi,
+          proofTier: ProofTier.cryptographicallyAttested,
+          redactedMeta: RedactedActionMeta(intentId: 'step_signoff_$number'),
+        ),
+      );
+      gainedSparks = res.sparksAwarded;
+    } else {
+      await RecoveryPetService.logSignOff(number);
+    }
     if (!mounted) return;
     ScaffoldMessenger.of(context).showSnackBar(
       SnackBar(
         backgroundColor: Theme.of(context).colorScheme.surfaceContainer,
         content: Text(
-            'Step $number sponsor-verified · +${RecoveryPetService.sparksSignOff} Sparks · Bond +5'),
+          'Step $number sponsor-verified · +$gainedSparks Sparks',
+          style: TextStyle(color: Theme.of(context).colorScheme.onSurface),
+        ),
       ),
     );
   }

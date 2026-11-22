@@ -8,9 +8,11 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../core/privacy/privacy_capability.dart';
+import '../core/resources/external_launch_helper.dart';
 import '../core/theme/app_colors.dart';
 import '../database/recovery_database.dart';
 import '../services/community_feed_service.dart';
+import '../widgets/sos_hub_sheet.dart';
 import '../widgets/themed_background.dart';
 
 class CommunityFeedScreen extends ConsumerStatefulWidget {
@@ -556,7 +558,10 @@ class _CommunityFeedScreenState extends ConsumerState<CommunityFeedScreen> {
                 icon: const Icon(Icons.phone_in_talk),
                 label: const Text('Call or text 988',
                     style: TextStyle(fontWeight: FontWeight.bold)),
-                onPressed: () => Navigator.pop(sheetContext),
+                onPressed: () {
+                  Navigator.pop(sheetContext);
+                  ExternalLaunchHelper.dialNumber(context, '988');
+                },
               ),
               const SizedBox(height: 10),
               OutlinedButton.icon(
@@ -571,7 +576,10 @@ class _CommunityFeedScreenState extends ConsumerState<CommunityFeedScreen> {
                 ),
                 icon: const Icon(Icons.person_pin_circle),
                 label: const Text('Open SOS & my contacts'),
-                onPressed: () => Navigator.pop(sheetContext),
+                onPressed: () {
+                  Navigator.pop(sheetContext);
+                  SosHubSheet.show(context, database: widget.database);
+                },
               ),
             ],
           ),

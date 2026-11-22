@@ -215,10 +215,25 @@ class _ResourcePdfScreenState extends State<ResourcePdfScreen> {
                     )
                   : SingleChildScrollView(
                       child: _error != null
-                          ? AppErrorState(
-                              title: 'PDF unavailable',
-                              message: _error,
-                              onRetry: _load,
+                          ? Column(
+                              children: [
+                                AppErrorState(
+                                  title: 'PDF unavailable',
+                                  message: _error,
+                                  onRetry: _load,
+                                ),
+                                if (widget.onOpenExternal != null &&
+                                    request != null)
+                                  Padding(
+                                    padding: const EdgeInsets.only(bottom: 24),
+                                    child: OutlinedButton.icon(
+                                      onPressed: () =>
+                                          widget.onOpenExternal!(request.uri),
+                                      icon: const Icon(Icons.open_in_new),
+                                      label: const Text('Open in browser'),
+                                    ),
+                                  ),
+                              ],
                             )
                           : Padding(
                               padding: const EdgeInsets.all(24),

@@ -3,35 +3,42 @@
 // The Future Dictates the Past and the Past is Always Present.
 // ============================================================
 
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:local_auth/local_auth.dart';
 
 import '../core/motion/app_motion.dart';
 import '../core/providers.dart';
 import '../core/theme/app_colors.dart';
-import 'dart:async';
-import 'dart:math' as math;
-import 'package:local_auth/local_auth.dart';
-import 'onboarding_screen.dart';
-import 'dashboard_screen.dart';
 import '../database/recovery_database.dart';
+import '../services/hardware_tier_service.dart';
+import '../widgets/celestial_artwork.dart';
+import '../widgets/themed_background.dart';
+import 'dashboard_screen.dart';
+import 'onboarding_screen.dart';
 
 class SplashScreen extends ConsumerStatefulWidget {
   final RecoveryDatabase database;
+  final Duration bootDelay;
 
-  const SplashScreen({super.key, required this.database});
+  const SplashScreen({
+    super.key,
+    required this.database,
+    this.bootDelay = const Duration(milliseconds: 1800),
+  });
 
   @override
   ConsumerState<SplashScreen> createState() => _SplashScreenState();
 }
 
 class _SplashScreenState extends ConsumerState<SplashScreen>
-    with TickerProviderStateMixin {
-  late AnimationController _controller;
-  late Animation<double> _fadeAnimation;
+    with SingleTickerProviderStateMixin {
+  late final AnimationController _controller;
+  late final Animation<double> _fadeAnimation;
+  Timer? _bootDelayTimer;
   bool _locked = false;
-  late AnimationController _zoomController;
-  late Animation<double> _zoomAnimation;
 
   /// Boot diagnostics: any startup failure surfaces HERE instead of
   /// hanging on splash forever. Paste this string back when reporting.
@@ -41,27 +48,16 @@ class _SplashScreenState extends ConsumerState<SplashScreen>
   void initState() {
     super.initState();
     _controller = AnimationController(
-      duration: const Duration(seconds: 2),
+      duration: AppMotion.platformReduceMotion
+          ? Duration.zero
+          : const Duration(milliseconds: 900),
       vsync: this,
     );
-
-    _fadeAnimation = Tween<double>(begin: 0.0, end: 1.0).animate(_controller);
+    _fadeAnimation = CurvedAnimation(
+      parent: _controller,
+      curve: Curves.easeOutCubic,
+    );
     _controller.forward();
-
-    _zoomController = AnimationController(
-      duration: const Duration(seconds: 7),
-      vsync: this,
-    );
-    _zoomAnimation = Tween<double>(begin: 1.0, end: 1.14).animate(
-      CurvedAnimation(parent: _zoomController, curve: Curves.easeInOut),
-    );
-    // A 7-second auto-playing zoom on every cold start. initState has no
-    // MediaQuery, so this uses the context-free form of the same policy the
-    // rest of the app consults; the splash still routes and still works, it
-    // just stops drifting.
-    if (!AppMotion.platformReduceMotion) {
-      _zoomController.repeat(reverse: true);
-    }
 
     // Fire-and-forget is safe now: _routeToNextScreen catches everything
     // internally and reports through _bootError.
@@ -95,7 +91,12 @@ class _SplashScreenState extends ConsumerState<SplashScreen>
 
   Future<void> _routeToNextScreen() async {
     try {
-      await Future.delayed(const Duration(seconds: 3));
+      final delayDone = Completer<void>();
+      _bootDelayTimer?.cancel();
+      _bootDelayTimer = Timer(widget.bootDelay, () {
+        if (!delayDone.isCompleted) delayDone.complete();
+      });
+      await delayDone.future;
       if (!mounted) return;
 
       // `hasCompletedOnboardingProvider` rather than a bare
@@ -221,197 +222,237 @@ Future<void> _continueOffline() async {
 
   @override
   void dispose() {
-    _zoomController.dispose();
+    _bootDelayTimer?.cancel();
     _controller.dispose();
     super.dispose();
   }
 
   @override
   Widget build(BuildContext context) {
+    final scheme = Theme.of(context).colorScheme;
+    final reduce =
+        AppMotion.reduceMotionOf(context) || HardwareTierService.isLowEnd;
+
     if (_locked) {
       return Scaffold(
-        backgroundColor: Theme.of(context).colorScheme.surface,
-        body: Center(
-          child: Column(
-            mainAxisAlignment: MainAxisAlignment.center,
-            children: [
-              Icon(Icons.lock_outline,
-                  size: 56, color: Theme.of(context).colorScheme.primary),
-              const SizedBox(height: 20),
-              Text(
-                'This space stays yours.',
-                style: TextStyle(
-                    color: Theme.of(context).colorScheme.onPrimary,
-                    fontSize: 18,
-                    fontWeight: FontWeight.w600),
-              ),
-              const SizedBox(height: 6),
-              Text(
-                'Unlock to continue — nothing is shared until you say so.',
-                style: TextStyle(color: Theme.of(context).colorScheme.onSurfaceVariant, fontSize: 13),
-              ),
-              const SizedBox(height: 28),
-              ElevatedButton.icon(
-                style: ElevatedButton.styleFrom(
-                  backgroundColor: Theme.of(context).colorScheme.primary,
-                  foregroundColor: Theme.of(context).colorScheme.onPrimary,
-                  padding: const EdgeInsets.symmetric(
-                      horizontal: 28, vertical: 14),
-                ),
-                icon: const Icon(Icons.fingerprint),
-                label: const Text('Unlock',
-                    style: TextStyle(fontWeight: FontWeight.bold)),
-                onPressed: _tryUnlock,
-              ),
-            ],
-          ),
-        ),
-      );
-    }
-    return Scaffold(
-      backgroundColor: Theme.of(context).colorScheme.surface,
-      body: Center(
-        child: FadeTransition(
-          opacity: _fadeAnimation,
-          child: Column(
-            mainAxisAlignment: MainAxisAlignment.center,
-            children: [
-              AnimatedBuilder(
-                animation: _zoomAnimation,
-                builder: (context, child) => Transform.scale(
-                  scale: _zoomAnimation.value,
-                  child: child,
-                ),
-                child: ClipRRect(
-                  borderRadius: BorderRadius.circular(24),
-                  child: SizedBox(
-                    width: 200,
-                    height: 200,
-                    child: Stack(
-                      fit: StackFit.expand,
-                      children: [
-                        Image.asset(
-                          'assets/images/splash_bg.jpg',
-                          fit: BoxFit.cover,
-                        ),
-                        // Living sky: stars drift and twinkle over the art.
-                        const CustomPaint(
-                          painter: _SplashStarField(),
-                        ),
-                      ],
-                    ),
+        backgroundColor: scheme.surface,
+        body: ThemedBackground(
+          atmosphere: BackgroundAtmosphere.celestial,
+          enableKenBurns: !reduce,
+          scrimOpacity: 0.65,
+          child: Center(
+            child: SingleChildScrollView(
+              padding: const EdgeInsets.all(24),
+              child: ConstrainedBox(
+                constraints: const BoxConstraints(maxWidth: 400),
+                child: Container(
+                  padding: const EdgeInsets.all(24),
+                  decoration: BoxDecoration(
+                    color: scheme.surfaceContainer.withValues(alpha: 0.90),
+                    borderRadius: BorderRadius.circular(24),
+                    border: Border.all(color: scheme.outlineVariant),
                   ),
-                ),
-              ),
-              const SizedBox(height: 32),
-              Text(
-                'Recovery for All',
-                style: TextStyle(
-                  color: Theme.of(context).colorScheme.onSurface,
-                  fontSize: 28,
-                  fontWeight: FontWeight.bold,
-                  letterSpacing: 1.2,
-                ),
-              ),
-              const SizedBox(height: 12),
-              Text(
-                'The path you build.',
-                style: TextStyle(
-                  color: Theme.of(context).colorScheme.primary,
-                  fontSize: 16,
-                  fontStyle: FontStyle.italic,
-                ),
-              ),
-              if (_bootError != null) ...[
-                const SizedBox(height: 32),
-                Padding(
-                  padding: const EdgeInsets.symmetric(horizontal: 24),
-                  child: Container(
-                    padding: const EdgeInsets.all(14),
-                    decoration: BoxDecoration(
-                      color: Theme.of(context).colorScheme.error.withValues(alpha: 0.18),
-                      borderRadius: BorderRadius.circular(12),
-                      border:
-                          Border.all(color: AppColors.dangerSoft, width: 1),
-                    ),
-                    child: SelectableText(
-                      '$_bootError',
-                      style: TextStyle(
-                          color: Theme.of(context).colorScheme.onSurface, fontSize: 12, height: 1.4),
-                    ),
-                  ),
-                ),
-                const SizedBox(height: 16),
-                Padding(
-                  padding: const EdgeInsets.symmetric(horizontal: 24),
-                  child: Row(
+                  child: Column(
+                    mainAxisSize: MainAxisSize.min,
                     children: [
-                      Expanded(
-                        child: OutlinedButton(
-                          onPressed: _retryBoot,
-                          // onDomainAccent, not Colors.white. The card behind this
-                          // button is danger-tinted and the app has three
-                          // palettes in both brightnesses; white on a light
-                          // tint is invisible in light mode.
-                          //
-                          // `dangerSoft` is brightness-independent, so a scheme
-                          // role would be wrong too — see
-                          // AppColors.onDomainAccent for why.
-                          //
-                          // This one also documents a GAP in invariant 9: the
-                          // gate pairs `foregroundColor` with a
-                          // `backgroundColor`/`backgroundColor:` on the same
-                          // physical line, and this call site has a
-                          // `side:` instead — so a raw `Colors.white` here
-                          // passed the gate silently. The failure mode is
-                          // broader than the rule that catches it.
-                          style: OutlinedButton.styleFrom(
-                              foregroundColor:
-                                  AppColors.onDomainAccent,
-                              side: BorderSide(color: AppColors.dangerSoft)),
-                          child: const Text('Retry'),
+                      CelestialCompassEmblem(
+                        size: 84,
+                        animate: !reduce,
+                        useRasterCore: true,
+                      ),
+                      const SizedBox(height: 18),
+                      Icon(Icons.lock_outline, size: 28, color: scheme.primary),
+                      const SizedBox(height: 12),
+                      Text(
+                        'This space stays yours.',
+                        textAlign: TextAlign.center,
+                        style: TextStyle(
+                          color: scheme.onSurface,
+                          fontSize: 20,
+                          fontWeight: FontWeight.w700,
                         ),
                       ),
-                      const SizedBox(width: 12),
-                      Expanded(
-                        child: ElevatedButton(
-                          onPressed: _continueOffline,
-                          style: ElevatedButton.styleFrom(backgroundColor: Theme.of(context).colorScheme.primary, foregroundColor: Theme.of(context).colorScheme.onPrimary),
-                          child: const Text('Continue'),
+                      const SizedBox(height: 8),
+                      Text(
+                        'Unlock to continue — nothing is shared until you say so.',
+                        textAlign: TextAlign.center,
+                        style: TextStyle(
+                          color: scheme.onSurfaceVariant,
+                          fontSize: 13,
+                          height: 1.4,
+                        ),
+                      ),
+                      const SizedBox(height: 24),
+                      SizedBox(
+                        width: double.infinity,
+                        child: ElevatedButton.icon(
+                          style: ElevatedButton.styleFrom(
+                            backgroundColor: scheme.primary,
+                            foregroundColor: scheme.onPrimary,
+                            padding: const EdgeInsets.symmetric(
+                              horizontal: 24,
+                              vertical: 14,
+                            ),
+                            shape: RoundedRectangleBorder(
+                              borderRadius: BorderRadius.circular(14),
+                            ),
+                          ),
+                          icon: const Icon(Icons.fingerprint),
+                          label: const Text(
+                            'Unlock',
+                            style: TextStyle(fontWeight: FontWeight.bold),
+                          ),
+                          onPressed: _tryUnlock,
                         ),
                       ),
                     ],
                   ),
                 ),
-              ],
-            ],
+              ),
+            ),
+          ),
+        ),
+      );
+    }
+
+    return Scaffold(
+      backgroundColor: scheme.surface,
+      body: ThemedBackground(
+        atmosphere: BackgroundAtmosphere.celestial,
+        enableKenBurns: !reduce,
+        scrimOpacity: scheme.brightness == Brightness.light ? 0.28 : 0.42,
+        child: Center(
+          child: SingleChildScrollView(
+            padding: const EdgeInsets.symmetric(horizontal: 28, vertical: 24),
+            child: FadeTransition(
+              opacity: _fadeAnimation,
+              child: ConstrainedBox(
+                constraints: const BoxConstraints(maxWidth: 420),
+                child: Column(
+                  mainAxisAlignment: MainAxisAlignment.center,
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    CelestialCompassEmblem(
+                      size: 138,
+                      animate: !reduce,
+                      useRasterCore: true,
+                    ),
+                    const SizedBox(height: 28),
+                    Text(
+                      'Recovery for All',
+                      textAlign: TextAlign.center,
+                      style: TextStyle(
+                        color: scheme.onSurface,
+                        fontSize: 30,
+                        fontWeight: FontWeight.w800,
+                        letterSpacing: 0.6,
+                      ),
+                    ),
+                    const SizedBox(height: 10),
+                    Text(
+                      'The path you build.',
+                      textAlign: TextAlign.center,
+                      style: TextStyle(
+                        color: scheme.primary,
+                        fontSize: 16,
+                        fontWeight: FontWeight.w500,
+                        fontStyle: FontStyle.italic,
+                      ),
+                    ),
+                    if (_bootError == null) ...[
+                      const SizedBox(height: 36),
+                      Container(
+                        padding: const EdgeInsets.symmetric(
+                          horizontal: 16,
+                          vertical: 10,
+                        ),
+                        decoration: BoxDecoration(
+                          color: scheme.surfaceContainer.withValues(alpha: 0.72),
+                          borderRadius: BorderRadius.circular(20),
+                          border: Border.all(
+                            color: scheme.outlineVariant.withValues(alpha: 0.65),
+                          ),
+                        ),
+                        child: Row(
+                          mainAxisSize: MainAxisSize.min,
+                          children: [
+                            SizedBox(
+                              width: 14,
+                              height: 14,
+                              child: CircularProgressIndicator(
+                                strokeWidth: 2,
+                                color: scheme.primary,
+                              ),
+                            ),
+                            const SizedBox(width: 10),
+                            Flexible(
+                              child: Text(
+                                'Opening your local sanctuary…',
+                                maxLines: 1,
+                                overflow: TextOverflow.ellipsis,
+                                style: TextStyle(
+                                  color: scheme.onSurfaceVariant,
+                                  fontSize: 12,
+                                  fontWeight: FontWeight.w500,
+                                ),
+                              ),
+                            ),
+                          ],
+                        ),
+                      ),
+                    ] else ...[
+                      const SizedBox(height: 28),
+                      Container(
+                        padding: const EdgeInsets.all(14),
+                        decoration: BoxDecoration(
+                          color: scheme.error.withValues(alpha: 0.18),
+                          borderRadius: BorderRadius.circular(12),
+                          border:
+                              Border.all(color: AppColors.dangerSoft, width: 1),
+                        ),
+                        child: SelectableText(
+                          '$_bootError',
+                          style: TextStyle(
+                            color: scheme.onSurface,
+                            fontSize: 12,
+                            height: 1.4,
+                          ),
+                        ),
+                      ),
+                      const SizedBox(height: 16),
+                      Row(
+                        children: [
+                          Expanded(
+                            child: OutlinedButton(
+                              onPressed: _retryBoot,
+                              style: OutlinedButton.styleFrom(
+                                foregroundColor: scheme.onSurface,
+                                side: BorderSide(color: AppColors.dangerSoft),
+                              ),
+                              child: const Text('Retry'),
+                            ),
+                          ),
+                          const SizedBox(width: 12),
+                          Expanded(
+                            child: ElevatedButton(
+                              onPressed: _continueOffline,
+                              style: ElevatedButton.styleFrom(
+                                backgroundColor: scheme.primary,
+                                foregroundColor: scheme.onPrimary,
+                              ),
+                              child: const Text('Continue'),
+                            ),
+                          ),
+                        ],
+                      ),
+                    ],
+                  ],
+                ),
+              ),
+            ),
           ),
         ),
       ),
     );
   }
-}
-/// Twinkling, slowly drifting stars over the splash art — deterministic
-/// layout (seeded), animated from the existing zoom controller's clock.
-class _SplashStarField extends CustomPainter {
-  const _SplashStarField();
-
-  @override
-  void paint(Canvas canvas, Size size) {
-    final t = DateTime.now().millisecondsSinceEpoch / 1000.0;
-    final rnd = math.Random(7);
-    final paint = Paint();
-    for (var i = 0; i < 42; i++) {
-      final x = rnd.nextDouble() * size.width;
-      final baseY = rnd.nextDouble() * size.height;
-      final y = (baseY - (t * 6 % size.height) + size.height) % size.height;
-      final phase = (t * (0.6 + rnd.nextDouble()) + i) % (2 * math.pi);
-      final alpha = 0.25 + 0.65 * (0.5 + 0.5 * math.sin(phase));
-      paint.color = Colors.white.withValues(alpha: alpha);
-      canvas.drawCircle(Offset(x, y), 1.0 + rnd.nextDouble() * 1.4, paint);
-    }
-  }
-
-  @override
-  bool shouldRepaint(covariant _SplashStarField oldDelegate) => true;
 }

@@ -5,9 +5,11 @@
 
 import 'package:flutter/material.dart';
 import 'package:geolocator/geolocator.dart';
-import 'package:url_launcher/url_launcher.dart';
 import 'dart:math';
 
+import '../core/resources/external_launch_helper.dart';
+import '../core/resources/resource_request.dart';
+import '../core/resources/resource_router.dart';
 import '../core/theme/app_colors.dart';
 
 class SoberHouse {
@@ -419,15 +421,11 @@ class _SoberHousingLocatorScreenState extends State<SoberHousingLocatorScreen> {
   VoidCallback? _callHouse(SoberHouse house) {
     final digits = house.phone.replaceAll(RegExp(r'[^0-9+]'), '');
     if (digits.isEmpty) return null;
-    return () async {
-      final uri = Uri(scheme: 'tel', path: digits);
-      if (!await launchUrl(uri, mode: LaunchMode.externalApplication) &&
-          mounted) {
-        ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(content: Text('Could not dial ${house.name} from this device')),
+    return () => ExternalLaunchHelper.dialNumber(
+          context,
+          digits,
+          label: house.name,
         );
-      }
-    };
   }
 
   /// A historical address must never be silently treated as a verified
@@ -458,19 +456,13 @@ class _SoberHousingLocatorScreenState extends State<SoberHousingLocatorScreen> {
     final uri = Uri.parse(
       'geo:${house.latitude},${house.longitude}?q=${house.latitude},${house.longitude}(${Uri.encodeComponent(house.name)})',
     );
-    try {
-      final ok = await launchUrl(uri, mode: LaunchMode.externalApplication);
-      if (!ok && mounted) {
-        ScaffoldMessenger.of(context).showSnackBar(
-          const SnackBar(content: Text('No maps app available on this device')),
-        );
-      }
-    } catch (_) {
-      if (!mounted) return;
-      ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(content: Text('Could not open directions on this device')),
-      );
-    }
+    await ExternalLaunchHelper.openUri(
+      context,
+      uri,
+      label: '${house.name} directions',
+      fallbackMapsQuery:
+          '${house.address}, ${house.city}, ${house.state} ${house.zip}',
+    );
   }
 
   Widget _buildHouseCard(SoberHouse house, double? distance) {
@@ -614,9 +606,36 @@ class _SoberHousingLocatorScreenState extends State<SoberHousingLocatorScreen> {
           const SizedBox(height: 8),
           Wrap(
             spacing: 8,
-            runSpacing: 4,
+            runSpacing: 6,
+            crossAxisAlignment: WrapCrossAlignment.center,
             children: [
               Text('Directories:', style: TextStyle(color: Theme.of(context).colorScheme.outline, fontSize: 11)),
+              ActionChip(
+                visualDensity: VisualDensity.compact,
+                avatar: const Icon(Icons.home_outlined, size: 14),
+                label: const Text('Oxford House', style: TextStyle(fontSize: 11)),
+                onPressed: () => ResourceRouter.open(
+                  context,
+                  ResourceRequest(
+                    uri: Uri.parse('https://oxfordvacancies.com/'),
+                    title: 'Oxford House Vacancies',
+                    sourceId: 'sober-housing',
+                  ),
+                ),
+              ),
+              ActionChip(
+                visualDensity: VisualDensity.compact,
+                avatar: const Icon(Icons.verified_outlined, size: 14),
+                label: const Text('MASH MN', style: TextStyle(fontSize: 11)),
+                onPressed: () => ResourceRouter.open(
+                  context,
+                  ResourceRequest(
+                    uri: Uri.parse('https://mnsoberhomes.org/'),
+                    title: 'MASH Certified Sober Homes',
+                    sourceId: 'sober-housing',
+                  ),
+                ),
+              ),
               ...house.directoriesIndex.map((dir) => Text(
                     dir,
                     style: TextStyle(color: Theme.of(context).colorScheme.onSurfaceVariant, fontSize: 11, fontStyle: FontStyle.italic),

@@ -13,14 +13,23 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:latlong2/latlong.dart' as ll;
 import 'package:permission_handler/permission_handler.dart';
 import 'package:shared_preferences/shared_preferences.dart';
-import 'package:url_launcher/url_launcher.dart';
 import 'package:flutter/services.dart';
 
 import '../core/icon_registry.dart';
 import '../core/dashboard_providers.dart';
 import '../core/meeting_radius_logic.dart';
+import '../core/motion/app_motion.dart';
 import '../core/theme/app_colors.dart';
 import '../database/recovery_database.dart';
+import '../widgets/app_primitives.dart';
+import '../widgets/themed_background.dart';
+import '../features/progression/application/recovery_action_coordinator.dart';
+import '../features/progression/domain/recovery_action.dart';
+import 'craving_urge_screen.dart';
+import 'harm_reduction_screen.dart';
+import 'relapse_plan_screen.dart';
+import 'worksheets_screen.dart';
+import '../widgets/sos_hub_sheet.dart';
 import '../services/community_feed_service.dart';
 import '../services/meeting_finder_service.dart';
 import '../services/feedback_service.dart';
@@ -97,8 +106,8 @@ class _DashboardScreenState extends ConsumerState<DashboardScreen> {
   void initState() {
     super.initState();
     _tutorialChatbot = TutorialChatbotService.instance;
-    // dashboardDataProvider loads profile + pet + raid on first watch.
-    ref.watch(dashboardDataProvider);
+    // dashboardDataProvider loads profile + pet + raid on first read.
+    ref.read(dashboardDataProvider);
     _loadSky();
     unawaited(_primeLocationForRadius());
     if (widget.isFirstLaunch) {
@@ -204,18 +213,24 @@ bool _showFirstRunTutorial = false;
     }
   }
 
-  /// Pathway → fellowship families for meeting tailoring.
+  /// Pathway → fellowship families for meeting tailoring across all 9 pathways.
   Set<String>? _allowedFellowships() {
-    // One read, not three watches. This is called from a FutureBuilder builder
-    // (every Path-tab build) and from three async methods, so three `watch`
-    // calls meant three `Map.putIfAbsent` on the same key plus three re-parses
-    // of the profile JSON. `read` is correct: it is a one-shot read, and a
-    // `watch` issued outside build() is torn down on the next build anyway.
     final paths = ref.read(dashboardDataProvider).paths;
     final set = <String>{};
     if (paths.contains('12-Step (AA/NA)')) set.addAll({'AA', 'NA'});
     if (paths.contains('Recovery Dharma')) set.add('Dharma');
     if (paths.contains('Wellbriety')) set.add('Wellbriety');
+    if (paths.contains('SMART Recovery')) set.add('SMART');
+    if (paths.contains('Celebrate Recovery')) {
+      set.addAll({'Celebrate Recovery', 'CR'});
+    }
+    if (paths.contains('LifeRing (Secular)')) set.add('LifeRing');
+    if (paths.contains('Women for Sobriety')) {
+      set.addAll({'WFS', 'Women for Sobriety'});
+    }
+    if (paths.contains('Secular/Agnostic')) {
+      set.addAll({'Secular', 'LifeRing', 'SMART'});
+    }
     return set.isEmpty ? null : set;
   }
 
@@ -383,7 +398,7 @@ Future<void> _handleWalk() async {
   }
 
   Future<void> _completeWalk({bool isManual = false}) async {
-    final before = ref.watch(dashboardDataProvider).pet?.sparks ?? 0;
+    final before = ref.read(dashboardDataProvider).pet?.sparks ?? 0;
     if (isManual) {
       await RecoveryPetService.logWalkManualFallback();
     } else {
@@ -391,32 +406,31 @@ Future<void> _handleWalk() async {
     }
     await ConstellationService.addWalkStar(widget.database);
     await _refreshPet();
+    await _loadSky();
     if (!mounted) return;
-    final after = ref.watch(dashboardDataProvider).pet?.sparks ?? before;
+    final after = ref.read(dashboardDataProvider).pet?.sparks ?? before;
     ScaffoldMessenger.of(context).showSnackBar(
       SnackBar(
         backgroundColor: Theme.of(context).colorScheme.surfaceContainer,
         content: Text(
           after > before
               ? isManual
-                  // Say what was actually granted. The manual path pays the
-                  // reduced 7-Spark capped rate, and announcing "+15" here —
-                  // or, worse, announcing the verified rate — misinforms the
-                  // user about their own economy.
                   ? 'Walk logged · +${after - before} Sparks (manual)'
                   : 'Walk verified · +${after - before} Sparks'
               : 'Walk appreciated · daily Sparks cap reached, see you tomorrow',
+          style: TextStyle(color: Theme.of(context).colorScheme.onSurface),
         ),
       ),
     );
   }
 
   void _openDresser() {
-    final pet = ref.watch(dashboardDataProvider).pet;
+    final pet = ref.read(dashboardDataProvider).pet;
     if (pet == null) return;
     Navigator.push(
       context,
-      MaterialPageRoute(
+      AppMotion.pageRoute(
+        context,
         builder: (context) => AvatarDresserScreen(
           initialPet: pet,
           onChanged: (updated) {
@@ -433,6 +447,19 @@ Future<void> _handleWalk() async {
 
   Future<void> _confirmPledge() async {
     await ref.read(dailyPledgeProvider.notifier).markPledged();
+    final dayKey = DateTime.now().toIso8601String().substring(0, 10);
+    await RecoveryActionCoordinator(database: widget.database).processAction(
+      RecoveryAction(
+        eventId: 'daily_pledge_$dayKey',
+        actionType: RecoveryActionType.checkIn,
+        createdAtUtcMs: DateTime.now().millisecondsSinceEpoch,
+        origin: ActionOrigin.localUi,
+        proofTier: ProofTier.selfReported,
+        redactedMeta: const RedactedActionMeta(intentId: 'daily_pledge'),
+      ),
+    );
+    await _refreshPet();
+    await _loadSky();
     await FeedbackService.selection();
   }
 
@@ -448,14 +475,23 @@ Future<void> _handleWalk() async {
         case 'Daily Reflections':
           return DailyReflectionScreen(database: widget.database);
         case 'Urge Surfing Timer':
+          return CravingUrgeScreen(database: widget.database);
         case 'Meditation Timer':
           return const GroundingScreen();
         case 'Cost-Benefit Analysis':
+          return WorksheetsScreen(id: 'cba', database: widget.database);
+        case 'Urge Coping Tools':
           return CopingToolScreen(database: widget.database);
         case 'Medicine Wheel':
           return ConstellationScreen(database: widget.database);
         case 'Wellness Check-In':
           return WellnessCheckInScreen(database: widget.database);
+        case 'Relapse Safety Plan':
+          return RelapsePlanScreen(database: widget.database);
+        case 'Harm Reduction & PAWS':
+          return const HarmReductionScreen();
+        case 'Worksheets & CBT':
+          return WorksheetsScreen(database: widget.database);
         default:
           return JournalScreen(database: widget.database);
       }
@@ -617,7 +653,7 @@ Future<void> _handleWalk() async {
     }
     _lastPushAt = now;
     FeedbackService.selection();
-    Navigator.push(context, MaterialPageRoute(builder: (context) => screen));
+    Navigator.push(context, AppMotion.pageRoute(context, builder: (context) => screen));
   }
 
   // ------------------------------------------------------------------
@@ -661,179 +697,12 @@ Future<void> _handleWalk() async {
     }
   }
 
-  Future<void> _callNumber(String number) async {
-    final uri = Uri(scheme: 'tel', path: number);
-    try {
-      await launchUrl(uri, mode: LaunchMode.externalApplication);
-    } catch (_) {
-      if (!mounted) return;
-      ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(content: Text('Could not dial $number from this device')),
-      );
-    }
-  }
-
   void _showSosSheet() {
-    // User gesture: prime the Android 13+ notifications permission so the
-    // persistent SOS lifeline can display (one-shot; never at boot).
     unawaited(SosNotificationService.ensureNotificationPermission());
-    showModalBottomSheet<void>(
-      context: context,
-      useSafeArea: true,
-      backgroundColor: Theme.of(context).colorScheme.surfaceContainer,
-      isScrollControlled: true,
-      shape: const RoundedRectangleBorder(
-        borderRadius: BorderRadius.vertical(top: Radius.circular(24)),
-      ),
-      builder: (sheetContext) {
-        final sponsorPhone = ref.watch(dashboardDataProvider).sponsorPhone;
-        return SafeArea(
-          // Phase 10: a screen reader entering this sheet had no
-          // orientation at all. Group the options so the four destinations
-          // are announced as a set rather than a loose list.
-          child: Semantics(
-            container: true,
-            explicitChildNodes: true,
-            label: 'SOS support options',
-            child: Padding(
-            padding: const EdgeInsets.fromLTRB(20, 16, 20, 8),
-            child: Column(
-              mainAxisSize: MainAxisSize.min,
-              crossAxisAlignment: CrossAxisAlignment.stretch,
-              children: [
-                // Header: heading, support-circle link, and an explicit close.
-                // The sheet previously had no dismiss affordance at all - the
-                // gear next to the title looked like one but navigates to
-                // Settings. On a crisis surface, "how do I get out of here"
-                // must never be a guess.
-                Row(
-                  children: [
-                    // Expanded, not FittedBox: at 1.5x this heading was
-                    // 297dp in a 272dp row and overflowed.
-                    Expanded(
-                      child: Semantics(
-                        header: true,
-                        child: Text(
-                          'You are not alone.',
-                          style: TextStyle(
-                              color: Theme.of(context).colorScheme.onSurface,
-                              fontSize: 20,
-                              fontWeight: FontWeight.bold),
-                        ),
-                      ),
-                    ),
-                    IconButton(
-                      tooltip: 'My Support Circle',
-                      icon: Icon(Icons.settings_outlined,
-                          color: Theme.of(context)
-                              .colorScheme
-                              .onSurface
-                              .withValues(alpha: 0.7)),
-                      onPressed: () {
-                        Navigator.pop(sheetContext);
-                        _push(SettingsScreen(database: widget.database));
-                      },
-                    ),
-                    IconButton(
-                      tooltip: 'Close',
-                      icon: Icon(Icons.close,
-                          color: Theme.of(context)
-                              .colorScheme
-                              .onSurface
-                              .withValues(alpha: 0.7)),
-                      onPressed: () => Navigator.pop(sheetContext),
-                    ),
-                  ],
-                ),
-                const SizedBox(height: 4),
-                Text(
-                  'Immediate support, one tap away.',
-                  style: TextStyle(color: Theme.of(context).colorScheme.onSurfaceVariant, fontSize: 13),
-                ),
-                const SizedBox(height: 12),
-                // Row 1: 988 + Sponsor
-                Row(
-                  children: [
-                    Expanded(
-                      child: SosTile(
-                        icon: Icons.phone_in_talk,
-                        color: Theme.of(context).colorScheme.error,
-                        title: 'Call 988',
-                        subtitle: 'Suicide & Crisis Lifeline · 24/7',
-                        onTap: () {
-                          Navigator.pop(sheetContext);
-                          // Real activation: alert the sponsor, start the
-                          // lifeline, then dial.
-                          unawaited(_writeCareAlert());
-                          SosNotificationService.startPersistentSos();
-                          _callNumber('988');
-                        },
-                      ),
-                    ),
-                    const SizedBox(width: 8),
-                    Expanded(
-                      child: SosTile(
-                        icon: Icons.person_pin_circle,
-                        color: Theme.of(context).colorScheme.primary,
-                        title: sponsorPhone == null ? 'Call Sponsor' : 'Call Sponsor',
-                        subtitle: sponsorPhone ?? 'Add in Settings',
-                        enabled: sponsorPhone != null,
-                        onTap: sponsorPhone != null ? () {
-                          Navigator.pop(sheetContext);
-                          // Reaching a person is real activation.
-                          unawaited(_writeCareAlert());
-                          _callNumber(sponsorPhone);
-                        } : null,
-                      ),
-                    ),
-                  ],
-                ),
-                const SizedBox(height: 8),
-                // Row 2: Meetings + Crisis Resources
-                Row(
-                  children: [
-                    Expanded(
-                      child: SosTile(
-                        icon: Icons.groups_2,
-                        color: Theme.of(context).colorScheme.primary,
-                        title: 'Nearest Meetings',
-                        subtitle: 'Three rooms close to you',
-                        onTap: () {
-                          Navigator.pop(sheetContext);
-                          // Instant navigation, same fix as _openMeetings:
-                          // the map screen loads location + directory behind
-                          // its own staged loading view.
-                          _push(MeetingMapScreen(
-                              initialMeetings: const [],
-                              database: widget.database));
-                        },
-                      ),
-                    ),
-                    const SizedBox(width: 8),
-                    Expanded(
-                      child: SosTile(
-                        icon: Icons.open_in_new,
-                        color: Theme.of(context).colorScheme.onSurfaceVariant,
-                        title: 'Crisis Resources',
-                        subtitle: '988lifeline.org',
-                        onTap: () {
-                          Navigator.pop(sheetContext);
-                          launchUrl(
-                            Uri.parse('https://988lifeline.org'),
-                            mode: LaunchMode.externalApplication,
-                          );
-                        },
-                      ),
-                    ),
-                  ],
-                ),
-                const SizedBox(height: 8),
-              ],
-            ),
-            ),
-          ),
-        );
-      },
+    SosHubSheet.show(
+      context,
+      database: widget.database,
+      onActivateCareAlert: () => unawaited(_writeCareAlert()),
     );
   }
 
@@ -899,9 +768,12 @@ Future<void> _handleWalk() async {
     }
 
     if (data.loading) {
-      return Scaffold(
-        backgroundColor: Theme.of(context).colorScheme.surface,
-        body: Center(child: CircularProgressIndicator(color: Theme.of(context).colorScheme.primary)),
+      return const Scaffold(
+        body: AppScreenLoader(
+          message: 'Opening your path…',
+          subtitle: 'Decrypting local vault & awakening companion',
+          skeletonCount: 3,
+        ),
       );
     }
 
@@ -940,7 +812,10 @@ Future<void> _handleWalk() async {
           IconButton(
             tooltip: 'Settings',
             icon: Icon(Icons.settings_outlined, color: Theme.of(context).colorScheme.onSurface.withValues(alpha: 0.7)),
-            onPressed: () => _push(SettingsScreen(database: widget.database)),
+            onPressed: () {
+              setState(() => _selected = DashboardDestination.profile);
+              _profileKey.currentState?.refreshState();
+            },
           ),
         ],
       ),
@@ -1049,8 +924,13 @@ Future<void> _handleWalk() async {
   Widget _buildPathTab() {
     final pet = ref.watch(dashboardDataProvider).pet;
     final ordered = _ordered(_buildToolCards(), _layout.toolOrder, _layout.hiddenTools);
-    return SafeArea(
-      child: SingleChildScrollView(
+    return ThemedBackground(
+      atmosphere: BackgroundAtmosphere.subtle,
+      enableKenBurns: false,
+      scrimOpacity: 0.85,
+      safeArea: false,
+      child: SafeArea(
+        child: SingleChildScrollView(
         padding: const EdgeInsets.all(16.0),
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -1058,9 +938,14 @@ Future<void> _handleWalk() async {
             SkyCrown(
               nodes: _skyNodes ?? const [],
               skyName: ref.watch(skyNameProvider) ?? 'Your Constellation',
-              onTap: () {
-                _push(ConstellationScreen(database: widget.database));
-                _loadSky();
+              onTap: () async {
+                await Navigator.push(
+                  context,
+                  MaterialPageRoute(
+                    builder: (_) => ConstellationScreen(database: widget.database),
+                  ),
+                );
+                if (mounted) await _loadSky();
               },
             ),
             const SizedBox(height: 12),
@@ -1172,19 +1057,7 @@ Future<void> _handleWalk() async {
                 padding: const EdgeInsets.only(bottom: 16),
                 child: RaidBossCard(
                   raid: ref.watch(dashboardDataProvider).raid!,
-                  onStrike: () async {
-                    final updated = await RaidService.dealDamage(widget.database, ref.watch(dashboardDataProvider).raid!.id, RaidService.strikeDamage);
-                    if (!mounted) return;
-                    if (updated != null) unawaited(ref.read(dashboardDataProvider.notifier).setRaid(updated));
-                    if (updated != null && updated.currentHp <= 0) {
-                      await _refreshPet();
-                      if (!mounted) return;
-                      ScaffoldMessenger.of(context).showSnackBar(SnackBar(backgroundColor: Theme.of(context).colorScheme.surfaceContainer, content: Text('Boss defeated! +200 XP • Community triumph!')));
-                    } else if (updated != null) {
-                      if (!mounted) return;
-                      ScaffoldMessenger.of(context).showSnackBar(SnackBar(backgroundColor: Theme.of(context).colorScheme.surfaceContainer, content: Text('Strike! -${RaidService.strikeDamage} HP • You: ${updated.userContribution} DMG')));
-                    }
-                  },
+                  onStrike: () => _showRaidStrikeSheet(context),
                 ),
               ),
             ToolGrid(
@@ -1239,33 +1112,40 @@ Future<void> _handleWalk() async {
           ],
         ),
       ),
+    ),
     );
   }
 
   Widget _buildLibraryTab() {
     final ordered = _ordered(_buildLibraryCards(), _layout.libraryOrder, _layout.hiddenLibrary);
-    return SafeArea(
-      child: SingleChildScrollView(
-        padding: const EdgeInsets.all(16.0),
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.stretch,
-          children: [
-            ToolGrid(
-              title: 'Library',
-              subtitle:
-                  'Literature, housing, and community \u2014 always one tap away.',
-              editing: _editingLibrary,
-              hidden: _layout.hiddenLibrary,
-              onToggleEditing: () =>
-                  setState(() => _editingLibrary = !_editingLibrary),
-              onRestore: _restoreHiddenLibraryItem,
-              children: [
-                for (var i = 0; i < ordered.length; i++)
-                  _buildDraggableToolCard(ordered, i, isLibrary: true),
-              ],
-            ),
-            const SizedBox(height: 90),
-          ],
+    return ThemedBackground(
+      atmosphere: BackgroundAtmosphere.subtle,
+      enableKenBurns: false,
+      scrimOpacity: 0.85,
+      safeArea: false,
+      child: SafeArea(
+        child: SingleChildScrollView(
+          padding: const EdgeInsets.all(16.0),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              ToolGrid(
+                title: 'Library',
+                subtitle:
+                    'Literature, housing, and community \u2014 always one tap away.',
+                editing: _editingLibrary,
+                hidden: _layout.hiddenLibrary,
+                onToggleEditing: () =>
+                    setState(() => _editingLibrary = !_editingLibrary),
+                onRestore: _restoreHiddenLibraryItem,
+                children: [
+                  for (var i = 0; i < ordered.length; i++)
+                    _buildDraggableToolCard(ordered, i, isLibrary: true),
+                ],
+              ),
+              const SizedBox(height: 90),
+            ],
+          ),
         ),
       ),
     );
@@ -1448,12 +1328,111 @@ Future<void> _handleWalk() async {
           onTap: () => _push(const SoberHousingLocatorScreen()),
         ),
         ToolCard(
+          label: 'Relapse Safety Plan',
+          subtitle: 'Encrypted triggers & plan',
+          icon: Icons.health_and_safety_outlined,
+          onTap: () => _push(RelapsePlanScreen(database: widget.database)),
+        ),
+        ToolCard(
+          label: 'Harm Reduction & PAWS',
+          subtitle: 'Naloxone, detox safety & glossary',
+          icon: Icons.medical_services_outlined,
+          onTap: () => _push(const HarmReductionScreen()),
+        ),
+        ToolCard(
+          label: 'Worksheets & CBT',
+          subtitle: 'ABCDE, CBA & relapse tools',
+          icon: Icons.assignment_outlined,
+          onTap: () => _push(WorksheetsScreen(database: widget.database)),
+        ),
+        ToolCard(
           label: 'Crisis Lines',
           subtitle: '988, SAMHSA, Trevor — 24/7',
           icon: Icons.emergency_outlined,
           onTap: _showSosSheet,
         ),
       ];
+
+  Future<void> _showRaidStrikeSheet(BuildContext context) async {
+    final scheme = Theme.of(context).colorScheme;
+    await showModalBottomSheet<void>(
+      context: context,
+      useSafeArea: true,
+      backgroundColor: scheme.surfaceContainer,
+      shape: const RoundedRectangleBorder(
+        borderRadius: BorderRadius.vertical(top: Radius.circular(20)),
+      ),
+      builder: (sheetCtx) => Padding(
+        padding: const EdgeInsets.fromLTRB(20, 18, 20, 24),
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            Text(
+              'Strike the Collective Raid',
+              style: TextStyle(
+                color: scheme.onSurface,
+                fontSize: 18,
+                fontWeight: FontWeight.bold,
+              ),
+            ),
+            const SizedBox(height: 6),
+            Text(
+              'Every real recovery practice deals automatic XP damage to the raid boss.',
+              style: TextStyle(color: scheme.onSurfaceVariant, fontSize: 13),
+            ),
+            const SizedBox(height: 14),
+            Wrap(
+              spacing: 8,
+              runSpacing: 8,
+              children: [
+                ElevatedButton.icon(
+                  onPressed: () {
+                    Navigator.pop(sheetCtx);
+                    _push(WellnessCheckInScreen(database: widget.database));
+                  },
+                  icon: const Icon(Icons.favorite_outline, size: 18),
+                  label: const Text('Check In (+15 DMG)'),
+                ),
+                ElevatedButton.icon(
+                  onPressed: () {
+                    Navigator.pop(sheetCtx);
+                    _push(CravingUrgeScreen(database: widget.database));
+                  },
+                  icon: const Icon(Icons.waves, size: 18),
+                  label: const Text('Urge Surf (+15 DMG)'),
+                ),
+                ElevatedButton.icon(
+                  onPressed: () {
+                    Navigator.pop(sheetCtx);
+                    _push(DailyReflectionScreen(database: widget.database));
+                  },
+                  icon: const Icon(Icons.menu_book_outlined, size: 18),
+                  label: const Text('Journal (+25 DMG)'),
+                ),
+                ElevatedButton.icon(
+                  onPressed: () {
+                    Navigator.pop(sheetCtx);
+                    _push(const GroundingScreen());
+                  },
+                  icon: const Icon(Icons.air, size: 18),
+                  label: const Text('Grounding (+15 DMG)'),
+                ),
+              ],
+            ),
+          ],
+        ),
+      ),
+    );
+    if (mounted) {
+      await ref.read(dashboardDataProvider.notifier).refreshPet();
+      final latestRaid = await RaidService.getActiveRaid(widget.database);
+      if (mounted && latestRaid != null) {
+        unawaited(ref.read(dashboardDataProvider.notifier).setRaid(latestRaid));
+      }
+      await _loadSky();
+    }
+  }
 }
 
 /// The visual badge inside the 48dp hide target.

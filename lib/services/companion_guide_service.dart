@@ -350,7 +350,7 @@ class CompanionTutorialRegistry {
           duration: Duration(seconds: 4),
         ),
         CompanionTutorialStep(
-          text: 'Goals reset each Monday. Streaks build confidence.',
+          text: 'Goals reset each Monday. Rhythms build confidence.',
           duration: Duration(seconds: 4),
         ),
       ],
@@ -366,7 +366,7 @@ class CompanionTutorialRegistry {
           duration: Duration(seconds: 4),
         ),
         CompanionTutorialStep(
-          text: 'Streak builds. Science says it rewires attention toward hope.',
+          text: 'Steady practice builds. Science says it rewires attention toward hope.',
           duration: Duration(seconds: 4),
         ),
       ],
@@ -446,7 +446,7 @@ class CompanionTutorialRegistry {
           duration: Duration(seconds: 4),
         ),
         CompanionTutorialStep(
-          text: 'Streak tracks consistency, not perfection.',
+          text: 'Check-ins track consistency, not perfection.',
           duration: Duration(seconds: 4),
         ),
       ],

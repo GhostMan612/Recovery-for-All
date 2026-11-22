@@ -16,6 +16,8 @@ import 'package:flutter_test/flutter_test.dart';
 
 import 'package:recovery_for_all/core/theme/app_colors.dart';
 import 'package:recovery_for_all/widgets/app_primitives.dart';
+import 'package:recovery_for_all/widgets/celestial_artwork.dart';
+import 'package:recovery_for_all/widgets/themed_background.dart';
 
 Widget _host(Widget child, {required Brightness brightness}) {
   return MaterialApp(
@@ -204,6 +206,61 @@ void main() {
           );
         }
       }
+    });
+  });
+
+  group('ThemedBackground, CelestialCompassEmblem & Loading Skeletons', () {
+    testWidgets('ThemedBackground renders all atmosphere presets cleanly',
+        (tester) async {
+      for (final atmosphere in BackgroundAtmosphere.values) {
+        for (final brightness in Brightness.values) {
+          await tester.pumpWidget(_host(
+            ThemedBackground(
+              atmosphere: atmosphere,
+              enableKenBurns: false,
+              child: Center(child: Text(atmosphere.name)),
+            ),
+            brightness: brightness,
+          ));
+          expect(find.text(atmosphere.name), findsOneWidget);
+          expect(tester.takeException(), isNull);
+        }
+      }
+    });
+
+    testWidgets('AppScreenLoader and skeletons render across brightness modes',
+        (tester) async {
+      for (final brightness in Brightness.values) {
+        await tester.pumpWidget(_host(
+          const AppScreenLoader(
+            message: 'Opening your path…',
+            subtitle: 'Warming sanctuary',
+            skeletonCount: 2,
+          ),
+          brightness: brightness,
+        ));
+        expect(find.text('Opening your path…'), findsOneWidget);
+        expect(find.text('Warming sanctuary'), findsOneWidget);
+        expect(find.byType(AppLoadingSkeletonCard), findsNWidgets(2));
+        expect(find.byType(CircularProgressIndicator), findsOneWidget);
+        expect(tester.takeException(), isNull);
+      }
+    });
+
+    testWidgets('CelestialCompassEmblem scales without overflow or crash',
+        (tester) async {
+      await tester.pumpWidget(_host(
+        const Center(
+          child: CelestialCompassEmblem(
+            size: 112,
+            animate: false,
+            useRasterCore: false,
+          ),
+        ),
+        brightness: Brightness.dark,
+      ));
+      expect(find.byType(CelestialCompassEmblem), findsOneWidget);
+      expect(tester.takeException(), isNull);
     });
   });
 }

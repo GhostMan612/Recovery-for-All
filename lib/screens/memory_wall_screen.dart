@@ -92,17 +92,45 @@ class _MemoryWallScreenState extends State<MemoryWallScreen> {
       case 'xp_fellowship_sync':
         return 'Kin remembers being connected with someone.';
       case 'walk':
+      case 'walk_verified':
+      case 'action_walk_verified':
+      case 'walk_manual':
         return 'Kin remembers moving together.';
       case 'wellness':
         return 'Kin remembers the wellness wheel checked.';
       case 'check_in':
+      case 'action_check_in':
         return 'Kin remembers a daily check-in.';
       case 'journal':
+      case 'action_journal':
         return 'Kin remembers words put to page.';
       case 'gratitude':
+      case 'action_gratitude':
         return 'Kin remembers a moment of gratitude.';
       case 'grounding':
+      case 'action_grounding':
         return 'Kin remembers grounding breaths taken.';
+      case 'meeting_self_report':
+      case 'action_meeting_self_report':
+        return 'Kin remembers showing up to a meeting.';
+      case 'meeting_peer_attestation':
+      case 'action_meeting_peer_attestation':
+        return 'Kin remembers a fellowship peer handshake.';
+      case 'quest_completed':
+      case 'action_quest_completed':
+        return 'Kin remembers completing a daily quest.';
+      case 'battle_completed':
+      case 'action_battle_completed':
+        return 'Kin remembers standing firm in a Trial.';
+      case 'support_intention':
+      case 'action_support_intention':
+        return 'Kin remembers setting a supportive intention.';
+      case 'raid_victory':
+        return 'Kin remembers overcoming a collective trial together.';
+      case 'step_milestone':
+        return 'Kin remembers a step milestone reached.';
+      case 'pet_renamed':
+        return 'Kin remembers receiving their name.';
       case 'species_ember_kit':
       case 'species_tide_kin':
       case 'species_moss_sprite':
@@ -113,38 +141,66 @@ class _MemoryWallScreenState extends State<MemoryWallScreen> {
       case 'species_north_star_loon':
         return 'Kin remembers a new form adopted.';
     }
+    if (t.startsWith('xp_')) {
+      return 'Kin remembers steady recovery growth.';
+    }
+    if (t.startsWith('relic_')) {
+      return 'Kin remembers earning a new Recovery Relic.';
+    }
     return 'Kin remembers a moment of care.';
   }
 
   Color _colorForEvent(String eventType) {
-    if (eventType.startsWith('milestone_')) return Theme.of(context).colorScheme.primary;
-    if (eventType.startsWith('signoff_')) return Colors.amber;
-    if (eventType.startsWith('worksheet_')) return Colors.blueAccent;
+    final scheme = Theme.of(context).colorScheme;
+    if (eventType.startsWith('milestone_') ||
+        eventType.startsWith('relic_') ||
+        eventType.startsWith('xp_')) {
+      return scheme.primary;
+    }
+    if (eventType.startsWith('signoff_')) return scheme.tertiary;
+    if (eventType.startsWith('worksheet_')) return scheme.secondary;
     switch (eventType) {
       case 'battle_win':
-        return Theme.of(context).colorScheme.tertiary;
+      case 'battle_completed':
+      case 'action_battle_completed':
+      case 'raid_victory':
+        return scheme.tertiary;
       case 'battle_learned':
-        return Colors.orangeAccent;
+      case 'support_intention':
+      case 'action_support_intention':
+        return scheme.secondary;
       case 'goal_complete':
-        return Theme.of(context).colorScheme.primary;
+      case 'quest_completed':
+      case 'action_quest_completed':
       case 'star':
-        return Colors.yellowAccent;
-      case 'meeting':
-        return Colors.purpleAccent;
-      case 'walk':
-        return Colors.tealAccent;
-      case 'wellness':
-        return Colors.pinkAccent;
       case 'check_in':
-        return Colors.redAccent;
-      case 'journal':
-        return Colors.lightBlueAccent;
-      case 'gratitude':
-        return Colors.amberAccent;
+      case 'action_check_in':
+      case 'step_milestone':
+        return scheme.primary;
+      case 'meeting':
+      case 'meeting_self_report':
+      case 'action_meeting_self_report':
+      case 'meeting_peer_attestation':
+      case 'action_meeting_peer_attestation':
+      case 'fellowship_sync':
+      case 'xp_fellowship_sync':
+        return scheme.secondary;
+      case 'walk':
+      case 'walk_verified':
+      case 'action_walk_verified':
+      case 'walk_manual':
       case 'grounding':
-        return Colors.greenAccent;
+      case 'action_grounding':
+        return scheme.tertiary;
+      case 'wellness':
+      case 'journal':
+      case 'action_journal':
+      case 'gratitude':
+      case 'action_gratitude':
+      case 'pet_renamed':
+        return scheme.primary;
       default:
-        return Theme.of(context).colorScheme.onSurfaceVariant;
+        return scheme.onSurfaceVariant;
     }
   }
 

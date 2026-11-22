@@ -71,6 +71,7 @@ class ResourceRouter {
                 navigator.context,
                 next,
                 policyOverride: activePolicy,
+                onExternalApproval: onExternalApproval,
                 launchUri: launchUri,
               ),
               onOpenExternal: (uri) => _handoff(
@@ -93,6 +94,7 @@ class ResourceRouter {
                 navigator.context,
                 next,
                 policyOverride: activePolicy,
+                onExternalApproval: onExternalApproval,
                 launchUri: launchUri,
               ),
               onOpenExternal: (uri) => _handoff(

@@ -41,6 +41,27 @@ class ResourcePolicy {
 
   static final ResourcePolicy defaultPolicy = ResourcePolicy();
 
+  /// Interactive meeting/treatment directory hosts whose web apps cannot render
+  /// searchable results without client-side scripts. Static literature and info
+  /// sites remain strict `JavaScriptMode.disabled` by default.
+  static const Set<String> interactiveJsHosts = {
+    'findtreatment.gov',
+    'www.fasttrackermn.org',
+    'smartrecovery.org',
+    'www.smartrecovery.org',
+    'aa-intergroup.org',
+    'aahomegroup.org',
+    'meetings.lifering.org',
+    'meetings.womenforsobriety.org',
+    'oxfordvacancies.com',
+    'naworks.org',
+  };
+
+  bool requiresInteractiveJs(Uri uri) {
+    if (!isTrustedOrigin(uri)) return false;
+    return interactiveJsHosts.contains(uri.host.toLowerCase());
+  }
+
   /// Classifies an initial request, or a proposed navigation/redirect from
   /// [currentUri]. Unknown but structurally safe HTTPS destinations require an
   /// explicit external handoff rather than automatic embedded navigation.
@@ -89,7 +110,7 @@ class ResourcePolicy {
         );
       }
       if (!allowsAutomaticRedirect(
-        originalUri: request.uri,
+        originalUri: currentUri,
         currentUri: currentUri,
         nextUri: uri,
       )) {

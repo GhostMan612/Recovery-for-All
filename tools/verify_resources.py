@@ -22,6 +22,12 @@ from concurrent.futures import ThreadPoolExecutor
 TARGET_FILES = [
     "lib/data/recovery_literature.dart",
     "lib/data/recovery_resources.dart",
+    "lib/core/resources/aa_step_resources.dart",
+    "lib/screens/seventh_tradition_screen.dart",
+    "lib/screens/wellbriety_circles_screen.dart",
+    "lib/data/meeting_directories.dart",
+    "lib/data/minnesota_pathway_meetings.dart",
+    "lib/services/meeting_finder_service.dart",
     "lib/services/gguf_model_service.dart",
 ]
 

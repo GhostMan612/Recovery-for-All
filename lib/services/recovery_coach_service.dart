@@ -5,6 +5,9 @@
 
 // lib/services/recovery_coach_service.dart
 
+import 'dart:convert';
+
+import '../database/recovery_database.dart';
 import 'recovery_pet_service.dart';
 
 enum CoachIntent {
@@ -31,6 +34,9 @@ enum CoachActionType {
   openSteps,
   openWorksheets,
   openMeetings,
+  openCravingSurf,
+  openRelapsePlan,
+  openHarmReduction,
 }
 
 class CoachReply {
@@ -165,6 +171,76 @@ class RecoveryCoachService {
   /// by keywords BEFORE the generic intent classifier. The TFLite model
   /// keeps its 10-label contract; skills are keyword-driven by design.
   static const List<({List<String> keys, CoachReply reply})> _skills = [
+    (
+      keys: ['paws', 'post acute', 'post-acute', 'brain fog', 'anhedonia', 'mood swings'],
+      reply: CoachReply(
+        intent: CoachIntent.unknown,
+        message:
+            'Post-Acute Withdrawal Syndrome (PAWS) comes in temporary waves for weeks '
+            'after detox — brain fog, sleep disruption, sudden irritability, or flat '
+            'mood mean your brain chemistry is healing, not that you are failing.',
+        action: CoachActionType.openHarmReduction,
+        actionLabel: 'Open PAWS & Harm Reduction guide',
+      ),
+    ),
+    (
+      keys: ['narcan', 'naloxone', 'overdose', 'fentanyl', 'not breathing'],
+      reply: CoachReply(
+        intent: CoachIntent.crisis,
+        isCrisis: true,
+        message:
+            'If someone is unresponsive or breathing slowly: call 911 immediately, '
+            'administer Naloxone (Narcan) nasal spray, and repeat after 2-3 minutes if needed.',
+        action: CoachActionType.openHarmReduction,
+        actionLabel: 'Open Overdose Rescue Guide',
+      ),
+    ),
+    (
+      keys: ['withdrawal', 'detox', 'shakes', 'shaking', 'tremors', 'sweats', 'dope sick', 'sick from'],
+      reply: CoachReply(
+        intent: CoachIntent.unknown,
+        message:
+            'Alcohol, benzodiazepine, and GHB withdrawal can become life-threatening '
+            '(seizures/DTs) if stopped abruptly — seek medical evaluation right away. '
+            'For non-emergency cravings and sleep/HALT care, review the safety guide.',
+        action: CoachActionType.openHarmReduction,
+        actionLabel: 'Open Withdrawal & Safety Guide',
+      ),
+    ),
+    (
+      keys: ['safety plan', 'relapse plan', 'relapse prevention', 'high risk', 'warning signs'],
+      reply: CoachReply(
+        intent: CoachIntent.urge,
+        message:
+            'A written Relapse Prevention & Safety Plan catches slips early before a full '
+            'crisis: list your top triggers, warning signs, and non-negotiable actions.',
+        action: CoachActionType.openRelapsePlan,
+        actionLabel: 'Open Relapse Safety Plan',
+      ),
+    ),
+    (
+      keys: ['urge surf', 'craving wave', 'play the tape', 'halt check', 'intense craving'],
+      reply: CoachReply(
+        intent: CoachIntent.urge,
+        message:
+            'Cravings rise like waves and subside within 15-20 minutes if you ride them '
+            'without acting. Try the interactive Urge-Surfing wave timer and HALT tracker now.',
+        action: CoachActionType.openCravingSurf,
+        actionLabel: 'Open Urge Surf Timer',
+      ),
+    ),
+    (
+      keys: ['suboxone', 'buprenorphine', 'methadone', 'naltrexone', 'vivitrol', 'mat ', 'medication assisted'],
+      reply: CoachReply(
+        intent: CoachIntent.unknown,
+        message:
+            'Evidence-based medications (Buprenorphine, Methadone, Naltrexone/Vivitrol, '
+            'Acamprosate) reduce overdose mortality and stabilize brain receptors. Talk with '
+            'a clinician or call SAMHSA at 1-800-662-4357.',
+        action: CoachActionType.openHarmReduction,
+        actionLabel: 'Read MAT & Pathways Guide',
+      ),
+    ),
     (
       keys: ['fourth step', 'step work', 'stepwork', 'inventory', 'making amends', 'fifth step', 'step 4', 'step 5'],
       reply: CoachReply(
@@ -406,6 +482,11 @@ class RecoveryCoachService {
 
   static Future<CoachReply> reply(String userMessage) async {
     final intent = classify(userMessage);
+    if (intent == CoachIntent.crisis) {
+      return replyFromIntent(CoachIntent.crisis);
+    }
+    final skill = matchSkill(userMessage);
+    if (skill != null) return skill;
     return replyFromIntent(intent);
   }
 
@@ -506,6 +587,40 @@ class RecoveryCoachService {
     }
   }
 
+  /// Profile-aware personalization on top of [reply]/[replyFromIntent] using
+  /// saved recovery goals, pathways, and communication preferences.
+  static Future<CoachReply> replyPersonalized(
+    String input, {
+    RecoveryDatabase? database,
+  }) async {
+    final base = await reply(input);
+    if (database == null || base.isCrisis) return base;
+    try {
+      final profile = await database.getProfile('active_user_profile');
+      if (profile == null) return base;
+      final paths = (jsonDecode(profile.activePaths) as List)
+          .map((e) => e.toString())
+          .toList();
+      final goals = (jsonDecode(profile.selectedGoals) as List)
+          .map((e) => e.toString())
+          .toList();
+      if (base.intent == CoachIntent.greeting &&
+          (paths.isNotEmpty || goals.isNotEmpty)) {
+        final focus = goals.isNotEmpty ? goals.take(2).join(' & ') : 'your recovery';
+        final pathText = paths.isNotEmpty ? paths.join(', ') : 'flexible tools';
+        return CoachReply(
+          intent: base.intent,
+          message:
+              'Here with you on $focus ($pathText). Ask about urges, PAWS, '
+              'relapse safety plans, meetings, or check-ins anytime.',
+          action: CoachActionType.openCravingSurf,
+          actionLabel: 'Open Urge Surf',
+        );
+      }
+    } catch (_) {}
+    return base;
+  }
+
   static Future<void> runAction(CoachActionType action) async {
     switch (action) {
       case CoachActionType.logGrounding:
@@ -519,6 +634,9 @@ class RecoveryCoachService {
       case CoachActionType.openSos:
       case CoachActionType.openDresser:
       case CoachActionType.openSettings:
+      case CoachActionType.openCravingSurf:
+      case CoachActionType.openRelapsePlan:
+      case CoachActionType.openHarmReduction:
       case CoachActionType.none:
         break;
     }

@@ -15,7 +15,11 @@
 
 import 'package:flutter/material.dart';
 
+import '../core/motion/app_motion.dart';
 import '../core/theme/app_colors.dart';
+import '../services/hardware_tier_service.dart';
+import 'celestial_artwork.dart';
+import 'themed_background.dart';
 
 /// Standard raised surface: card padding, radius, hairline border, optional tap.
 class AppCard extends StatelessWidget {
@@ -258,40 +262,313 @@ class AppSectionHeader extends StatelessWidget {
   }
 }
 
-/// Centered spinner for a screen or section that has no content yet.
-class AppLoadingState extends StatelessWidget {
+/// Branded calm loader with orbital breathing halo for a screen or section
+/// that has no content yet. Preserves a single centered [CircularProgressIndicator]
+/// and adapts automatically across palettes, reduced motion, and low-end tiers.
+class AppLoadingState extends StatefulWidget {
   final String? message;
+  final String? subtitle;
+  final bool compact;
 
-  const AppLoadingState({super.key, this.message});
+  const AppLoadingState({
+    super.key,
+    this.message,
+    this.subtitle,
+    this.compact = false,
+  });
+
+  @override
+  State<AppLoadingState> createState() => _AppLoadingStateState();
+}
+
+class _AppLoadingStateState extends State<AppLoadingState>
+    with SingleTickerProviderStateMixin {
+  late final AnimationController _pulse;
+
+  @override
+  void initState() {
+    super.initState();
+    _pulse = AnimationController(
+      vsync: this,
+      duration: const Duration(seconds: 3),
+    );
+  }
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    final reduce =
+        AppMotion.reduceMotionOf(context) || HardwareTierService.isLowEnd;
+    if (!reduce) {
+      if (!_pulse.isAnimating) {
+        _pulse.repeat(reverse: true);
+      }
+    } else {
+      _pulse.stop();
+      _pulse.value = 0.4;
+    }
+  }
+
+  @override
+  void dispose() {
+    _pulse.dispose();
+    super.dispose();
+  }
 
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
+    final scheme = theme.colorScheme;
+    final haloSize = widget.compact ? 54.0 : 72.0;
+    final ringSize = widget.compact ? 26.0 : 32.0;
+
     return Center(
       child: Padding(
-        padding: const EdgeInsets.all(AppSpacing.xxl),
+        padding: EdgeInsets.all(
+          widget.compact ? AppSpacing.md : AppSpacing.xxl,
+        ),
         child: Column(
           mainAxisSize: MainAxisSize.min,
           children: [
-            SizedBox(
-              width: 28,
-              height: 28,
-              child: CircularProgressIndicator(
-                strokeWidth: 2.5,
-                color: theme.colorScheme.primary,
+            SizedBox.square(
+              dimension: haloSize,
+              child: Stack(
+                alignment: Alignment.center,
+                children: [
+                  ExcludeSemantics(
+                    child: AnimatedBuilder(
+                      animation: _pulse,
+                      builder: (context, _) => CustomPaint(
+                        size: Size.square(haloSize),
+                        painter: BreathingHaloPainter(
+                          scheme: scheme,
+                          phase: _pulse.value,
+                        ),
+                      ),
+                    ),
+                  ),
+                  SizedBox.square(
+                    dimension: ringSize,
+                    child: CircularProgressIndicator(
+                      strokeWidth: 2.5,
+                      color: scheme.primary,
+                      backgroundColor: scheme.primary.withValues(alpha: 0.14),
+                    ),
+                  ),
+                ],
               ),
             ),
-            if (message != null) ...[
-              const SizedBox(height: AppSpacing.md),
+            if (widget.message != null) ...[
+              SizedBox(height: widget.compact ? AppSpacing.sm : AppSpacing.md),
               Text(
-                message!,
+                widget.message!,
+                textAlign: TextAlign.center,
+                style: theme.textTheme.bodyMedium?.copyWith(
+                  color: scheme.onSurface,
+                  fontWeight: FontWeight.w600,
+                ),
+              ),
+            ],
+            if (widget.subtitle != null) ...[
+              const SizedBox(height: AppSpacing.xs),
+              Text(
+                widget.subtitle!,
                 textAlign: TextAlign.center,
                 style: theme.textTheme.bodySmall?.copyWith(
-                  color: theme.colorScheme.onSurfaceVariant,
+                  color: scheme.onSurfaceVariant,
                 ),
               ),
             ],
           ],
+        ),
+      ),
+    );
+  }
+}
+
+/// Calming skeleton block used inside async card placeholders.
+class AppShimmerBox extends StatefulWidget {
+  final double? width;
+  final double height;
+  final double radius;
+
+  const AppShimmerBox({
+    super.key,
+    this.width,
+    this.height = 14,
+    this.radius = AppRadii.sm,
+  });
+
+  @override
+  State<AppShimmerBox> createState() => _AppShimmerBoxState();
+}
+
+class _AppShimmerBoxState extends State<AppShimmerBox>
+    with SingleTickerProviderStateMixin {
+  late final AnimationController _shimmer;
+
+  @override
+  void initState() {
+    super.initState();
+    _shimmer = AnimationController(
+      vsync: this,
+      duration: const Duration(milliseconds: 1600),
+    );
+  }
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    final reduce =
+        AppMotion.reduceMotionOf(context) || HardwareTierService.isLowEnd;
+    if (!reduce) {
+      if (!_shimmer.isAnimating) {
+        _shimmer.repeat();
+      }
+    } else {
+      _shimmer.stop();
+      _shimmer.value = 0.5;
+    }
+  }
+
+  @override
+  void dispose() {
+    _shimmer.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final scheme = Theme.of(context).colorScheme;
+    final reduce =
+        AppMotion.reduceMotionOf(context) || HardwareTierService.isLowEnd;
+    final baseColor =
+        Color.lerp(scheme.surfaceContainer, scheme.surfaceContainerHighest, 0.55)!;
+    final highlightColor =
+        Color.lerp(baseColor, scheme.primary.withValues(alpha: 0.22), 0.45)!;
+
+    if (reduce) {
+      return Container(
+        width: widget.width,
+        height: widget.height,
+        decoration: BoxDecoration(
+          color: baseColor,
+          borderRadius: BorderRadius.circular(widget.radius),
+        ),
+      );
+    }
+
+    return AnimatedBuilder(
+      animation: _shimmer,
+      builder: (context, _) {
+        final slide = (_shimmer.value * 2.0) - 0.5;
+        return Container(
+          width: widget.width,
+          height: widget.height,
+          decoration: BoxDecoration(
+            borderRadius: BorderRadius.circular(widget.radius),
+            gradient: LinearGradient(
+              begin: Alignment(-1.5 + slide * 2, -0.2),
+              end: Alignment(-0.3 + slide * 2, 0.2),
+              colors: [baseColor, highlightColor, baseColor],
+              stops: const [0.0, 0.5, 1.0],
+            ),
+          ),
+        );
+      },
+    );
+  }
+}
+
+/// Skeleton placeholder card for async dashboards and directories.
+class AppLoadingSkeletonCard extends StatelessWidget {
+  final int lines;
+  final bool showLeading;
+
+  const AppLoadingSkeletonCard({
+    super.key,
+    this.lines = 2,
+    this.showLeading = true,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    return AppCard(
+      padding: const EdgeInsets.all(AppSpacing.lg),
+      child: Row(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          if (showLeading) ...[
+            const AppShimmerBox(width: 42, height: 42, radius: AppRadii.md),
+            const SizedBox(width: AppSpacing.md),
+          ],
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                const AppShimmerBox(height: 15),
+                if (lines >= 2) ...[
+                  const SizedBox(height: AppSpacing.sm),
+                  const FractionallySizedBox(
+                    widthFactor: 0.72,
+                    child: AppShimmerBox(height: 12),
+                  ),
+                ],
+                if (lines >= 3) ...[
+                  const SizedBox(height: AppSpacing.sm),
+                  const FractionallySizedBox(
+                    widthFactor: 0.48,
+                    child: AppShimmerBox(height: 10),
+                  ),
+                ],
+              ],
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+/// Full-screen atmospheric loading view with compass loader + skeleton cards.
+class AppScreenLoader extends StatelessWidget {
+  final String message;
+  final String? subtitle;
+  final int skeletonCount;
+
+  const AppScreenLoader({
+    super.key,
+    this.message = 'Opening your space…',
+    this.subtitle,
+    this.skeletonCount = 3,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    return ThemedBackground(
+      atmosphere: BackgroundAtmosphere.subtle,
+      enableKenBurns: false,
+      child: Center(
+        child: SingleChildScrollView(
+          padding: const EdgeInsets.all(AppSpacing.xl),
+          child: ConstrainedBox(
+            constraints: const BoxConstraints(maxWidth: 440),
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                AppLoadingState(message: message, subtitle: subtitle),
+                if (skeletonCount > 0) ...[
+                  const SizedBox(height: AppSpacing.md),
+                  for (var i = 0; i < skeletonCount; i++) ...[
+                    AppLoadingSkeletonCard(lines: i == 0 ? 3 : 2),
+                    if (i < skeletonCount - 1)
+                      const SizedBox(height: AppSpacing.md),
+                  ],
+                ],
+              ],
+            ),
+          ),
         ),
       ),
     );
@@ -316,19 +593,37 @@ class AppEmptyState extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
+    final scheme = theme.colorScheme;
     return Center(
       child: Padding(
         padding: const EdgeInsets.all(AppSpacing.xxl),
         child: Column(
           mainAxisSize: MainAxisSize.min,
           children: [
-            Icon(icon, size: 40, color: theme.colorScheme.outline),
+            SizedBox.square(
+              dimension: 72,
+              child: Stack(
+                alignment: Alignment.center,
+                children: [
+                  ExcludeSemantics(
+                    child: CustomPaint(
+                      size: const Size.square(72),
+                      painter: BreathingHaloPainter(
+                        scheme: scheme,
+                        phase: 0.45,
+                      ),
+                    ),
+                  ),
+                  Icon(icon, size: 32, color: scheme.primary),
+                ],
+              ),
+            ),
             const SizedBox(height: AppSpacing.md),
             Text(
               title,
               textAlign: TextAlign.center,
               style: theme.textTheme.titleSmall?.copyWith(
-                color: theme.colorScheme.onSurface,
+                color: scheme.onSurface,
                 fontWeight: FontWeight.w600,
               ),
             ),
@@ -338,7 +633,7 @@ class AppEmptyState extends StatelessWidget {
                 message!,
                 textAlign: TextAlign.center,
                 style: theme.textTheme.bodySmall?.copyWith(
-                  color: theme.colorScheme.onSurfaceVariant,
+                  color: scheme.onSurfaceVariant,
                 ),
               ),
             ],

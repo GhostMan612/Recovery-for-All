@@ -91,18 +91,7 @@ class RaidService {
     });
     if (result == null) return null;
     if (result.currentHp <= 0) {
-      final pet = await RecoveryPetService.ensureHatched();
-      final withXp = pet.copyWith(pathXp: pet.pathXp + victoryXp);
-      final leveled = RecoveryPetService.evaluateLevel(withXp);
-      await RecoveryPetService.save(leveled);
-      await db.addPetEvent(PetEventRow(
-        id: 'pet_event_${DateTime.now().microsecondsSinceEpoch}_raid',
-        petId: RecoveryPetService.defaultPetId,
-        eventType: 'raid_victory',
-        sparksDelta: 0,
-        timestamp: DateTime.now().millisecondsSinceEpoch,
-        metaJson: '{"boss":"${result.bossName}","xp":$victoryXp}',
-      ));
+      await _grantVictoryBonusIfUnrecorded(db, raidId, result);
     }
     return result;
   }
@@ -152,27 +141,38 @@ class RaidService {
 
     if (result == null) return null;
     if (result.currentHp <= 0) {
-      final victoryAwarded = await db.hasRaidVictoryReceipt(raidId);
-      if (!victoryAwarded) {
-        await db.addRaidVictoryReceipt(RaidVictoryReceiptRow(
-          raidId: raidId,
-          victoryXp: victoryXp,
-          awardedAt: DateTime.now().millisecondsSinceEpoch,
-        ));
-        final pet = await RecoveryPetService.ensureHatched();
-        final withXp = pet.copyWith(pathXp: pet.pathXp + victoryXp);
-        final leveled = RecoveryPetService.evaluateLevel(withXp);
-        await RecoveryPetService.save(leveled);
-        await db.addPetEvent(PetEventRow(
-          id: 'pet_event_raid_victory_$raidId',
-          petId: RecoveryPetService.defaultPetId,
-          eventType: 'raid_victory',
-          sparksDelta: 0,
-          timestamp: DateTime.now().millisecondsSinceEpoch,
-          metaJson: '{"boss":"\${result.bossName}","xp":\$victoryXp}',
-        ));
-      }
+      await _grantVictoryBonusIfUnrecorded(db, raidId, result);
     }
     return result;
+  }
+
+  static Future<void> _grantVictoryBonusIfUnrecorded(
+    RecoveryDatabase db,
+    String raidId,
+    ActiveRaid result,
+  ) async {
+    final victoryAwarded = await db.hasRaidVictoryReceipt(raidId);
+    if (victoryAwarded) return;
+    await db.addRaidVictoryReceipt(RaidVictoryReceiptRow(
+      raidId: raidId,
+      victoryXp: victoryXp,
+      awardedAt: DateTime.now().millisecondsSinceEpoch,
+    ));
+    final pet = await RecoveryPetService.ensureHatched();
+    final withXp = pet.copyWith(
+      pathXp: pet.pathXp + victoryXp,
+      bond: (pet.bond + 5).clamp(0, 100),
+      lastFedAt: DateTime.now().millisecondsSinceEpoch,
+    );
+    final leveled = RecoveryPetService.evaluateLevel(withXp);
+    await RecoveryPetService.save(leveled);
+    await db.addPetEvent(PetEventRow(
+      id: 'pet_event_raid_victory_$raidId',
+      petId: RecoveryPetService.defaultPetId,
+      eventType: 'raid_victory',
+      sparksDelta: 0,
+      timestamp: DateTime.now().millisecondsSinceEpoch,
+      metaJson: '{"boss":"${result.bossName}","xp":$victoryXp}',
+    ));
   }
 }

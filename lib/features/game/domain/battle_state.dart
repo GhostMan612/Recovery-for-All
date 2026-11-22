@@ -108,6 +108,8 @@ class BattleState {
   final bool isQuietMode;
   final int resolve;
   final int maxResolve;
+  final int bonusAttackDamage;
+  final int bonusHealAmount;
   final int focus;
   final int maxFocus;
   final bool shieldActive;
@@ -124,6 +126,8 @@ class BattleState {
     this.isQuietMode = false,
     required this.resolve,
     required this.maxResolve,
+    this.bonusAttackDamage = 0,
+    this.bonusHealAmount = 0,
     required this.focus,
     this.maxFocus = 5,
     required this.shieldActive,
@@ -163,6 +167,8 @@ class BattleState {
       isQuietMode: isQuietMode ?? this.isQuietMode,
       resolve: resolve ?? this.resolve,
       maxResolve: maxResolve ?? this.maxResolve,
+      bonusAttackDamage: bonusAttackDamage,
+      bonusHealAmount: bonusHealAmount,
       focus: focus ?? this.focus,
       maxFocus: maxFocus ?? this.maxFocus,
       shieldActive: shieldActive ?? this.shieldActive,
@@ -181,6 +187,8 @@ class BattleState {
     'isQuietMode': isQuietMode,
     'resolve': resolve,
     'maxResolve': maxResolve,
+    'bonusAttackDamage': bonusAttackDamage,
+    'bonusHealAmount': bonusHealAmount,
     'focus': focus,
     'maxFocus': maxFocus,
     'shieldActive': shieldActive,
@@ -205,6 +213,8 @@ class BattleState {
       isQuietMode: json['isQuietMode'] as bool? ?? false,
       resolve: (json['resolve'] as num).toInt(),
       maxResolve: (json['maxResolve'] as num).toInt(),
+      bonusAttackDamage: (json['bonusAttackDamage'] as num?)?.toInt() ?? 0,
+      bonusHealAmount: (json['bonusHealAmount'] as num?)?.toInt() ?? 0,
       focus: (json['focus'] as num).toInt(),
       maxFocus: (json['maxFocus'] as num?)?.toInt() ?? 5,
       shieldActive: json['shieldActive'] as bool? ?? false,

@@ -11,6 +11,10 @@ enum BattleActionType {
   meetingRally,
   gratitudeHeal,
   stepStrike,
+  playTapeForward,
+  haltReset,
+  valuesCompass,
+  sponsorShield,
   peacefulRetreat,
   quietReflect,
 }
@@ -27,6 +31,7 @@ class BattleAction {
   final bool shields;
   final bool isEscape;
   final bool isReflection;
+  final int unlockLevel;
 
   const BattleAction({
     required this.type,
@@ -39,6 +44,7 @@ class BattleAction {
     this.shields = false,
     this.isEscape = false,
     this.isReflection = false,
+    this.unlockLevel = 1,
   });
 
   /// Standard coping skill abilities available in combat and quiet practice.
@@ -83,6 +89,47 @@ class BattleAction {
     maxDamage: 40,
   );
 
+  static const BattleAction playTapeForward = BattleAction(
+    type: BattleActionType.playTapeForward,
+    name: 'Play Tape Forward',
+    description: 'See tomorrow clearly: steady damage + sharp self-awareness.',
+    focusCost: 2,
+    minDamage: 18,
+    maxDamage: 26,
+    unlockLevel: 3,
+  );
+
+  static const BattleAction haltReset = BattleAction(
+    type: BattleActionType.haltReset,
+    name: 'HALT Reset',
+    description: 'Address Hungry/Angry/Lonely/Tired: heal +12 Resolve & Shield.',
+    focusCost: 2,
+    heals: true,
+    shields: true,
+    unlockLevel: 5,
+  );
+
+  static const BattleAction valuesCompass = BattleAction(
+    type: BattleActionType.valuesCompass,
+    name: 'Values Compass',
+    description: 'Channel your core values into a high-impact breakthrough.',
+    focusCost: 3,
+    minDamage: 30,
+    maxDamage: 46,
+    unlockLevel: 7,
+  );
+
+  static const BattleAction sponsorShield = BattleAction(
+    type: BattleActionType.sponsorShield,
+    name: 'Sponsor Call',
+    description: 'Borrow fellowship strength: heavy damage + Shield.',
+    focusCost: 2,
+    minDamage: 16,
+    maxDamage: 24,
+    shields: true,
+    unlockLevel: 8,
+  );
+
   static const BattleAction peacefulRetreat = BattleAction(
     type: BattleActionType.peacefulRetreat,
     name: 'Peaceful Retreat',
@@ -98,6 +145,24 @@ class BattleAction {
     focusCost: 0,
     isReflection: true,
   );
+
+  static const List<BattleAction> customizablePool = [
+    groundingShield,
+    meetingRally,
+    gratitudeHeal,
+    stepStrike,
+    playTapeForward,
+    haltReset,
+    valuesCompass,
+    sponsorShield,
+  ];
+
+  static const List<String> defaultLoadoutIds = [
+    'groundingShield',
+    'meetingRally',
+    'gratitudeHeal',
+    'stepStrike',
+  ];
 
   static const List<BattleAction> standardDeck = [
     takeBreath,

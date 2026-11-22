@@ -148,7 +148,9 @@ class _SponsorModeScreenState extends State<SponsorModeScreen> {
         SnackBar(
           backgroundColor: Theme.of(context).colorScheme.tertiary,
           content: Text(
-              'Signed confirmation copied — send it back to your sponsee.'),
+            'Signed confirmation copied — send it back to your sponsee.',
+            style: TextStyle(color: Theme.of(context).colorScheme.onTertiary),
+          ),
         ),
       );
     } catch (e) {
@@ -174,9 +176,16 @@ class _SponsorModeScreenState extends State<SponsorModeScreen> {
       SnackBar(
         backgroundColor:
             ok ? Theme.of(context).colorScheme.tertiary : Theme.of(context).colorScheme.error,
-        content: Text(ok
-            ? 'Signed and sent back to sponsee.'
-            : 'Signing failed — try again.'),
+        content: Text(
+          ok
+              ? 'Signed and sent back to sponsee.'
+              : 'Signing failed — try again.',
+          style: TextStyle(
+            color: ok
+                ? Theme.of(context).colorScheme.onTertiary
+                : Theme.of(context).colorScheme.onError,
+          ),
+        ),
       ),
     );
   }

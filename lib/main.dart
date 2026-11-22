@@ -12,6 +12,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import 'core/app_navigator.dart';
+import 'core/motion/app_motion.dart';
 import 'core/privacy/privacy_capability.dart';
 import 'core/providers.dart';
 import 'core/theme/app_colors.dart';
@@ -29,6 +30,7 @@ void main() async {
   WidgetsFlutterBinding.ensureInitialized();
   JournalCryptoService.initLifecycleObserver();
   await HardwareTierService.initialize();
+  await AppMotion.initialize();
   await PrivacyCapabilityService.initialize();
 
   // 0. Firebase (Recovery Circle cloud sync) — activates only when
@@ -124,16 +126,19 @@ class RecoveryCompanionApp extends ConsumerWidget {
     final pref = ref.watch(themeProvider);
     final platform = MediaQuery.platformBrightnessOf(context);
     final brightness = pref.resolve(platform);
-    return MaterialApp(
-      navigatorKey: appNavigatorKey,
-      title: 'Private Recovery Coach',
-      debugShowCheckedModeBanner: false,
-      theme: AppColors.themeDataFor(pref, Brightness.light),
-      darkTheme: AppColors.themeDataFor(pref, Brightness.dark),
-      themeMode: pref.mode == AppThemeMode.system
-          ? ThemeMode.system
-          : (brightness == Brightness.dark ? ThemeMode.dark : ThemeMode.light),
-      home: SplashScreen(database: database),
+    return ValueListenableBuilder<bool>(
+      valueListenable: AppMotion.userReduceMotion,
+      builder: (context, _, _) => MaterialApp(
+        navigatorKey: appNavigatorKey,
+        title: 'Private Recovery Coach',
+        debugShowCheckedModeBanner: false,
+        theme: AppColors.themeDataFor(pref, Brightness.light),
+        darkTheme: AppColors.themeDataFor(pref, Brightness.dark),
+        themeMode: pref.mode == AppThemeMode.system
+            ? ThemeMode.system
+            : (brightness == Brightness.dark ? ThemeMode.dark : ThemeMode.light),
+        home: SplashScreen(database: database),
+      ),
     );
   }
 }

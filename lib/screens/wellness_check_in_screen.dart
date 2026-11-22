@@ -8,6 +8,7 @@ import 'package:flutter/material.dart';
 import '../database/recovery_database.dart';
 import '../features/progression/application/recovery_action_coordinator.dart';
 import '../features/progression/domain/recovery_action.dart';
+import '../widgets/wellness_wheel_widget.dart';
 
 /// Six-dimension wellness wheel check-in (NWI model) with a 7-check-in trend.
 class WellnessCheckInScreen extends StatefulWidget {
@@ -39,6 +40,7 @@ class _WellnessCheckInScreenState extends State<WellnessCheckInScreen> {
   final Map<String, double> _scores = {
     for (final d in _dimensions) d.key: 5,
   };
+  final Set<String> _haltFlags = {};
 
   List<WellnessCheckIn>? _history;
   bool _saving = false;
@@ -71,7 +73,10 @@ class _WellnessCheckInScreenState extends State<WellnessCheckInScreen> {
       ),
     );
     if (!mounted) return;
-    final coordinator = RecoveryActionCoordinator(database: widget.database);
+    final coordinator = RecoveryActionCoordinator(
+      database: widget.database,
+      enableQuests: true,
+    );
     final eventId = RecoveryAction.generateEventId();
     final action = RecoveryAction(
       eventId: eventId,
@@ -90,6 +95,7 @@ class _WellnessCheckInScreenState extends State<WellnessCheckInScreen> {
           sparks > 0
               ? 'Check-in saved · +$sparks Sparks · +$xp XP$levelSuffix${result.raidSuffix}'
               : 'Check-in saved · your wheel is balanced by honesty, not perfection',
+          style: TextStyle(color: Theme.of(context).colorScheme.onSurface),
         ),
         backgroundColor: Theme.of(context).colorScheme.surfaceContainer,
       ),
@@ -128,6 +134,66 @@ class _WellnessCheckInScreenState extends State<WellnessCheckInScreen> {
           Text(
             'Slide honestly from 1 to 10. Low numbers are information, not failure.',
             style: TextStyle(color: Theme.of(context).colorScheme.onSurfaceVariant, fontSize: 13),
+          ),
+          const SizedBox(height: 12),
+          Center(
+            child: WellnessWheelWidget(
+              key: ValueKey(_scores.values.map((v) => v.round()).join('_')),
+              initialScores: {
+                for (final d in _dimensions)
+                  d.label: ((_scores[d.key] ?? 5.0) / 10.0).clamp(0.0, 1.0),
+              },
+              onScoresChanged: (updated) {
+                setState(() {
+                  for (final d in _dimensions) {
+                    final norm = updated[d.label];
+                    if (norm != null) {
+                      _scores[d.key] = (norm * 10).roundToDouble().clamp(1, 10);
+                    }
+                  }
+                });
+              },
+            ),
+          ),
+          const SizedBox(height: 12),
+          Container(
+            padding: const EdgeInsets.all(12),
+            decoration: BoxDecoration(
+              color: Theme.of(context).colorScheme.surfaceContainer,
+              borderRadius: BorderRadius.circular(14),
+            ),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(
+                  'Quick HALT Physical & Emotional Check',
+                  style: TextStyle(
+                    color: Theme.of(context).colorScheme.onSurface,
+                    fontSize: 13,
+                    fontWeight: FontWeight.w600,
+                  ),
+                ),
+                const SizedBox(height: 6),
+                Wrap(
+                  spacing: 6,
+                  runSpacing: 6,
+                  children: [
+                    for (final flag in ['Hungry', 'Angry', 'Lonely', 'Tired'])
+                      FilterChip(
+                        label: Text(flag, style: const TextStyle(fontSize: 12)),
+                        selected: _haltFlags.contains(flag),
+                        onSelected: (sel) => setState(() {
+                          if (sel) {
+                            _haltFlags.add(flag);
+                          } else {
+                            _haltFlags.remove(flag);
+                          }
+                        }),
+                      ),
+                  ],
+                ),
+              ],
+            ),
           ),
           const SizedBox(height: 12),
           for (final d in _dimensions)

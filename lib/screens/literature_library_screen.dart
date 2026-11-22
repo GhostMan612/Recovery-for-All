@@ -9,11 +9,14 @@ import 'dart:convert';
 import 'package:flutter/material.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
+import '../core/resources/external_launch_helper.dart';
 import '../core/resources/resource_request.dart';
 import '../core/resources/resource_router.dart';
 import '../data/recovery_literature.dart';
 import '../services/recovery_pet_service.dart';
 import '../services/resource_link_health.dart';
+import '../widgets/app_primitives.dart';
+import '../widgets/themed_background.dart';
 import 'custom_workbook_screen.dart';
 
 /// Free recovery literature, organized by pathway. Content lives in
@@ -105,10 +108,17 @@ class _LiteratureLibraryScreenState extends State<LiteratureLibraryScreen> {
     );
   }
 
-  IconData _resourceIcon(String url) =>
-      Uri.tryParse(url)?.path.toLowerCase().endsWith('.pdf') == true
-          ? Icons.picture_as_pdf_outlined
-          : Icons.language_outlined;
+  String? _quickActionPhone(LitLink link) {
+    if (link.title.contains('988')) return '988';
+    if (link.title.contains('SAMHSA')) return '18006624357';
+    return null;
+  }
+
+  String? _quickActionSms(LitLink link) {
+    if (link.title.contains('Crisis Text Line')) return '741741';
+    if (link.title.contains('Veterans Crisis Line')) return '838255';
+    return null;
+  }
 
   String _formatDay(int ms) {
     final d = DateTime.fromMillisecondsSinceEpoch(ms);
@@ -144,9 +154,16 @@ class _LiteratureLibraryScreenState extends State<LiteratureLibraryScreen> {
         ],
       ),
       body: !_loaded
-          ? Center(
-              child: CircularProgressIndicator(color: Theme.of(context).colorScheme.primary))
-          : ListView(
+          ? const AppScreenLoader(
+              message: 'Loading recovery library…',
+              skeletonCount: 3,
+            )
+          : ThemedBackground(
+              atmosphere: BackgroundAtmosphere.subtle,
+              enableKenBurns: false,
+              scrimOpacity: 0.88,
+              safeArea: false,
+              child: ListView(
               padding: const EdgeInsets.all(16),
               children: [
                 for (final (category, links) in sections) ...[
@@ -184,29 +201,52 @@ class _LiteratureLibraryScreenState extends State<LiteratureLibraryScreen> {
                                     color: Theme.of(context).colorScheme.onSurface,
                                     fontSize: 15,
                                     fontWeight: FontWeight.w600)),
-                            subtitle: Text(link.subtitle,
+                            subtitle: Text(
+                                dead
+                                    ? '${link.subtitle} (last check failed)'
+                                    : link.subtitle,
                                 style: TextStyle(
                                     color: Theme.of(context).colorScheme.onSurfaceVariant,
                                     fontSize: 12)),
-                            trailing: ExcludeSemantics(
-                              child: dead
-                                  ? Icon(Icons.link_off,
-                                      size: 18, color: Theme.of(context).colorScheme.onSurface.withValues(alpha: 0.38))
-                                  : Icon(_resourceIcon(link.url),
-                                      size: 18, color: Theme.of(context).colorScheme.onSurface.withValues(alpha: 0.7)),
+                            trailing: Row(
+                              mainAxisSize: MainAxisSize.min,
+                              children: [
+                                if (_quickActionPhone(link) case final phone?)
+                                  IconButton(
+                                    tooltip: 'Call $phone',
+                                    icon: Icon(Icons.phone_in_talk_outlined,
+                                        color: Theme.of(context).colorScheme.error),
+                                    onPressed: () => ExternalLaunchHelper.dialNumber(
+                                      context,
+                                      phone,
+                                      label: link.title,
+                                    ),
+                                  ),
+                                if (_quickActionSms(link) case final sms?)
+                                  IconButton(
+                                    tooltip: 'Text $sms',
+                                    icon: Icon(Icons.sms_outlined,
+                                        color: Theme.of(context).colorScheme.primary),
+                                    onPressed: () => ExternalLaunchHelper.sendSms(
+                                      context,
+                                      sms,
+                                      body: sms == '741741' ? 'HOME' : null,
+                                      label: link.title,
+                                    ),
+                                  ),
+                                ExcludeSemantics(
+                                  child: dead
+                                      ? Icon(Icons.link_off,
+                                          size: 18, color: Theme.of(context).colorScheme.onSurface.withValues(alpha: 0.38))
+                                      : Icon(
+                                          Uri.tryParse(link.url)?.path.toLowerCase().endsWith('.pdf') == true
+                                              ? Icons.picture_as_pdf_outlined
+                                              : Icons.language_outlined,
+                                          size: 18, color: Theme.of(context).colorScheme.onSurface.withValues(alpha: 0.7)),
+                                ),
+                              ],
                             ),
-                            onTap: () {
-                              _open(link);
-                              if (dead) {
-                                ScaffoldMessenger.of(context).showSnackBar(
-                                  const SnackBar(
-                                      content: Text(
-                                          'This site may be down right now '
-                                          '— the description above tells '
-                                          'you what to search for.')),
-                                );
-                              }
-                            },
+                            onTap: () => _open(link),
                           ),
                           ),
                         ),
@@ -223,6 +263,7 @@ class _LiteratureLibraryScreenState extends State<LiteratureLibraryScreen> {
                     ),
                   ),
               ],
+            ),
             ),
     );
   }

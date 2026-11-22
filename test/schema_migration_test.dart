@@ -71,7 +71,13 @@ Future<File> _seedPopulatedV12() async {
   await seed.customStatement('SELECT 1');
 
   // --- Roll back to exactly v12 -------------------------------------------------
-  // Inverse of v15, v14 and v13 blocks in recovery_database.dart.
+  // Inverse of v16, v15, v14 and v13 blocks in recovery_database.dart.
+  await seed.customStatement('DROP INDEX IF EXISTS idx_craving_ts');
+  await seed.customStatement('DROP INDEX IF EXISTS idx_lapse_counter_ts');
+  await seed.customStatement('DROP TABLE IF EXISTS craving_logs');
+  await seed.customStatement('DROP TABLE IF EXISTS counter_lapses');
+  await seed.customStatement('DROP TABLE IF EXISTS encrypted_worksheets');
+  await seed.customStatement('DROP TABLE IF EXISTS metaprogression_states');
   await seed.customStatement('DROP INDEX IF EXISTS idx_circle_outbox_status');
   await seed.customStatement('DROP TABLE IF EXISTS circle_outbox_entries');
   await seed.customStatement('DROP TABLE IF EXISTS raid_victory_receipts');
@@ -177,6 +183,8 @@ Future<File> _seedPopulatedV1() async {
     'idx_sync_key_ts',
     'idx_sync_peer_ts',
     'idx_points_ts',
+    'idx_craving_ts',
+    'idx_lapse_counter_ts',
     'idx_journal_ts',
     'idx_checkin_ts',
     'idx_feed_status_created',
@@ -188,6 +196,10 @@ Future<File> _seedPopulatedV1() async {
 
   // Tables the migration is responsible for creating.
   for (final t in const [
+    'craving_logs',
+    'counter_lapses',
+    'encrypted_worksheets',
+    'metaprogression_states',
     'circle_outbox_entries',
     'raid_victory_receipts',
     'raid_damage_receipts',
@@ -256,7 +268,7 @@ Future<Set<String>> _indexesOn(RecoveryDatabase db, String table) async {
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
 
-  group('v12 -> v15 migration on a populated database', () {
+  group('v12 -> v16 migration on a populated database', () {
     late File file;
     late RecoveryDatabase db;
     var dbClosed = false;
@@ -292,18 +304,35 @@ void main() {
       return r.read<int>('n');
     }
 
-    test('lands on schema version 15', () async {
+    test('lands on schema version 16', () async {
       final v = await db.customSelect('PRAGMA user_version').getSingle();
-      expect(v.data['user_version'], 15);
-      expect(db.schemaVersion, 15);
+      expect(v.data['user_version'], 16);
+      expect(db.schemaVersion, 16);
     });
 
-    test('v15 circle outbox and action ledger tables exist afterwards', () async {
+    test('v15-v16 tables exist and are writable afterwards', () async {
       expect(await countRows('circle_outbox_entries'), 0);
       expect(await countRows('recovery_actions'), 0);
       expect(await countRows('reward_receipts'), 0);
       expect(await countRows('raid_damage_receipts'), 0);
       expect(await countRows('raid_victory_receipts'), 0);
+      expect(await countRows('craving_logs'), 0);
+      expect(await countRows('counter_lapses'), 0);
+      expect(await countRows('encrypted_worksheets'), 0);
+      expect(await countRows('metaprogression_states'), 0);
+
+      await db.addCravingLog(CravingLogRow(
+        id: 'mig_crave_1',
+        createdAtUtcMs: 1700000000000,
+        substance: 'Alcohol',
+        intensityBefore: 7,
+        intensityAfter: 3,
+        haltFlagsJson: '["Tired"]',
+        copingTool: 'Urge Surfing',
+        surfSeconds: 180,
+        noteEncrypted: 'ENC2_test',
+      ));
+      expect(await countRows('craving_logs'), 1);
     });
 
     test('keeps every pre-existing row — no data loss', () async {
@@ -436,7 +465,7 @@ void main() {
       });
       expect(await reopened.getAllFellowshipSyncs(), hasLength(2));
       final v = await reopened.customSelect('PRAGMA user_version').getSingle();
-      expect(v.data['user_version'], 15);
+      expect(v.data['user_version'], 16);
     });
   });
 
@@ -456,7 +485,7 @@ void main() {
   // The users on v1 are also exactly the users most likely to hit it: they have
   // upgraded the most times, so they traverse the most blocks.
   // ---------------------------------------------------------------------------
-  group('v1 -> v15 migration on a populated database (all fourteen blocks)',
+  group('v1 -> v16 migration on a populated database (all fifteen blocks)',
       () {
     late File file;
     late RecoveryDatabase db;
@@ -492,10 +521,10 @@ void main() {
       return rs.map((r) => r.data).toList();
     }
 
-    test('runs every block and lands on schema version 15', () async {
+    test('runs every block and lands on schema version 16', () async {
       final v = await db.customSelect('PRAGMA user_version').getSingle();
-      expect(v.data['user_version'], 15,
-          reason: 'a v1 install must traverse all fourteen `if (from < N)` blocks');
+      expect(v.data['user_version'], 16,
+          reason: 'a v1 install must traverse all fifteen `if (from < N)` blocks');
     });
 
     test('the four tables that existed at v1 survive with their rows', () async {
@@ -537,6 +566,10 @@ void main() {
         'raid_damage_receipts',
         'raid_victory_receipts',
         'circle_outbox_entries',
+        'craving_logs',
+        'counter_lapses',
+        'encrypted_worksheets',
+        'metaprogression_states',
       ]) {
         expect(await countRows(t), 0,
             reason: '$t did not exist at v1; the migration must create it');
@@ -558,6 +591,8 @@ void main() {
         'idx_points_ts',
         'idx_sync_key_ts',
         'idx_circle_outbox_status',
+        'idx_craving_ts',
+        'idx_lapse_counter_ts',
       ]) {
         final rows = await db
             .customSelect(
@@ -651,7 +686,7 @@ void main() {
         }
       });
       final v = await reopened.customSelect('PRAGMA user_version').getSingle();
-      expect(v.data['user_version'], 15);
+      expect(v.data['user_version'], 16);
       expect(await countRowsOf(reopened, 'profiles'), 1);
     });
   });

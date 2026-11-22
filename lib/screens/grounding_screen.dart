@@ -5,8 +5,12 @@
 
 import 'dart:async';
 import 'package:flutter/material.dart';
-import '../core/theme/app_colors.dart';
 import 'package:flutter/services.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+import '../core/providers.dart' show databaseProvider;
+import '../core/theme/app_colors.dart';
+import '../features/progression/application/recovery_action_coordinator.dart';
+import '../features/progression/domain/recovery_action.dart';
 import '../services/recovery_pet_service.dart';
 import '../widgets/themed_background.dart' show appReduceMotion;
 
@@ -77,6 +81,26 @@ class _GroundingScreenState extends State<GroundingScreen>
     }
   }
 
+  Future<void> _recordGroundingCompletion() async {
+    try {
+      final db = ProviderScope.containerOf(context, listen: false).read(databaseProvider);
+      final nowMs = DateTime.now().millisecondsSinceEpoch;
+      await RecoveryActionCoordinator(
+        database: db,
+        enableQuests: true,
+      ).processAction(RecoveryAction(
+        eventId: 'grounding_session_$nowMs',
+        actionType: RecoveryActionType.grounding,
+        createdAtUtcMs: nowMs,
+        origin: ActionOrigin.localUi,
+        proofTier: ProofTier.locallyObserved,
+        redactedMeta: const RedactedActionMeta(intentId: 'breathing_grounding'),
+      ));
+      return;
+    } catch (_) {}
+    await RecoveryPetService.logGrounding();
+  }
+
   void _startBox() {
     setState(() {
       _mode = _BreathMode.box;
@@ -91,7 +115,7 @@ class _GroundingScreenState extends State<GroundingScreen>
       if (_remaining <= 1) {
         t.cancel();
         if (mounted) setState(() => _remaining = 0);
-        RecoveryPetService.logGrounding();
+        _recordGroundingCompletion();
         return;
       }
       if (mounted) setState(() => _remaining--);
@@ -135,7 +159,7 @@ class _GroundingScreenState extends State<GroundingScreen>
             _cycle++;
             if (_cycle >= 4) {
               setState(() => _remaining = 0);
-              RecoveryPetService.logGrounding();
+              _recordGroundingCompletion();
               return;
             }
             _extendedPhase = _BreathPhase.inhale;

@@ -5,8 +5,9 @@
 
 import 'dart:async';
 import 'package:shared_preferences/shared_preferences.dart';
-import 'package:url_launcher/url_launcher.dart';
 import 'package:flutter_local_notifications/flutter_local_notifications.dart';
+
+import '../core/resources/external_launch_helper.dart';
 
 class SosNotificationService {
   static final FlutterLocalNotificationsPlugin _notificationsPlugin = FlutterLocalNotificationsPlugin();
@@ -85,27 +86,11 @@ class SosNotificationService {
     );
   }
 
-  static Future<void> launchTel(String number) async {
-    final cleaned = number.replaceAll(RegExp(r'[^0-9+]'), '');
-    final uri = Uri(scheme: 'tel', path: cleaned);
-    try {
-      if (await canLaunchUrl(uri)) {
-        await launchUrl(uri, mode: LaunchMode.externalApplication);
-      } else {
-        await launchUrl(Uri.parse('tel:$cleaned'));
-      }
-    } catch (_) {}
+  static Future<bool> launchTel(String number) {
+    return ExternalLaunchHelper.dialNumber(null, number);
   }
 
-  static Future<void> launchSms(String number) async {
-    final cleaned = number.replaceAll(RegExp(r'[^0-9+]'), '');
-    final uri = Uri(scheme: 'sms', path: cleaned);
-    try {
-      if (await canLaunchUrl(uri)) {
-        await launchUrl(uri, mode: LaunchMode.externalApplication);
-      } else {
-        await launchUrl(Uri.parse('sms:$cleaned'));
-      }
-    } catch (_) {}
+  static Future<bool> launchSms(String number, {String? body}) {
+    return ExternalLaunchHelper.sendSms(null, number, body: body);
   }
 }

@@ -60,8 +60,26 @@ class MinnesotaPathwayMeetings {
     'Sun': 0, 'Mon': 1, 'Tue': 2, 'Wed': 3, 'Thu': 4, 'Fri': 5, 'Sat': 6,
   };
 
+  static (double, double) _coordsForAddress(String address, bool online) {
+    if (online) return (0.0, 0.0);
+    final lower = address.toLowerCase();
+    if (lower.contains('3343 e bde maka ska')) return (44.9416, -93.3065);
+    if (lower.contains('732 holly ave')) return (44.9438, -93.1310);
+    if (lower.contains('313 1/2 division st s')) return (44.4554, -93.1616);
+    if (lower.contains('1162 selby ave')) return (44.9467, -93.1489);
+    if (lower.contains('601 w st germain')) return (45.5597, -94.1597);
+    if (lower.contains('520 osborne rd')) return (45.1072, -93.2557);
+    if (lower.contains('3100 park ave')) return (44.9465, -93.2654);
+    if (lower.contains('2931 grand st ne')) return (45.0209, -93.2683);
+    if (lower.contains('2218 1st ave s')) return (44.9609, -93.2775);
+    if (lower.contains('1120 17th st s')) return (46.8548, -96.7536);
+    if (lower.contains('100 w 46th st')) return (44.9195, -93.2797);
+    return (0.0, 0.0);
+  }
+
   static RecoveryMeeting _rd(String name, String time, String address) {
     final online = address.startsWith('Online');
+    final (lat, lng) = _coordsForAddress(address, online);
     // time format: "Mon · 7:00 PM" (or "Daily · …" variants stay undated)
     final parts = time.split('·');
     final day = _dayNames[parts.first.trim()];
@@ -80,14 +98,15 @@ class MinnesotaPathwayMeetings {
       id: 'mn_rd_${name.toLowerCase().replaceAll(RegExp(r'[^a-z0-9]'), '').hashCode.abs()}'
           '_${time.replaceAll(RegExp(r'[^a-z0-9]'), '').toLowerCase()}',
       name: name,
-      latitude: 0,
-      longitude: 0,
+      latitude: lat,
+      longitude: lng,
       type: online ? 'Recovery Dharma · Online' : 'Recovery Dharma · Open',
       time: time,
       address: address,
       fellowship: 'Dharma',
       day: day,
       minutes: minutes,
+      conferenceUrl: online ? 'https://recoverydharmamn.org/' : null,
     );
   }
 

@@ -288,6 +288,65 @@ class CircleOutboxEntries extends Table {
   Set<Column> get primaryKey => {outboxId};
 }
 
+@TableIndex(name: 'idx_craving_ts', columns: {#createdAtUtcMs})
+@DataClassName('CravingLogRow')
+class CravingLogs extends Table {
+  TextColumn get id => text()();
+  IntColumn get createdAtUtcMs => integer()();
+  TextColumn get substance => text().withDefault(const Constant('General'))();
+  IntColumn get intensityBefore => integer()();
+  IntColumn get intensityAfter => integer().nullable()();
+  TextColumn get haltFlagsJson => text().withDefault(const Constant('[]'))();
+  TextColumn get copingTool => text().withDefault(const Constant('urge_surf'))();
+  IntColumn get surfSeconds => integer().withDefault(const Constant(0))();
+  TextColumn get noteEncrypted => text().withDefault(const Constant(''))();
+
+  @override
+  Set<Column> get primaryKey => {id};
+}
+
+@TableIndex(name: 'idx_lapse_counter_ts', columns: {#counterId, #lapseMs})
+@DataClassName('CounterLapseRow')
+class CounterLapses extends Table {
+  TextColumn get id => text()();
+  TextColumn get counterId => text()();
+  TextColumn get label => text()();
+  IntColumn get priorStartMs => integer()();
+  IntColumn get lapseMs => integer()();
+  IntColumn get priorDays => integer()();
+  TextColumn get haltFlagsJson => text().withDefault(const Constant('[]'))();
+  TextColumn get noteEncrypted => text().withDefault(const Constant(''))();
+
+  @override
+  Set<Column> get primaryKey => {id};
+}
+
+@DataClassName('EncryptedWorksheetRow')
+class EncryptedWorksheets extends Table {
+  TextColumn get id => text()();
+  TextColumn get category => text()();
+  BoolColumn get completed => boolean().withDefault(const Constant(false))();
+  IntColumn get updatedAtMs => integer()();
+  TextColumn get payloadEncrypted => text().withDefault(const Constant(''))();
+  TextColumn get signOffJson => text().nullable()();
+
+  @override
+  Set<Column> get primaryKey => {id};
+}
+
+@DataClassName('MetaprogressionStateRow')
+class MetaprogressionStates extends Table {
+  TextColumn get id => text()();
+  TextColumn get unlockedRelicsJson => text().withDefault(const Constant('[]'))();
+  TextColumn get activeLoadoutJson => text().withDefault(const Constant('[]'))();
+  TextColumn get questStatesJson => text().withDefault(const Constant('{}'))();
+  TextColumn get weeklyArcJson => text().withDefault(const Constant('{}'))();
+  TextColumn get statsJson => text().withDefault(const Constant('{}'))();
+  IntColumn get updatedAtMs => integer()();
+
+  @override
+  Set<Column> get primaryKey => {id};
+}
 
 @DriftDatabase(tables: [
   Profiles,
@@ -306,6 +365,10 @@ class CircleOutboxEntries extends Table {
   RaidDamageReceipts,
   RaidVictoryReceipts,
   CircleOutboxEntries,
+  CravingLogs,
+  CounterLapses,
+  EncryptedWorksheets,
+  MetaprogressionStates,
 ])
 class RecoveryDatabase extends _$RecoveryDatabase {
   RecoveryDatabase() : super(_openEncryptedConnection());
@@ -378,7 +441,7 @@ class RecoveryDatabase extends _$RecoveryDatabase {
   }
 
   @override
-  int get schemaVersion => 15;
+  int get schemaVersion => 16;
 
   @override
   MigrationStrategy get migration => MigrationStrategy(
@@ -468,6 +531,14 @@ class RecoveryDatabase extends _$RecoveryDatabase {
             if (from < 15) {
               await m.createTable(circleOutboxEntries);
               await m.createIndex(idxCircleOutboxStatus);
+            }
+            if (from < 16) {
+              await m.createTable(cravingLogs);
+              await m.createTable(counterLapses);
+              await m.createTable(encryptedWorksheets);
+              await m.createTable(metaprogressionStates);
+              await m.createIndex(idxCravingTs);
+              await m.createIndex(idxLapseCounterTs);
             }
           });
           await customStatement('PRAGMA foreign_keys = ON');
@@ -564,7 +635,7 @@ class RecoveryDatabase extends _$RecoveryDatabase {
   }
 
   Future<int> addConstellationPoint(ConstellationPoint point) =>
-      into(constellationPoints).insert(point);
+      into(constellationPoints).insertOnConflictUpdate(point);
 
   Future<List<ConstellationPoint>> getConstellationPoints() =>
       select(constellationPoints).get();
@@ -857,6 +928,131 @@ class RecoveryDatabase extends _$RecoveryDatabase {
   Future<void> deleteCircleOutboxEntry(String outboxId) =>
       (delete(circleOutboxEntries)..where((t) => t.outboxId.equals(outboxId)))
           .go();
+
+  // ---- v16 Clinical & Metaprogression DAOs ----
+
+  Future<int> renamePet(String id, String newName) =>
+      (update(recoveryPets)..where((t) => t.id.equals(id))).write(
+        RecoveryPetsCompanion(name: Value(newName)),
+      );
+
+  Future<int> addCravingLog(CravingLogRow row) =>
+      into(cravingLogs).insertOnConflictUpdate(row);
+
+  Future<int> updateCravingAfter(
+    String id, {
+    required int intensityAfter,
+    required int surfSeconds,
+    required String copingTool,
+  }) =>
+      (update(cravingLogs)..where((t) => t.id.equals(id))).write(
+        CravingLogsCompanion(
+          intensityAfter: Value(intensityAfter),
+          surfSeconds: Value(surfSeconds),
+          copingTool: Value(copingTool),
+        ),
+      );
+
+  Future<List<CravingLogRow>> getRecentCravingLogs({int limit = 100}) =>
+      (select(cravingLogs)
+            ..orderBy([
+              (t) => OrderingTerm(
+                    expression: t.createdAtUtcMs,
+                    mode: OrderingMode.desc,
+                  ),
+            ])
+            ..limit(limit))
+          .get();
+
+  Stream<List<CravingLogRow>> watchRecentCravingLogs({int limit = 100}) =>
+      (select(cravingLogs)
+            ..orderBy([
+              (t) => OrderingTerm(
+                    expression: t.createdAtUtcMs,
+                    mode: OrderingMode.desc,
+                  ),
+            ])
+            ..limit(limit))
+          .watch();
+
+  Future<int> addCounterLapse(CounterLapseRow row) =>
+      into(counterLapses).insertOnConflictUpdate(row);
+
+  Future<List<CounterLapseRow>> getCounterLapses(String counterId) =>
+      (select(counterLapses)
+            ..where((t) => t.counterId.equals(counterId))
+            ..orderBy([
+              (t) => OrderingTerm(
+                    expression: t.lapseMs,
+                    mode: OrderingMode.desc,
+                  ),
+            ]))
+          .get();
+
+  Future<List<CounterLapseRow>> getAllCounterLapses() =>
+      (select(counterLapses)
+            ..orderBy([
+              (t) => OrderingTerm(
+                    expression: t.lapseMs,
+                    mode: OrderingMode.desc,
+                  ),
+            ]))
+          .get();
+
+  Future<int> upsertEncryptedWorksheet(EncryptedWorksheetRow row) =>
+      into(encryptedWorksheets).insertOnConflictUpdate(row);
+
+  Future<EncryptedWorksheetRow?> getEncryptedWorksheet(String id) =>
+      (select(encryptedWorksheets)..where((t) => t.id.equals(id)))
+          .getSingleOrNull();
+
+  Future<List<EncryptedWorksheetRow>> getAllEncryptedWorksheets() =>
+      select(encryptedWorksheets).get();
+
+  Future<int> upsertMetaprogressionState(MetaprogressionStateRow row) =>
+      into(metaprogressionStates).insertOnConflictUpdate(row);
+
+  Future<MetaprogressionStateRow?> getMetaprogressionState([
+    String id = 'active_meta',
+  ]) =>
+      (select(metaprogressionStates)..where((t) => t.id.equals(id)))
+          .getSingleOrNull();
+
+  Stream<MetaprogressionStateRow?> watchMetaprogressionState([
+    String id = 'active_meta',
+  ]) =>
+      (select(metaprogressionStates)..where((t) => t.id.equals(id)))
+          .watch()
+          .map((rows) => rows.isEmpty ? null : rows.first);
+
+  Future<int> getPetEventsSparksSince(String petId, int sinceUtcMs) async {
+    final rows = await (select(petEvents)
+          ..where(
+            (t) =>
+                t.petId.equals(petId) &
+                t.timestamp.isBiggerOrEqualValue(sinceUtcMs) &
+                t.sparksDelta.isBiggerThanValue(0),
+          ))
+        .get();
+    const exemptTypes = <String>{
+      'walk_verified',
+      'quest_completed',
+      'battle_completed',
+      'meeting_peer_attestation',
+      'action_walk_verified',
+      'action_quest_completed',
+      'action_battle_completed',
+      'action_meeting_peer_attestation',
+      'raid_victory',
+    };
+    var total = 0;
+    for (final row in rows) {
+      if (!exemptTypes.contains(row.eventType)) {
+        total += row.sparksDelta;
+      }
+    }
+    return total;
+  }
 }
 
 const _kDbKeyStorageKey = 'recovery_db_sqlcipher_key_v1';

@@ -4,9 +4,11 @@
 // ============================================================
 
 import 'dart:async';
+import 'dart:convert';
 import 'package:shared_preferences/shared_preferences.dart';
 import '../services/recovery_pet_service.dart';
 import '../services/constellation_service.dart';
+import '../services/journal_crypto_service.dart';
 
 import 'package:flutter/material.dart';
 
@@ -41,16 +43,79 @@ class _SobrietyCounterScreenState extends State<SobrietyCounterScreen> {
     _Chip('2 Years', Duration(days: 730)),
   ];
 
-  static const List<(int, String)> _healthMilestones = [
-    (1, 'Heart attack risk begins dropping'),
-    (3, 'Bronchial tubes relax, breathing easier'),
-    (7, 'Sleep improves, more energy'),
-    (14, 'Circulation improves, lung function up 30%'),
-    (30, 'Liver begins repairing, skin clearer'),
-    (90, 'Immune system strengthened, anxiety decreases'),
-    (180, 'Brain chemistry rebalancing'),
-    (365, 'Heart disease risk cut in half'),
-  ];
+  static List<(int, String)> _milestonesForLabel(String label) {
+    final lower = label.toLowerCase();
+    if (lower.contains('alcohol') || lower.contains('drink')) {
+      return const [
+        (1, 'Blood sugar & hydration begin stabilizing'),
+        (3, 'Peak acute withdrawal window passes for mild cases (seek ER if shakes/confusion occur)'),
+        (7, 'REM sleep rebounds; liver enzyme stress begins dropping'),
+        (14, 'Stomach lining heals; blood pressure trends steadier'),
+        (30, 'Liver fat drops measurably; clearer mood regulation'),
+        (90, 'Neural receptor sensitivity & focus recover steadily'),
+        (180, 'PAWS waves shorten; sustained energy & memory gains'),
+        (365, 'Cardiovascular & hepatic risk dramatically lowered'),
+      ];
+    }
+    if (lower.contains('opioid') || lower.contains('fentanyl') || lower.contains('heroin')) {
+      return const [
+        (1, 'Acute withdrawal starts easing toward stabilization'),
+        (3, 'Autonomic storm peaks and begins tapering'),
+        (7, 'Appetite, warmth, and baseline sleep begin returning'),
+        (14, 'Physical flu-like aches largely resolve'),
+        (30, 'Natural endorphin & pain-gating tone starts rebuilding'),
+        (90, 'Stress resilience & dopamine drive noticeably stronger'),
+        (180, 'PAWS waves become brief and manageable'),
+        (365, 'Full-year stability across reward & nervous systems'),
+      ];
+    }
+    if (lower.contains('stimulant') || lower.contains('meth') || lower.contains('cocaine')) {
+      return const [
+        (1, 'Heart rate & blood pressure settle out of surge'),
+        (3, 'Crash exhaustion eases as restorative sleep deepens'),
+        (7, 'Acute agitation decreases; steady nutrition helps recovery'),
+        (14, 'Sleep architecture normalizes; cravings come in shorter spikes'),
+        (30, 'Dopamine transporter density begins visible recovery'),
+        (90, 'Motivation, focus, and pleasure in everyday life rebound'),
+        (180, 'Cognitive sharpness & emotional steadiness strengthen'),
+        (365, 'Sustained neurochemical repair & cardiovascular protection'),
+      ];
+    }
+    if (lower.contains('nicotine') || lower.contains('vape') || lower.contains('smok')) {
+      return const [
+        (1, 'Carbon monoxide clears; oxygen capacity improves'),
+        (3, 'Bronchial tubes relax, taste and smell sharpen'),
+        (7, 'Nicotine cleared from bloodstream; cilia reactivate'),
+        (14, 'Circulation improves and lung capacity rises up to 30%'),
+        (30, 'Cough & sinus congestion ease markedly'),
+        (90, 'Lung tissue & immune defenses measurably stronger'),
+        (180, 'Stress resilience improves without nicotine spikes'),
+        (365, 'Excess coronary heart disease risk cut roughly in half'),
+      ];
+    }
+    if (lower.contains('cannabis') || lower.contains('weed') || lower.contains('thc')) {
+      return const [
+        (1, 'Alertness clears; stay hydrated if appetite dips'),
+        (3, 'Dream recall & REM sleep rebound actively'),
+        (7, 'CB1 receptors begin resetting baseline calm'),
+        (14, 'Morning clarity improves; irritability eases'),
+        (30, 'CB1 receptor density largely restored; working memory sharper'),
+        (90, 'Sustained sleep quality and intrinsic motivation'),
+        (180, 'Steady emotional baseline across stress cycles'),
+        (365, 'One full year of clear-headed daily rhythm'),
+      ];
+    }
+    return const [
+      (1, 'First 24 hours: nervous system begins interrupting the cycle'),
+      (3, 'Early urgency peaks soften as new routines take hold'),
+      (7, 'Sleep and daily structure start stabilizing'),
+      (14, 'Urge triggers become more predictable and easier to surf'),
+      (30, 'New neural pathways strengthen through daily practice'),
+      (90, 'Emotional regulation and stress tolerance deepen'),
+      (180, 'Confidence in coping tools endures through hard days'),
+      (365, 'Full-year rhythm of steady recovery living'),
+    ];
+  }
 
   Timer? _tick;
 
@@ -186,11 +251,13 @@ class _SobrietyCounterScreenState extends State<SobrietyCounterScreen> {
             widget.database, counter.label, chip.label,
           );
           if (mounted) {
-            ScaffoldMessenger.of(context).showSnackBar(
+              ScaffoldMessenger.of(context).showSnackBar(
               SnackBar(
                 backgroundColor: Theme.of(context).colorScheme.surfaceContainer,
                 content: Text(
-                    '${counter.label}: ${chip.label} chip earned — companion celebrates!'),
+                  '${counter.label}: ${chip.label} chip earned — companion celebrates!',
+                  style: TextStyle(color: Theme.of(context).colorScheme.onSurface),
+                ),
               ),
             );
           }
@@ -200,37 +267,140 @@ class _SobrietyCounterScreenState extends State<SobrietyCounterScreen> {
   }
 
   Future<void> _resetCounter(Counter counter) async {
+    final priorStart = DateTime.fromMillisecondsSinceEpoch(counter.startDateTime);
+    final priorDays = DateTime.now().difference(priorStart).inDays.clamp(0, 99999);
+    final selectedHalts = <String>{};
+    final noteCtrl = TextEditingController();
+    const halts = ['Hungry', 'Angry', 'Lonely', 'Tired', 'Stress', 'Peer Pressure'];
+
     final confirmed = await showDialog<bool>(
       context: context,
-      builder: (dialogContext) => AlertDialog(
-        backgroundColor: Theme.of(context).colorScheme.surfaceContainer,
-        title: Text('Reset "${counter.label}"?', style: TextStyle(color: Theme.of(context).colorScheme.onSurface)),
-        content: Text(
-          'This starts a new Day One for this counter. Nothing is deleted — '
-          'every day you made still counts toward you.',
-          style: TextStyle(color: Theme.of(context).colorScheme.onSurfaceVariant),
+      builder: (dialogContext) => StatefulBuilder(
+        builder: (dialogContext, setDialog) => AlertDialog(
+          backgroundColor: Theme.of(context).colorScheme.surfaceContainer,
+          title: Text(
+            'New Day One for "${counter.label}"?',
+            style: TextStyle(color: Theme.of(context).colorScheme.onSurface),
+          ),
+          content: SingleChildScrollView(
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(
+                  'Nothing you learned in those $priorDays days is erased — your '
+                  'previous run is preserved in Journey History before resetting.',
+                  style: TextStyle(
+                    color: Theme.of(context).colorScheme.onSurfaceVariant,
+                    fontSize: 13,
+                  ),
+                ),
+                const SizedBox(height: 12),
+                Text(
+                  'What contributed right before? (optional)',
+                  style: TextStyle(
+                    color: Theme.of(context).colorScheme.onSurface,
+                    fontSize: 12,
+                    fontWeight: FontWeight.w600,
+                  ),
+                ),
+                const SizedBox(height: 6),
+                Wrap(
+                  spacing: 6,
+                  runSpacing: 6,
+                  children: [
+                    for (final h in halts)
+                      FilterChip(
+                        label: Text(h, style: const TextStyle(fontSize: 11)),
+                        selected: selectedHalts.contains(h),
+                        onSelected: (sel) => setDialog(() {
+                          if (sel) {
+                            selectedHalts.add(h);
+                          } else {
+                            selectedHalts.remove(h);
+                          }
+                        }),
+                      ),
+                  ],
+                ),
+                const SizedBox(height: 10),
+                TextField(
+                  controller: noteCtrl,
+                  maxLines: 2,
+                  style: TextStyle(
+                    color: Theme.of(context).colorScheme.onSurface,
+                    fontSize: 13,
+                  ),
+                  decoration: InputDecoration(
+                    labelText: 'Private lesson for next time (encrypted)',
+                    hintText: 'What will help earlier next time?',
+                    hintStyle: TextStyle(
+                      color: Theme.of(context).colorScheme.outline,
+                    ),
+                  ),
+                ),
+              ],
+            ),
+          ),
+          actions: [
+            TextButton(
+              onPressed: () => Navigator.pop(dialogContext, false),
+              child: Text(
+                'Keep going',
+                style: TextStyle(color: Theme.of(context).colorScheme.primary),
+              ),
+            ),
+            ElevatedButton(
+              style: ElevatedButton.styleFrom(
+                backgroundColor: Theme.of(context).colorScheme.error,
+              ),
+              onPressed: () => Navigator.pop(dialogContext, true),
+              child: Text(
+                'Save & Start Day One',
+                style: TextStyle(color: Theme.of(context).colorScheme.onError),
+              ),
+            ),
+          ],
         ),
-        actions: [
-          TextButton(
-            onPressed: () => Navigator.pop(dialogContext, false),
-            child: Text('Keep going', style: TextStyle(color: Theme.of(context).colorScheme.primary)),
-          ),
-          ElevatedButton(
-            style: ElevatedButton.styleFrom(backgroundColor: Theme.of(context).colorScheme.error),
-            onPressed: () => Navigator.pop(dialogContext, true),
-            child: Text('New Day One', style: TextStyle(color: Theme.of(context).colorScheme.onError)),
-          ),
-        ],
       ),
     );
+    final note = noteCtrl.text.trim();
+    noteCtrl.dispose();
+
     if (confirmed == true) {
-      await widget.database.updateCounterAnniversary(counter.id, DateTime.now());
+      String encryptedNote = '';
+      if (note.isNotEmpty) {
+        try {
+          final existing = await widget.database.getRecentJournals();
+          final key = await JournalCryptoService.loadMasterKey(
+            hasExistingEntries: existing.isNotEmpty,
+          );
+          encryptedNote = await JournalCryptoService.encrypt(note, key);
+        } catch (_) {}
+      }
+      final now = DateTime.now();
+      await widget.database.addCounterLapse(CounterLapseRow(
+        id: 'lapse_${now.millisecondsSinceEpoch}',
+        counterId: counter.id,
+        label: counter.label,
+        priorStartMs: counter.startDateTime,
+        lapseMs: now.millisecondsSinceEpoch,
+        priorDays: priorDays,
+        haltFlagsJson: jsonEncode(selectedHalts.toList()),
+        noteEncrypted: encryptedNote,
+      ));
+      try {
+        final prefs = await SharedPreferences.getInstance();
+        await prefs.remove('counter_chips_${counter.id}');
+      } catch (_) {}
+      await widget.database.updateCounterAnniversary(counter.id, now);
     }
   }
 
   void _showDetails(Counter counter) {
     final start = DateTime.fromMillisecondsSinceEpoch(counter.startDateTime);
     final elapsed = DateTime.now().difference(start);
+    final milestones = _milestonesForLabel(counter.label);
     showModalBottomSheet<void>(
       context: context,
       isScrollControlled: true,
@@ -239,7 +409,7 @@ class _SobrietyCounterScreenState extends State<SobrietyCounterScreen> {
         borderRadius: BorderRadius.vertical(top: Radius.circular(24)),
       ),
       builder: (sheetContext) => SafeArea(
-        child: Padding(
+        child: SingleChildScrollView(
           padding: const EdgeInsets.all(20),
           child: Column(
             mainAxisSize: MainAxisSize.min,
@@ -265,13 +435,13 @@ class _SobrietyCounterScreenState extends State<SobrietyCounterScreen> {
                         fontWeight: FontWeight.bold)),
               ],
               const SizedBox(height: 14),
-              Text('Your Body Is Healing',
+              Text('Your Body & Brain Are Healing',
                   style: TextStyle(
                       color: Theme.of(context).colorScheme.onSurface,
                       fontSize: 14,
                       fontWeight: FontWeight.w600)),
               const SizedBox(height: 6),
-              ..._healthMilestones.map((milestone) {
+              ...milestones.map((milestone) {
                 final reached = elapsed.inDays >= milestone.$1;
                 // Reached vs unreached was an icon plus a colour, so a screen
                 // reader read a flat list with no state at all.
@@ -306,7 +476,39 @@ class _SobrietyCounterScreenState extends State<SobrietyCounterScreen> {
                   ),
                 );
               }),
-              const SizedBox(height: 16),
+              const SizedBox(height: 12),
+              FutureBuilder<List<CounterLapseRow>>(
+                future: widget.database.getCounterLapses(counter.id),
+                builder: (context, lapseSnap) {
+                  final lapses = lapseSnap.data ?? const <CounterLapseRow>[];
+                  if (lapses.isEmpty) return const SizedBox.shrink();
+                  return Padding(
+                    padding: const EdgeInsets.only(bottom: 12),
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Text(
+                          'Preserved Milestones (${lapses.length} prior chapter${lapses.length == 1 ? '' : 's'})',
+                          style: TextStyle(
+                            color: Theme.of(context).colorScheme.onSurface,
+                            fontSize: 13,
+                            fontWeight: FontWeight.w600,
+                          ),
+                        ),
+                        const SizedBox(height: 4),
+                        for (final l in lapses.take(3))
+                          Text(
+                            '• ${l.priorDays} days carried forward (${DateTime.fromMillisecondsSinceEpoch(l.lapseMs).toLocal().toString().split(' ').first})',
+                            style: TextStyle(
+                              color: Theme.of(context).colorScheme.onSurfaceVariant,
+                              fontSize: 12,
+                            ),
+                          ),
+                      ],
+                    ),
+                  );
+                },
+              ),
               SizedBox(
                 width: double.infinity,
                 child: OutlinedButton.icon(

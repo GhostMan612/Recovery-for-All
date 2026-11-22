@@ -17,11 +17,15 @@ class ResourceViewerToolbar extends StatelessWidget
 
   final String host;
   final Future<void> Function()? onOpenExternal;
+  final bool? interactiveJs;
+  final VoidCallback? onToggleJs;
 
   const ResourceViewerToolbar({
     super.key,
     required this.host,
     this.onOpenExternal,
+    this.interactiveJs,
+    this.onToggleJs,
   });
 
   @override
@@ -50,6 +54,21 @@ class ResourceViewerToolbar extends StatelessWidget
                 ),
               ),
             ),
+            if (onToggleJs != null)
+              IconButton(
+                tooltip: (interactiveJs ?? false)
+                    ? 'Interactive mode ON (tap to disable scripts)'
+                    : 'Scripts OFF (tap for interactive directory)',
+                onPressed: onToggleJs,
+                icon: Icon(
+                  (interactiveJs ?? false)
+                      ? Icons.bolt
+                      : Icons.bolt_outlined,
+                  color: (interactiveJs ?? false)
+                      ? scheme.primary
+                      : scheme.onSurfaceVariant,
+                ),
+              ),
             // A disabled control keeps the row stable as the URL resolves, and
             // makes "nothing to escape to" visible rather than absent.
             IconButton(

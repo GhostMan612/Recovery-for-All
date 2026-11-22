@@ -6,9 +6,12 @@
 import 'dart:convert';
 
 import 'package:flutter/material.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
 
-import '../database/recovery_database.dart';
+import '../core/dashboard_providers.dart';
 import '../core/theme/app_colors.dart';
+import '../database/recovery_database.dart';
+import '../features/progression/application/metaprogression_service.dart';
 import '../services/recovery_pet_service.dart';
 
 class _Perk {
@@ -19,72 +22,105 @@ class _Perk {
   const _Perk(this.level, this.title, this.subtitle, this.icon);
 }
 
-class SkillTreeModal extends StatefulWidget {
+class SkillTreeModal extends ConsumerStatefulWidget {
   final RecoveryDatabase database;
   const SkillTreeModal({super.key, required this.database});
 
   @override
-  State<SkillTreeModal> createState() => _SkillTreeModalState();
+  ConsumerState<SkillTreeModal> createState() => _SkillTreeModalState();
 }
 
-class _SkillTreeModalState extends State<SkillTreeModal> {
+class _SkillTreeModalState extends ConsumerState<SkillTreeModal> {
   List<String> _paths = [];
-  RecoveryPet? _pet;
+  List<String> _values = [];
+  RecoveryPet? _fallbackPet;
   bool _loading = true;
 
   static const Map<String, Map<int, _Perk>> _perkMap = {
     '12-Step (AA/NA)': {
-      2: _Perk(2, 'Fellowship Aura', 'AA • Warm resonance at meetings', Icons.groups_rounded),
-      5: _Perk(5, 'Service Shield', 'AA • Deflects urge spikes when helping', Icons.shield_outlined),
-      8: _Perk(8, 'Twelvefold Crown', 'AA • Wisdom of the steps', Icons.emoji_events_outlined),
+      2: _Perk(2, 'Fellowship Aura', 'AA/NA • Warm resonance at meetings (+Heal)', Icons.groups_rounded),
+      5: _Perk(5, 'Service Shield', 'AA/NA • Deflects urge spikes when helping', Icons.shield_outlined),
+      8: _Perk(8, 'Twelvefold Crown', 'AA/NA • Wisdom of the steps', Icons.emoji_events_outlined),
     },
     'SMART Recovery': {
-      2: _Perk(2, 'CBT Spark', 'SMART • Reframe trigger', Icons.lightbulb_outline),
+      2: _Perk(2, 'CBT Spark', 'SMART • Reframe trigger (+Trial DMG)', Icons.lightbulb_outline),
       5: _Perk(5, 'CBT Deflector', 'SMART • Tool-based guard', Icons.security_outlined),
       8: _Perk(8, 'Rational Mastery', 'SMART • Master of balance', Icons.psychology_outlined),
     },
     'Recovery Dharma': {
-      2: _Perk(2, 'Mindful Glow', 'DHARMA • Breath-anchored calm', Icons.self_improvement_outlined),
+      2: _Perk(2, 'Mindful Glow', 'DHARMA • Breath-anchored calm (+Resolve)', Icons.self_improvement_outlined),
       5: _Perk(5, 'Equanimity Veil', 'DHARMA • Observe urges', Icons.spa_outlined),
       8: _Perk(8, 'Bodhi Light', 'DHARMA • Compassionate clarity', Icons.brightness_7_outlined),
     },
     'Wellbriety': {
-      2: _Perk(2, 'Medicine Wheel Bloom', 'Wellbriety • Four-direction balance', Icons.circle_outlined),
+      2: _Perk(2, 'Medicine Wheel Bloom', 'Wellbriety • Four-direction balance (+Resolve)', Icons.circle_outlined),
       5: _Perk(5, 'Ancestor Guard', 'Wellbriety • Grounded resilience', Icons.shield_moon_outlined),
       8: _Perk(8, 'White Bison Heart', 'Wellbriety • Sacred strength', Icons.favorite_outline),
     },
+    'Celebrate Recovery': {
+      2: _Perk(2, 'Grace Circle', 'CR • Fellowship encouragement (+Heal)', Icons.church_outlined),
+      5: _Perk(5, 'Principle Steadiness', 'CR • Daily inventory resolve', Icons.verified_outlined),
+      8: _Perk(8, 'Serenity Anchor', 'CR • Rooted in grace & truth', Icons.anchor),
+    },
+    'LifeRing (Secular)': {
+      2: _Perk(2, 'Sober Self Spark', 'LifeRing • Empowered rational resolve (+Trial DMG)', Icons.psychology_alt_outlined),
+      5: _Perk(5, 'How Was Your Week?', 'LifeRing • Weekly community momentum', Icons.calendar_today_outlined),
+      8: _Perk(8, 'Secular Horizon', 'LifeRing • Clarity & self-empowerment', Icons.explore_outlined),
+    },
+    'Women for Sobriety': {
+      2: _Perk(2, 'New Life Affirmation', 'WFS • Emotional & spiritual growth (+Resolve)', Icons.spa_outlined),
+      5: _Perk(5, 'Competent & Capable', 'WFS • Affirming healthy self-worth', Icons.favorite_border),
+      8: _Perk(8, 'Thirteen Statements', 'WFS • Joyful sober presence', Icons.auto_awesome),
+    },
     'Secular/Agnostic': {
-      2: _Perk(2, 'Evidence Lens', 'Secular • Clarity focus', Icons.science_outlined),
+      2: _Perk(2, 'Evidence Lens', 'Secular • Clarity focus (+Trial DMG)', Icons.science_outlined),
       5: _Perk(5, 'Logic Bulwark', 'Secular • Rational deflector', Icons.analytics_outlined),
       8: _Perk(8, 'Humanist Beacon', 'Secular • Self-directed path', Icons.explore_outlined),
     },
     'Therapy & CBT': {
-      2: _Perk(2, 'Grounding Sigil', 'Therapy • Halt check', Icons.health_and_safety_outlined),
+      2: _Perk(2, 'Grounding Sigil', 'Therapy • Halt check (+Trial DMG)', Icons.health_and_safety_outlined),
       5: _Perk(5, 'Resilience Frame', 'CBT • Re-story the urge', Icons.view_module_outlined),
       8: _Perk(8, 'Integration Crown', 'Therapy • Whole-self', Icons.hub_outlined),
     },
   };
 
   static const Map<int, _Perk> _genericPerks = {
-    1: _Perk(1, 'First Light', 'Awakening • Path begins', Icons.auto_awesome),
-    3: _Perk(3, 'Steady Step', 'Momentum • Daily check-ins', Icons.trending_up),
+    1: _Perk(1, 'First Light', 'Ember Seeker • Path begins (4 Trial slots)', Icons.auto_awesome),
+    3: _Perk(3, 'Steady Step', 'Unlocks Play Tape Forward in Trials', Icons.trending_up),
     4: _Perk(4, 'Kin Bond', 'Companion • Trust grows', Icons.pets_outlined),
+    5: _Perk(5, 'Lantern Bearer', 'Unlocks HALT Reset & 5th Trial slot', Icons.shield_outlined),
     6: _Perk(6, 'Fellowship Buff', 'QR Handshake • +50 XP', Icons.qr_code_scanner),
-    7: _Perk(7, 'Constellation Spark', 'Star • Memory etched', Icons.star_outline),
+    7: _Perk(7, 'Values Compass', 'Unlocks Values Compass in Trials', Icons.explore_outlined),
+    8: _Perk(8, 'Sponsor Call', 'Unlocks Sponsor Call in Trials', Icons.phone_in_talk_outlined),
     9: _Perk(9, 'Sovereign Trail', 'Veteran • Path mastery', Icons.military_tech_outlined),
-    10: _Perk(10, 'Luminary', 'Luminary • Light for others', Icons.wb_sunny_outlined),
+    10: _Perk(10, 'Horizon Keeper', 'Unlocks 6th Trial slot & Luminary rank', Icons.wb_sunny_outlined),
+    15: _Perk(15, 'North Star Steward', 'Mastery Rank IV • Steady compass for peers', Icons.stars_outlined),
+    20: _Perk(20, 'Constellation Guide', 'Mastery Rank V • Living proof small steps endure', Icons.nights_stay_outlined),
   };
 
   List<_Perk> _buildPerks() {
     final perks = <int, _Perk>{};
-    for (var i = 1; i <= 10; i++) {
-      if (_genericPerks.containsKey(i)) perks[i] = _genericPerks[i]!;
+    for (final entry in _genericPerks.entries) {
+      perks[entry.key] = entry.value;
     }
-    for (final path in _paths) {
-      final map = _perkMap[path];
-      if (map == null) continue;
-      for (final e in map.entries) {
-        perks[e.key] = e.value;
+    if (_paths.isNotEmpty) {
+      // Combine titles when multiple pathways share Lv 2/5/8 milestones.
+      for (final milestoneLevel in [2, 5, 8]) {
+        final matched = <_Perk>[];
+        for (final path in _paths) {
+          final p = _perkMap[path]?[milestoneLevel];
+          if (p != null) matched.add(p);
+        }
+        if (matched.length == 1) {
+          perks[milestoneLevel] = matched.first;
+        } else if (matched.length > 1) {
+          perks[milestoneLevel] = _Perk(
+            milestoneLevel,
+            matched.map((p) => p.title).join(' + '),
+            matched.map((p) => p.subtitle).join('\n'),
+            matched.first.icon,
+          );
+        }
       }
     }
     final sorted = perks.entries.toList()..sort((a, b) => a.key.compareTo(b.key));
@@ -99,18 +135,24 @@ class _SkillTreeModalState extends State<SkillTreeModal> {
 
   Future<void> _load() async {
     final profile = await widget.database.getProfile('active_user_profile');
-    final pet = await RecoveryPetService.ensureHatched();
+    final petRow = await widget.database.getPet(RecoveryPetService.defaultPetId);
     List<String> paths = [];
+    List<String> values = [];
     try {
       if (profile?.activePaths != null && profile!.activePaths.isNotEmpty) {
         final decoded = jsonDecode(profile.activePaths) as List;
         paths = decoded.map((e) => e.toString()).toList();
       }
+      if (profile?.personalityJson != null && profile!.personalityJson!.isNotEmpty) {
+        final pj = jsonDecode(profile.personalityJson!) as Map<String, dynamic>;
+        values = (pj['coreValues'] as List?)?.map((e) => e.toString()).toList() ?? const [];
+      }
     } catch (_) {}
     if (!mounted) return;
     setState(() {
       _paths = paths;
-      _pet = RecoveryPetService.evaluateLevel(pet);
+      _values = values;
+      _fallbackPet = petRow != null ? RecoveryPetService.petFromRow(petRow) : null;
       _loading = false;
     });
   }
@@ -118,8 +160,10 @@ class _SkillTreeModalState extends State<SkillTreeModal> {
   @override
   Widget build(BuildContext context) {
     final perks = _buildPerks();
-    final pet = _pet;
+    final livePet = ref.watch(dashboardDataProvider).pet ?? _fallbackPet;
+    final pet = livePet != null ? RecoveryPetService.evaluateLevel(livePet) : null;
     final level = pet?.pathLevel ?? 1;
+    final rank = MetaprogressionService.rankForLevel(level);
     return Container(
       decoration: BoxDecoration(color: Theme.of(context).colorScheme.surface, borderRadius: BorderRadius.vertical(top: Radius.circular(24))),
       padding: EdgeInsets.only(bottom: MediaQuery.of(context).viewInsets.bottom),
@@ -143,8 +187,14 @@ class _SkillTreeModalState extends State<SkillTreeModal> {
                     child: Column(
                       crossAxisAlignment: CrossAxisAlignment.start,
                       children: [
-                        Text('Skill Tree', style: TextStyle(color: Theme.of(context).colorScheme.onSurface, fontSize: 18, fontWeight: FontWeight.bold)),
-                        Text(_paths.isEmpty ? 'Your path' : _paths.join(' • '), style: TextStyle(color: Theme.of(context).colorScheme.onSurfaceVariant, fontSize: 12)),
+                        Text('Skill Tree · ${rank.title}', style: TextStyle(color: Theme.of(context).colorScheme.onSurface, fontSize: 18, fontWeight: FontWeight.bold)),
+                        Text(
+                          [
+                            _paths.isEmpty ? 'Your path' : _paths.join(' • '),
+                            if (_values.isNotEmpty) 'Values: ${_values.take(3).join(', ')}',
+                          ].join('\n'),
+                          style: TextStyle(color: Theme.of(context).colorScheme.onSurfaceVariant, fontSize: 12),
+                        ),
                       ],
                     ),
                   ),

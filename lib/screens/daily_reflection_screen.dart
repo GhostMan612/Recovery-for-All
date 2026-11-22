@@ -6,6 +6,8 @@
 import 'package:flutter/material.dart';
 import '../core/theme/app_colors.dart';
 import '../database/recovery_database.dart';
+import '../features/progression/application/recovery_action_coordinator.dart';
+import '../features/progression/domain/recovery_action.dart';
 import '../services/journal_crypto_service.dart';
 import '../services/journal_presentation_formatter.dart';
 
@@ -25,7 +27,7 @@ class _DailyReflectionScreenState extends State<DailyReflectionScreen> with Widg
   final TextEditingController _reflectionController = TextEditingController();
   final TextEditingController _pinController = TextEditingController();
   int _selectedMood = 3;
-  int _selectedGratitude = 0;
+  int _selectedGratitude = -1;
   List<String> _journalEntries = [];
   bool _isLoading = true;
   bool _isJournalLocked = false;
@@ -37,14 +39,14 @@ class _DailyReflectionScreenState extends State<DailyReflectionScreen> with Widg
   final List<Color> _moodColors = AppColors.moodScale;
 
   final List<String> _reflectionPrompts = [
+    'Morning Intention: How will I protect my recovery today?',
+    'Evening Inventory: Was I resentful, dishonest, afraid, or needing amends today?',
+    'HALT Check: Am I Hungry, Angry, Lonely, or Tired right now?',
+    'Craving Check: What triggered urges recently & how did I ride them out?',
     'What am I grateful for today?',
     'What challenge did I overcome?',
-    'How did I practice self-care today?',
-    'What progress did I make in my recovery?',
     'How did I show up for myself today?',
-    'What brought me joy today?',
     'How did I support someone else?',
-    'What am I proud of today?',
   ];
 
   @override
@@ -237,32 +239,74 @@ class _DailyReflectionScreenState extends State<DailyReflectionScreen> with Widg
     }
 
     try {
+      final prompt = (_selectedGratitude >= 0 &&
+              _selectedGratitude < _reflectionPrompts.length)
+          ? _reflectionPrompts[_selectedGratitude]
+          : null;
+      final formattedText = prompt != null ? '[$prompt]\n$text' : text;
       final entries = await widget.database.getRecentJournals();
       final masterKey = await JournalCryptoService.loadMasterKey(
         hasExistingEntries: entries.isNotEmpty,
       );
       final encryptedContent =
-          await JournalCryptoService.encrypt(text, masterKey);
+          await JournalCryptoService.encrypt(formattedText, masterKey);
 
+      final nowMs = DateTime.now().millisecondsSinceEpoch;
       final entry = JournalEntry(
-        id: DateTime.now().millisecondsSinceEpoch.toString(),
+        id: nowMs.toString(),
         contentEncrypted: encryptedContent,
-        moodRating: _selectedMood,
-        timestamp: DateTime.now().millisecondsSinceEpoch,
+        moodRating: (_selectedMood + 1).clamp(1, 5),
+        timestamp: nowMs,
         isSyncedToCloud: false,
       );
 
       await widget.database.addJournalEntry(entry);
 
+      var xpAwarded = 0;
+      var sparksAwarded = 0;
+      try {
+        final reward = await RecoveryActionCoordinator(
+          database: widget.database,
+          enableQuests: true,
+        ).processAction(RecoveryAction(
+          eventId: 'daily_reflection_$nowMs',
+          actionType: RecoveryActionType.journal,
+          createdAtUtcMs: nowMs,
+          origin: ActionOrigin.localUi,
+          proofTier: ProofTier.selfReported,
+          redactedMeta: const RedactedActionMeta(intentId: 'daily_reflection'),
+        ));
+        xpAwarded = reward.xpAwarded;
+        sparksAwarded = reward.sparksAwarded;
+      } catch (_) {}
+
       if (mounted) {
         setState(() {
           _reflectionController.clear();
           _selectedMood = 3;
-          _selectedGratitude = 0;
+          _selectedGratitude = -1;
         });
 
         ScaffoldMessenger.of(context).showSnackBar(
-          const SnackBar(content: Text('Reflection saved to your journal')),
+          SnackBar(
+            backgroundColor: Theme.of(context).colorScheme.surfaceContainer,
+            content: Wrap(
+              spacing: 4,
+              children: [
+                Text(
+                  'Reflection saved to your journal',
+                  style: TextStyle(color: Theme.of(context).colorScheme.onSurface),
+                ),
+                if (xpAwarded > 0)
+                  Text(
+                    '· +$sparksAwarded Sparks · +$xpAwarded XP',
+                    style: TextStyle(
+                      color: Theme.of(context).colorScheme.onSurfaceVariant,
+                    ),
+                  ),
+              ],
+            ),
+          ),
         );
 
         if (!_isJournalLocked) {
@@ -325,49 +369,67 @@ class _DailyReflectionScreenState extends State<DailyReflectionScreen> with Widg
                   mainAxisAlignment: MainAxisAlignment.spaceBetween,
                   children: List.generate(5, (index) {
                     final isSelected = _selectedMood == index;
-                    return Semantics(
-                      button: true,
-                      selected: isSelected,
-                      label: _moodLabels[index],
-                      child: GestureDetector(
-                        onTap: () {
-                          setState(() {
-                            _selectedMood = index;
-                          });
-                        },
-                        child: Container(
-                          width: 56,
-                          height: 56,
-                          decoration: BoxDecoration(
-                            color: isSelected
-                                ? _moodColors[index].withValues(alpha: 0.3)
-                                : Theme.of(context).colorScheme.surfaceContainer,
-                            border: Border.all(
-                              color: _moodColors[index],
-                              width: isSelected ? 2 : 1,
-                            ),
+                    return Expanded(
+                      child: Padding(
+                        padding: const EdgeInsets.symmetric(horizontal: 3),
+                        child: Semantics(
+                          button: true,
+                          selected: isSelected,
+                          label: _moodLabels[index],
+                          child: InkWell(
                             borderRadius: BorderRadius.circular(12),
-                          ),
-                          child: Column(
-                            mainAxisAlignment: MainAxisAlignment.center,
-                            children: [
-                              ExcludeSemantics(
-                                child: Text(
-                                  _getMoodEmoji(index),
-                                  style: const TextStyle(fontSize: 20),
-                                ),
+                            onTap: () {
+                              setState(() {
+                                _selectedMood = index;
+                              });
+                            },
+                            child: Container(
+                              constraints: const BoxConstraints(minHeight: 56),
+                              padding: const EdgeInsets.symmetric(
+                                horizontal: 4,
+                                vertical: 8,
                               ),
-                              if (isSelected)
-                                Text(
-                                  _moodLabels[index],
-                                  style: TextStyle(
-                                    color:
-                                        Theme.of(context).colorScheme.onSurface,
-                                    fontSize: 12,
-                                    fontWeight: FontWeight.bold,
-                                  ),
+                              decoration: BoxDecoration(
+                                color: isSelected
+                                    ? _moodColors[index].withValues(alpha: 0.25)
+                                    : Theme.of(context)
+                                        .colorScheme
+                                        .surfaceContainer,
+                                border: Border.all(
+                                  color: _moodColors[index],
+                                  width: isSelected ? 2 : 1,
                                 ),
-                            ],
+                                borderRadius: BorderRadius.circular(12),
+                              ),
+                              child: Column(
+                                mainAxisAlignment: MainAxisAlignment.center,
+                                children: [
+                                  ExcludeSemantics(
+                                    child: Icon(
+                                      _moodIconFor(index),
+                                      color: _moodColors[index],
+                                      size: 22,
+                                    ),
+                                  ),
+                                  const SizedBox(height: 2),
+                                  Text(
+                                    _moodLabels[index],
+                                    maxLines: 1,
+                                    overflow: TextOverflow.ellipsis,
+                                    textAlign: TextAlign.center,
+                                    style: TextStyle(
+                                      color: Theme.of(context)
+                                          .colorScheme
+                                          .onSurface,
+                                      fontSize: 11,
+                                      fontWeight: isSelected
+                                          ? FontWeight.bold
+                                          : FontWeight.normal,
+                                    ),
+                                  ),
+                                ],
+                              ),
+                            ),
                           ),
                         ),
                       ),
@@ -403,7 +465,7 @@ class _DailyReflectionScreenState extends State<DailyReflectionScreen> with Widg
                         selected: isSelected,
                         onSelected: (selected) {
                           setState(() {
-                            _selectedGratitude = index;
+                            _selectedGratitude = isSelected ? -1 : index;
                           });
                         },
                         backgroundColor: Theme.of(context).colorScheme.surfaceContainer,
@@ -633,8 +695,14 @@ class _DailyReflectionScreenState extends State<DailyReflectionScreen> with Widg
     );
   }
 
-  String _getMoodEmoji(int index) {
-    const emojis = ['\ud83d\ude22', '\ud83d\ude1e', '\ud83d\ude10', '\ud83d\ude0a', '\ud83d\ude04'];
-    return emojis[index];
+  IconData _moodIconFor(int index) {
+    const icons = [
+      Icons.sentiment_very_dissatisfied,
+      Icons.sentiment_dissatisfied,
+      Icons.sentiment_neutral,
+      Icons.sentiment_satisfied,
+      Icons.sentiment_very_satisfied,
+    ];
+    return icons[index.clamp(0, icons.length - 1)];
   }
 }

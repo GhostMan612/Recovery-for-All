@@ -9,6 +9,7 @@ import 'dart:convert';
 import 'package:flutter/material.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
+import '../core/resources/external_launch_helper.dart';
 import '../core/resources/resource_request.dart';
 import '../core/resources/resource_router.dart';
 import '../data/recovery_resources.dart';
@@ -132,7 +133,7 @@ class _CommunityResourcesScreenState extends State<CommunityResourcesScreen> {
           const SizedBox(width: 8),
           Text(section.name,
               style: TextStyle(
-                  color: Theme.of(context).colorScheme.onPrimary,
+                  color: Theme.of(context).colorScheme.onSurface,
                   fontSize: 16,
                   fontWeight: FontWeight.w600)),
         ]),
@@ -179,25 +180,45 @@ class _CommunityResourcesScreenState extends State<CommunityResourcesScreen> {
                               : Theme.of(context).colorScheme.onSurface,
                           fontSize: 15,
                           fontWeight: FontWeight.w600)),
-                  subtitle: Text(link.subtitle,
+                  subtitle: Text(
+                      dead
+                          ? '${link.subtitle} (last check failed)'
+                          : link.subtitle,
                       style: TextStyle(
                           color: Theme.of(context).colorScheme.onSurfaceVariant, fontSize: 12)),
-                  trailing: dead
-                      ? Icon(Icons.link_off,
-                          size: 18, color: Theme.of(context).colorScheme.onSurface.withValues(alpha: 0.24))
-                      : Icon(_resourceIcon(link.url),
-                          size: 18, color: Theme.of(context).colorScheme.onSurface.withValues(alpha: 0.38)),
-                  onTap: () {
-                    _open(link);
-                    if (dead) {
-                      ScaffoldMessenger.of(context).showSnackBar(
-                        const SnackBar(
-                            content: Text('This site may be down right '
-                                'now — the description above tells you '
-                                'what to search for.')),
-                      );
-                    }
-                  },
+                  trailing: Row(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      if (link.title == 'Indigenous Peoples Task Force')
+                        IconButton(
+                          tooltip: 'Call 612-870-1723',
+                          icon: Icon(Icons.phone_outlined,
+                              color: Theme.of(context).colorScheme.primary),
+                          onPressed: () => ExternalLaunchHelper.dialNumber(
+                            context,
+                            '6128701723',
+                            label: link.title,
+                          ),
+                        )
+                      else if (link.title == 'Native American Community Clinic')
+                        IconButton(
+                          tooltip: 'Call 612-872-8086',
+                          icon: Icon(Icons.phone_outlined,
+                              color: Theme.of(context).colorScheme.primary),
+                          onPressed: () => ExternalLaunchHelper.dialNumber(
+                            context,
+                            '6128728086',
+                            label: link.title,
+                          ),
+                        ),
+                      dead
+                          ? Icon(Icons.link_off,
+                              size: 18, color: Theme.of(context).colorScheme.onSurface.withValues(alpha: 0.24))
+                          : Icon(_resourceIcon(link.url),
+                              size: 18, color: Theme.of(context).colorScheme.onSurface.withValues(alpha: 0.38)),
+                    ],
+                  ),
+                  onTap: () => _open(link),
                 ),
               ),
             );
@@ -245,8 +266,8 @@ class _CommunityResourcesScreenState extends State<CommunityResourcesScreen> {
                         color: Theme.of(context).colorScheme.primary.withValues(alpha: 0.25)),
                   ),
                   child: Text(
-                    'Trusted organizations outside this app. Links open in '
-                    'your browser so content is always current.',
+                    'Trusted recovery organizations. Approved sources open inside the '
+                    'in-app viewer; external sites ask before leaving the app.',
                     style: TextStyle(color: Theme.of(context).colorScheme.onSurface,
                         fontSize: 13, height: 1.45),
                   ),
@@ -267,7 +288,7 @@ class _CommunityResourcesScreenState extends State<CommunityResourcesScreen> {
                               color: Theme.of(context).colorScheme.primary),
                           title: Text('Native Recovery Centers (in-app)',
                               style: TextStyle(
-                                  color: Theme.of(context).colorScheme.onPrimary,
+                                  color: Theme.of(context).colorScheme.onSurface,
                                   fontSize: 15,
                                   fontWeight: FontWeight.w600)),
                           subtitle: Text(

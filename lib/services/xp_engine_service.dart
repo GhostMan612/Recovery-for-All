@@ -112,7 +112,11 @@ class XpEngineService {
       // Read INSIDE the transaction. Reading outside and writing back the whole
       // row is what lost concurrent grants.
       final before = RecoveryPetService.petFromRow(row);
-      final withXp = before.copyWith(pathXp: before.pathXp + xp);
+      final withXp = before.copyWith(
+        pathXp: before.pathXp + xp,
+        bond: (before.bond + 2).clamp(0, 100),
+        lastFedAt: DateTime.now().millisecondsSinceEpoch,
+      );
       final next = RecoveryPetService.evaluateLevel(withXp);
       await db.upsertPet(RecoveryPetService.rowFromPet(next));
 
