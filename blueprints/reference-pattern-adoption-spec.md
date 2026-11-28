@@ -276,3 +276,28 @@ report; its findings are decompiled static source, not runtime behaviour.
 - The two APKs differ by signer identity and ABI, not app logic; static evidence
   does not establish an official upstream relationship. Do not treat the
   F-Droid build as authoritative for the author-signed one.
+
+## 9 · Final Fantasy VII cross-reference (2026-11-28) — no work order
+
+Source: `D:\rea\FinalFantasy7 [1.1.1]\DEEP_REA_REPORT.md`, static REA of
+`com.square_enix.android_googleplay.FFVII` 1.1.1 (code 1112). No APK was executed.
+
+- **No patterns adopted.** The report describes a license-gated Play Asset
+  Delivery startup, a GLES2/JNI shell around a PC engine port, optional Google
+  Drive saves, and hard-coded device workarounds. None of RP-01–RP-05 came from
+  it and no scope changes here.
+- **Cloud saves are not a model for RP-04.** The `jp.co.d4e.materialg.cloud.*`
+  package wraps Drive with `drive.file` / `drive.appdata` OAuth scopes and no
+  evidence of encryption. RFA's backup must stay inside the single SQLCipher
+  database and remain local-only until authorization; do not mirror this design.
+  It reinforces, rather than satisfies, the RP-04 gate.
+- **Backlog candidate, not a work order:** `extractNativeLibs=false`. RFA ships
+  ~135 MB of native `.so` files and its manifest does not declare this flag;
+  FF7 declares it. This could reduce install/disk cost on low-end devices, but
+  changing it requires 16 KB page-alignment verification, a SQLCipher/GGUF
+  native-load device check, and measurement before adoption. File it for a
+  future work order; do not flip the flag as a refactor side effect.
+- **Anti-patterns recorded, not copied:** a deprecated SHA1withDSA-1024 signing
+  key (RFA's invariant 14 already pins a strict release signing guard), and
+  long hard-coded device-model workarounds in `initGame()` (RFA's
+  `HardwareTierService` is capability-based). Keep those boundaries.
