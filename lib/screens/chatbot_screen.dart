@@ -19,6 +19,7 @@ import 'wellness_check_in_screen.dart';
 import 'worksheets_screen.dart';
 
 import '../database/recovery_database.dart';
+import '../features/coach/domain/coach_prompt_state.dart';
 import '../services/recovery_coach_service.dart';
 import '../services/coach_tflite_intent_service.dart';
 import '../services/gguf_inference_service.dart';
@@ -27,6 +28,7 @@ import '../services/ollama_service.dart';
 import '../services/recovery_pet_service.dart';
 import '../services/safety_guardrail_service.dart';
 import '../services/journal_crypto_service.dart';
+import '../widgets/coach_prompt_card.dart';
 import '../widgets/sos_hub_sheet.dart';
 
 class ChatbotScreen extends StatefulWidget {
@@ -266,6 +268,7 @@ $text
           'text': botText,
           'action': coachReply.action,
           'actionLabel': coachReply.actionLabel,
+          'prompt': coachReply.prompt,
           'saveText': text,
         });
         _isLoading = false;
@@ -481,6 +484,10 @@ $text
                       final isUser = message['sender'] == 'user';
                       final action = message['action'] as CoachActionType?;
                       final actionLabel = message['actionLabel'] as String?;
+                      final prompt = message['prompt'] as CoachPromptState?;
+                      final showPrompt = !isUser &&
+                          prompt != null &&
+                          !prompt.isPlain;
 
                       return Align(
                         alignment: isUser ? Alignment.centerRight : Alignment.centerLeft,
@@ -529,7 +536,15 @@ $text
                                     ),
                                   ),
                                 ),
-                              if (!isUser &&
+                              if (showPrompt)
+                                Padding(
+                                  padding: const EdgeInsets.only(top: 8),
+                                  child: CoachPromptCard(
+                                    state: prompt,
+                                    onAction: (chosen) => _runAction(chosen),
+                                  ),
+                                )
+                              else if (!isUser &&
                                   action != null &&
                                   action != CoachActionType.none &&
                                   actionLabel != null)

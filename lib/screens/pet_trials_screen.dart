@@ -16,8 +16,12 @@ import '../features/game/application/battle_session_service.dart';
 import '../features/game/data/battle_catalog.dart';
 import '../features/game/domain/battle_action.dart';
 import '../features/game/domain/battle_state.dart';
+import '../features/game/domain/daily_seed.dart';
+import '../features/game/domain/fx_pool.dart';
+import '../features/game/domain/hitstop_controller.dart';
 import '../features/progression/application/metaprogression_service.dart';
 import '../services/feedback_service.dart';
+import '../services/hardware_tier_service.dart';
 // Imported for the `RecoveryPet` TYPE only. This screen must not read pet
 // state from the service — see the class doc below — but the type is declared
 // there, and `dashboardDataProvider` hands back that same type.
@@ -27,11 +31,19 @@ import '../widgets/themed_background.dart' show appReduceMotion;
 import '../widgets/trial_monster_painter.dart';
 
 class _Pop {
-  final String text;
-  final Color color;
-  double y;
-  double opacity;
-  _Pop(this.text, this.color, this.y, this.opacity);
+  String text = '';
+  Color? color;
+  double y = 0;
+  double opacity = 1;
+
+  _Pop();
+
+  void reset() {
+    text = '';
+    color = null;
+    y = 0;
+    opacity = 1;
+  }
 }
 
 /// A `ConsumerStatefulWidget` on purpose. This screen used to be a plain
@@ -68,6 +80,15 @@ class _PetTrialsScreenState extends ConsumerState<PetTrialsScreen>
   double _shakeX = 0;
   double _lunge = 0;
   final List<_Pop> _pops = [];
+
+  // RP-03: fixed transient budget, recycled rather than allocated per hit.
+  static const int _fxPoolCapacity = 64;
+  late final FxPool<_Pop> _popPool = FxPool<_Pop>(
+    _fxPoolCapacity,
+    () => _Pop(),
+    (pop) => pop.reset(),
+  );
+  final HitstopController _hitstop = HitstopController();
   List<String> _activeLoadoutIds = BattleAction.defaultLoadoutIds;
   TrialBuildModifiers _buildModifiers = const TrialBuildModifiers();
   int _relicCount = 0;
@@ -229,7 +250,12 @@ class _PetTrialsScreenState extends ConsumerState<PetTrialsScreen>
   }
 
   void _spawnPop(String text, Color color) {
-    final pop = _Pop(text, color, 0, 1);
+    final pop = _popPool.acquire();
+    if (pop == null) return; // budget full: drop the transient, never allocate
+    pop.text = text;
+    pop.color = color;
+    pop.y = 0;
+    pop.opacity = 1;
     setState(() => _pops.add(pop));
     Future<void>.delayed(const Duration(milliseconds: 40), () {
       if (!mounted) return;
@@ -241,6 +267,7 @@ class _PetTrialsScreenState extends ConsumerState<PetTrialsScreen>
         pop.opacity = 0;
         _pops.remove(pop);
       });
+      _popPool.release(pop);
     });
   }
 
@@ -260,6 +287,19 @@ class _PetTrialsScreenState extends ConsumerState<PetTrialsScreen>
     if (mounted) setState(() => _lunge = 0);
   }
 
+  /// RP-03: freezes interaction for a few frames after an impact. Reduced
+  /// motion and low-end devices get zero frames; the controller itself is pure
+  /// and tick-driven so the frame counts are host-testable.
+  Future<void> _runHitstop(int frames) async {
+    if (appReduceMotion(context) || HardwareTierService.isLowEnd) return;
+    _hitstop.trigger(frames);
+    while (_hitstop.pending && mounted) {
+      await Future<void>.delayed(const Duration(milliseconds: 16));
+      _hitstop.tick();
+    }
+    _hitstop.reset();
+  }
+
   Future<void> _startBattle() async {
     final pet = _pet;
     if (pet == null || _busy) return;
@@ -267,6 +307,9 @@ class _PetTrialsScreenState extends ConsumerState<PetTrialsScreen>
 
     final db = ref.read(databaseProvider);
     final mods = await MetaprogressionService.computeBuildModifiers(db, pet: pet);
+    // RP-02: daily, install-scoped seed. Already persisted in BattleState JSON.
+    final salt = await loadOrCreateDailyTrialSalt();
+    final seed = dailyTrialSeed(date: DateTime.now(), installSalt: salt);
     final state = await BattleSessionService.startSession(
       db: db,
       petEnergy: pet.energy,
@@ -275,6 +318,7 @@ class _PetTrialsScreenState extends ConsumerState<PetTrialsScreen>
       difficulty: _selectedDifficulty,
       isQuietMode: _quietMode,
       modifiers: mods,
+      customSeed: seed,
     );
 
     if (!mounted) return;
@@ -292,6 +336,7 @@ class _PetTrialsScreenState extends ConsumerState<PetTrialsScreen>
     _busy = true;
 
     // Trigger visual/haptic feedback for player action
+    var didImpact = false;
     if (ability.type == BattleActionType.takeBreath) {
       _spawnPop('+2 Focus', Theme.of(context).colorScheme.primary);
       await FeedbackService.battleShield();
@@ -302,6 +347,7 @@ class _PetTrialsScreenState extends ConsumerState<PetTrialsScreen>
       );
       await FeedbackService.battleHeal();
     } else if (ability.minDamage > 0 && ability.shields) {
+      didImpact = true;
       _doLunge();
       _doFlash();
       _spawnPop('Strike + Shield!', Theme.of(context).colorScheme.primary);
@@ -320,11 +366,14 @@ class _PetTrialsScreenState extends ConsumerState<PetTrialsScreen>
     } else if (ability.isReflection) {
       _spawnPop('Mindful', Theme.of(context).colorScheme.primary);
     } else {
+      didImpact = true;
       _doLunge();
       _doFlash();
       _spawnPop('Hit!', Theme.of(context).colorScheme.primary);
       await FeedbackService.battleHit();
     }
+
+    if (didImpact) await _runHitstop(6);
 
     // Pure reducer evaluates turn and monster reaction
     final nextState = BattleSessionService.dispatch(battle, ability);
@@ -358,6 +407,7 @@ class _PetTrialsScreenState extends ConsumerState<PetTrialsScreen>
       if (nextState.shieldActive) {
         _spawnPop('Blocked', Theme.of(context).colorScheme.tertiary);
       } else {
+        await _runHitstop(4);
         _doShake();
         _doFlash();
       }
@@ -951,7 +1001,8 @@ class _PetTrialsScreenState extends ConsumerState<PetTrialsScreen>
                     child: Center(
                       child: Text(pop.text,
                           style: TextStyle(
-                              color: pop.color,
+                              color: pop.color ??
+                                  Theme.of(context).colorScheme.onSurface,
                               fontSize: 22,
                               fontWeight: FontWeight.w900,
                               shadows: [

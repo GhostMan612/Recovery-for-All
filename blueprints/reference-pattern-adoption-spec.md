@@ -9,6 +9,12 @@
 **Status:** `PLANNED` — documentation only. No code, no schema change, no cloud
 writes, no gates run, no ledger row advanced.
 **Date:** 2026-11-28
+**Implementation state:** RP-01, RP-02 and RP-03 are implemented in source.
+`flutter analyze` is clean, all 19 new host tests pass, and the colour/invariant
+gates pass. The full suite could not be confirmed green on this machine because
+`%TEMP%` ran out of disk space during `gguf_services_test.dart` and the resulting
+load cascaded into 30s timeouts; see `SPEC_IMPLEMENTATION_LEDGER.md`, where these
+work orders are `IMPLEMENTING`, not `VERIFIED`. RP-04 and RP-05 remain blocked.
 **Evidence base:** static, execution-free inspection of the local artifacts
 `C:\android\apk\everweave [0.11.5]` (Everweave `0.11.5`, `versionCode=83`,
 `com.endgame.everweave`) and `C:\android\apk\space-grunts` (Space Grunts Free

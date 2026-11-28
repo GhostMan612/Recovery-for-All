@@ -8,6 +8,7 @@
 import 'dart:convert';
 
 import '../database/recovery_database.dart';
+import '../features/coach/domain/coach_prompt_state.dart';
 import 'recovery_pet_service.dart';
 
 enum CoachIntent {
@@ -46,12 +47,17 @@ class CoachReply {
   final String? actionLabel;
   final bool isCrisis;
 
+  /// RP-01: structured prompt state rendered as a native card. Default is
+  /// `plain`, so every existing scripted reply keeps its current transcript.
+  final CoachPromptState prompt;
+
   const CoachReply({
     required this.intent,
     required this.message,
     this.action = CoachActionType.none,
     this.actionLabel,
     this.isCrisis = false,
+    this.prompt = CoachPromptState.none,
   });
 }
 
@@ -505,7 +511,7 @@ class RecoveryCoachService {
           actionLabel: 'Open SOS',
         );
       case CoachIntent.urge:
-        return const CoachReply(
+        return CoachReply(
           intent: CoachIntent.urge,
           message:
               'Urges rise and fall. Try: name the feeling, slow exhale for 60 seconds, '
@@ -513,32 +519,36 @@ class RecoveryCoachService {
               'You can log grounding to feed your companion without judgment.',
           action: CoachActionType.logGrounding,
           actionLabel: 'Log grounding',
+          prompt: CoachPromptState.forIntent(intent),
         );
       case CoachIntent.checkIn:
-        return const CoachReply(
+        return CoachReply(
           intent: CoachIntent.checkIn,
           message:
               'A short mood check-in helps your companion and keeps a gentle record of today. '
               'No perfect answers — honest is enough.',
           action: CoachActionType.suggestCheckIn,
           actionLabel: 'Check in',
+          prompt: CoachPromptState.forIntent(intent),
         );
       case CoachIntent.walk:
-        return const CoachReply(
+        return CoachReply(
           intent: CoachIntent.walk,
           message:
               'Movement counts even when it is small. A short walk can feed your companion Sparks. '
               'Log it when you are ready — no step counter required.',
           action: CoachActionType.suggestWalk,
           actionLabel: 'Log walk',
+          prompt: CoachPromptState.forIntent(intent),
         );
       case CoachIntent.gratitude:
-        return const CoachReply(
+        return CoachReply(
           intent: CoachIntent.gratitude,
           message:
               'One specific gratitude is enough: a person, a moment, a quiet win. '
               'Journal or Reflections can hold it offline on this device.',
           action: CoachActionType.none,
+          prompt: CoachPromptState.forIntent(intent),
         );
       case CoachIntent.appHelpPet:
         return const CoachReply(
