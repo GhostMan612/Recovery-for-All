@@ -251,3 +251,28 @@ command runs mid-plan. Docs-only changes do not advance any ledger row.
 - The code↔docs contradiction in §2 is deliberately left open here: resolving it
   requires a decision on whether the existing coordinator satisfies Phase 1,
   not a docs-only edit.
+
+## 8 · Doom / Freedoom cross-reference (2026-11-28) — no work order
+
+Source: `C:\android\apk\doom\DEEP_REA_REPORT.md`, a static REA comparison of two
+Freedoom `0.4.3` APKs (versionCodes 19 and 20). No APK was executed for that
+report; its findings are decompiled static source, not runtime behaviour.
+
+- **No patterns adopted.** Neither APK has a local database, cloud sync, typed
+  prompt states, an idempotent reward ledger, or a seeded daily PRNG. None of
+  RP-01–RP-05 came from this artifact, and nothing here changes their scope.
+- **Transferable idea considered and rejected:** v20 replaced a first-run
+  "copy assets, then restart after 10 s" hack with idempotent `copyAndUpdate()`
+  staging. RFA already stages offline content through its asset pipelines and
+  `TilePrefetch.prefetchPack` with no restart, so a second staging layer would
+  duplicate existing behaviour. Backlog note only — no implementation.
+- **Anti-pattern recorded, not copied:** v20 catches `UnsatisfiedLinkError`
+  during native library loading and continues into a live UI over a partially
+  loaded engine. RFA has no `System.loadLibrary` calls in Dart; the analogous
+  GGUF path (`lib/services/gguf_inference_service.dart:30–55`) catches load
+  failure, sets `_isLoaded = false` and returns `false`, leaving the scripted
+  coach as the floor. Keep that fail-closed degradation; never turn it into a
+  silent "model ready". No code change from this note.
+- The two APKs differ by signer identity and ABI, not app logic; static evidence
+  does not establish an official upstream relationship. Do not treat the
+  F-Droid build as authoritative for the author-signed one.
