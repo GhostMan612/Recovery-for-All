@@ -67,6 +67,7 @@ status here; their presence is not a delivery claim.
 | [Resource system](resource-system.md) `(local-only)` | `IMPLEMENTING` | `lib/core/resources` router, policy, and registry; link-health/tailoring partially present | `test/resource_link_health_http_test.dart`; `test/resource_viewer/resource_router_test.dart`; current `main` CI | Not release-verified as a complete resource system; the Resource Viewer is separately blocked. |
 | [GGUF deeper chat](gguf-feasibility.md) `(local-only)` | `PLANNED` | Deferred; no model-runtime delivery claim | None | 1 GB devices: never. The scripted coach remains the floor. |
 | [Roadmap v2](roadmap-v2.md) `(local-only)` | `PLANNED` | Tiered feature queue; individual items are tracked separately | None | A queue is not a delivery claim. |
+| [Reference-pattern adoption spec](reference-pattern-adoption-spec.md) | `PLANNED` | Docs-only: nine verified Everweave/Space Grunts patterns mapped to existing RFA code; five bounded work orders (RP-01–RP-05) | None — docs-only | No code, schema, cloud-write or status change. Phase A (RP-01/02) recommended; RP-04/05 blocked on authorization. Records that the "planned" reward ledger already exists in `lib/features/progression/`; contradiction left open. |
 
 ## Preserved local WIP (not on `main`)
 
