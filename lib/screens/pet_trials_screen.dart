@@ -10,12 +10,14 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 import '../core/dashboard_providers.dart';
+import '../core/motion/app_motion.dart';
 import '../core/providers.dart' show databaseProvider;
 import '../core/theme/app_colors.dart';
 import '../features/game/application/battle_session_service.dart';
 import '../features/game/data/battle_catalog.dart';
 import '../features/game/domain/battle_action.dart';
 import '../features/game/domain/battle_state.dart';
+import '../features/game/application/recovery_codex_service.dart';
 import '../features/game/domain/daily_seed.dart';
 import '../features/game/domain/fx_pool.dart';
 import '../features/game/domain/hitstop_controller.dart';
@@ -26,6 +28,9 @@ import '../services/hardware_tier_service.dart';
 // state from the service — see the class doc below — but the type is declared
 // there, and `dashboardDataProvider` hands back that same type.
 import '../services/recovery_pet_service.dart';
+import 'daily_scenario_screen.dart';
+import 'lantern_walk_screen.dart';
+import 'recovery_codex_screen.dart';
 import '../widgets/game_sprite_stage.dart';
 import '../widgets/themed_background.dart' show appReduceMotion;
 import '../widgets/trial_monster_painter.dart';
@@ -321,10 +326,14 @@ class _PetTrialsScreenState extends ConsumerState<PetTrialsScreen>
       customSeed: seed,
     );
 
+    final synergyBonus = BattleCatalog.totalSynergyDamageBonus(_activeLoadoutIds);
+    final hydratedState = state.copyWith(linkedSynergyBonus: synergyBonus);
+    await BattleSessionService.saveActiveSession(hydratedState);
+
     if (!mounted) return;
     setState(() {
       _buildModifiers = mods;
-      _battle = state;
+      _battle = hydratedState;
       _busy = false;
     });
   }
@@ -337,7 +346,18 @@ class _PetTrialsScreenState extends ConsumerState<PetTrialsScreen>
 
     // Trigger visual/haptic feedback for player action
     var didImpact = false;
-    if (ability.type == BattleActionType.takeBreath) {
+    if (ability.type == BattleActionType.mindfulScan) {
+      _spawnPop('Scanned! -15% DMG', Theme.of(context).colorScheme.tertiary);
+      await FeedbackService.codexScan();
+      RecoveryCodexService.markScanned(battle.monster.id);
+    } else if (ability.type == BattleActionType.clarityBreakthrough) {
+      didImpact = true;
+      _doLunge();
+      _doFlash();
+      _spawnPop('Clarity Breakthrough!',
+          Theme.of(context).colorScheme.primary);
+      await FeedbackService.claritySurge();
+    } else if (ability.type == BattleActionType.takeBreath) {
       _spawnPop('+2 Focus', Theme.of(context).colorScheme.primary);
       await FeedbackService.battleShield();
     } else if (ability.heals && ability.shields) {
@@ -429,6 +449,14 @@ class _PetTrialsScreenState extends ConsumerState<PetTrialsScreen>
             style: TextStyle(color: Theme.of(context).colorScheme.onSurface)),
         actions: [
           IconButton(
+            tooltip: 'Recovery Codex',
+            icon: const Icon(Icons.menu_book_outlined),
+            onPressed: () => Navigator.push(
+              context,
+              MaterialPageRoute(builder: (_) => const RecoveryCodexScreen()),
+            ),
+          ),
+          IconButton(
             tooltip: 'How Trials work',
             icon: Icon(Icons.help_outline, color: Theme.of(context).colorScheme.onSurface.withValues(alpha: 0.7)),
             onPressed: _showTutorialSheet,
@@ -442,6 +470,27 @@ class _PetTrialsScreenState extends ConsumerState<PetTrialsScreen>
               ? _buildLobby(pet)
               : _buildBattle(battle),
     );
+  }
+
+  List<Widget> _buildSynergyChips() {
+    final synergies =
+        BattleCatalog.computeLinkedPairSynergies(_activeLoadoutIds);
+    if (synergies.isEmpty) return const <Widget>[];
+    return <Widget>[
+      const SizedBox(height: 8),
+      Wrap(
+        spacing: 6,
+        runSpacing: 6,
+        children: [
+          for (final synergy in synergies)
+            Chip(
+              visualDensity: VisualDensity.compact,
+              label: Text(synergy.label,
+                  style: const TextStyle(fontSize: 11)),
+            ),
+        ],
+      ),
+    ];
   }
 
   Widget _buildLobby(RecoveryPet pet) {
@@ -622,6 +671,7 @@ class _PetTrialsScreenState extends ConsumerState<PetTrialsScreen>
                             }),
                         ],
                       ),
+                      ..._buildSynergyChips(),
                     ],
                   ),
                 ),
@@ -665,6 +715,38 @@ class _PetTrialsScreenState extends ConsumerState<PetTrialsScreen>
                       onPressed: _startBattle,
                     ),
                   ),
+                const SizedBox(height: 10),
+                SizedBox(
+                  width: double.infinity,
+                  height: 48,
+                  child: OutlinedButton.icon(
+                    icon: const Icon(Icons.psychology_alt_outlined),
+                    label: const Text('Daily Scenario & Urge Trap Training'),
+                    onPressed: () => Navigator.push(
+                      context,
+                      AppMotion.pageRoute(
+                        context,
+                        builder: (_) => const DailyScenarioScreen(),
+                      ),
+                    ),
+                  ),
+                ),
+                const SizedBox(height: 10),
+                SizedBox(
+                  width: double.infinity,
+                  height: 48,
+                  child: OutlinedButton.icon(
+                    icon: const Icon(Icons.grid_on_outlined),
+                    label: const Text('Lantern Walk (7x7 Mindful Grid)'),
+                    onPressed: () => Navigator.push(
+                      context,
+                      AppMotion.pageRoute(
+                        context,
+                        builder: (_) => const LanternWalkScreen(),
+                      ),
+                    ),
+                  ),
+                ),
               ],
             ),
           ),
@@ -681,6 +763,8 @@ class _PetTrialsScreenState extends ConsumerState<PetTrialsScreen>
       petLevel: pet?.pathLevelComputed ?? 1,
       abilitySlots: pet?.abilitySlots ?? 4,
       preferredIds: _activeLoadoutIds,
+      includeScan: !battle.monsterScanned,
+      clarityReady: battle.isClarityReady,
     );
 
     return Transform.translate(
@@ -787,6 +871,34 @@ class _PetTrialsScreenState extends ConsumerState<PetTrialsScreen>
                         minHeight: 8,
                         backgroundColor: Theme.of(context).colorScheme.outlineVariant,
                         color: Theme.of(context).colorScheme.tertiary,
+                      ),
+                    ),
+                  ),
+                  const SizedBox(height: 8),
+                  Row(
+                    mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                    children: [
+                      Text('Clarity Surge',
+                          style: TextStyle(
+                              color: Theme.of(context).colorScheme.onSurfaceVariant,
+                              fontSize: 11)),
+                      Text('${battle.claritySurge}%',
+                          style: TextStyle(
+                              color: Theme.of(context).colorScheme.secondary,
+                              fontSize: 11,
+                              fontWeight: FontWeight.bold)),
+                    ],
+                  ),
+                  const SizedBox(height: 4),
+                  ClipRRect(
+                    borderRadius: BorderRadius.circular(4),
+                    child: ExcludeSemantics(
+                      child: LinearProgressIndicator(
+                        value: battle.claritySurge / 100.0,
+                        minHeight: 6,
+                        backgroundColor:
+                            Theme.of(context).colorScheme.outlineVariant,
+                        color: Theme.of(context).colorScheme.secondary,
                       ),
                     ),
                   ),

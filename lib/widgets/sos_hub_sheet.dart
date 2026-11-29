@@ -13,6 +13,7 @@ import '../screens/craving_urge_screen.dart';
 import '../screens/harm_reduction_screen.dart';
 import '../screens/meeting_map_screen.dart';
 import '../screens/relapse_plan_screen.dart';
+import '../screens/tactical_playbook_screen.dart';
 import '../services/sos_notification_service.dart';
 
 /// Shared crisis & SOS modal hub used by Dashboard `_showSosSheet`, Coach crisis
@@ -233,6 +234,20 @@ class SosHubSheet extends StatelessWidget {
                     },
                     icon: const Icon(Icons.health_and_safety_outlined, size: 18),
                     label: const Text('Safety Plan'),
+                  ),
+                  OutlinedButton.icon(
+                    onPressed: () {
+                      Navigator.pop(context);
+                      Navigator.push(
+                        context,
+                        MaterialPageRoute(
+                          builder: (_) =>
+                              TacticalPlaybookScreen(database: database),
+                        ),
+                      );
+                    },
+                    icon: const Icon(Icons.assignment_turned_in_outlined, size: 18),
+                    label: const Text('Event Playbook'),
                   ),
                   OutlinedButton.icon(
                     onPressed: () {

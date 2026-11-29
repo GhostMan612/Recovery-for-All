@@ -19,13 +19,16 @@ class BattleRules {
     BattleAction action,
     math.Random rng,
   ) {
-    // Terminal sessions or non-player phases cannot accept actions
     if (state.isTerminal || state.phase != BattlePhase.playerTurn) {
       return state;
     }
 
-    // Negative focus or insufficient focus leaves state strictly unchanged
     if (state.focus < action.focusCost) {
+      return state;
+    }
+
+    if (action.type == BattleActionType.clarityBreakthrough &&
+        state.claritySurge < 100) {
       return state;
     }
 
@@ -35,13 +38,13 @@ class BattleRules {
       if (newLog.length > 25) newLog.removeLast();
     }
 
-    // 1. Deduct Focus
     var focus = math.max(0, state.focus - action.focusCost);
     var resolve = state.resolve;
     var shieldActive = state.shieldActive;
+    var claritySurge = state.claritySurge;
+    var monsterScanned = state.monsterScanned;
     var monster = state.monster;
 
-    // 2. Handle Escape
     if (action.isEscape) {
       log('You mindfully step back from the encounter.');
       return state.copyWith(
@@ -52,9 +55,8 @@ class BattleRules {
       );
     }
 
-    // 3. Handle Quiet Mode Reflection
     if (action.isReflection || state.isQuietMode) {
-      final dmg = 25;
+      const dmg = 25;
       final newHp = math.max(0, monster.currentHp - dmg);
       monster = monster.copyWith(currentHp: newHp);
       log('You reflect mindfully on the feeling without judgment.');
@@ -77,11 +79,45 @@ class BattleRules {
       );
     }
 
-    // 4. Handle Standard & Unlocked Recovery Tactical Actions
+    final attackBonus = state.bonusAttackDamage + state.linkedSynergyBonus;
     final healAmount = 15 + state.bonusHealAmount;
+
     if (action.type == BattleActionType.takeBreath) {
       focus = math.min(state.maxFocus, focus + 2);
       log('You breathe and center — Focus restored (+2).');
+    } else if (action.type == BattleActionType.mindfulScan) {
+      monsterScanned = true;
+      claritySurge = math.min(100, claritySurge + 15);
+      log(
+        'Visor Scan complete on ${monster.name}! Pressure softened by 15% '
+        'and Codex entry unlocked (+15% Clarity).',
+      );
+    } else if (action.type == BattleActionType.clarityBreakthrough) {
+      claritySurge = 0;
+      shieldActive = true;
+      final breakHeal = 18 + state.bonusHealAmount;
+      resolve = math.min(state.maxResolve, resolve + breakHeal);
+      final dmg = 32 + attackBonus;
+      final newHp = math.max(0, monster.currentHp - dmg);
+      monster = monster.copyWith(currentHp: newHp);
+      log(
+        'Clarity Breakthrough! Dealt $dmg DMG, restored +$breakHeal Resolve, '
+        'and raised Grounding Shield!',
+      );
+      if (newHp <= 0) {
+        log('The ${monster.name} fades. Clarity won the moment.');
+        return state.copyWith(
+          phase: BattlePhase.victory,
+          monster: monster,
+          focus: focus,
+          shieldActive: shieldActive,
+          resolve: resolve,
+          claritySurge: claritySurge,
+          monsterScanned: monsterScanned,
+          battleLog: newLog,
+          lastOutcomeMessage: 'Broke through the wave with full clarity.',
+        );
+      }
     } else if (action.type == BattleActionType.haltReset) {
       final haltHeal = 12 + state.bonusHealAmount;
       resolve = math.min(state.maxResolve, resolve + haltHeal);
@@ -92,7 +128,7 @@ class BattleRules {
       final base = spread > 0
           ? action.minDamage + rng.nextInt(spread + 1)
           : action.minDamage;
-      final dmg = base + state.bonusAttackDamage;
+      final dmg = base + attackBonus;
       final newHp = math.max(0, monster.currentHp - dmg);
       monster = monster.copyWith(currentHp: newHp);
       shieldActive = true;
@@ -105,6 +141,8 @@ class BattleRules {
           focus: focus,
           shieldActive: shieldActive,
           resolve: resolve,
+          claritySurge: claritySurge,
+          monsterScanned: monsterScanned,
           battleLog: newLog,
           lastOutcomeMessage: 'Stood your ground and cleared the hurdle.',
         );
@@ -120,7 +158,7 @@ class BattleRules {
       final base = spread > 0
           ? action.minDamage + rng.nextInt(spread + 1)
           : action.minDamage;
-      final dmg = base + state.bonusAttackDamage;
+      final dmg = base + attackBonus;
       final newHp = math.max(0, monster.currentHp - dmg);
       monster = monster.copyWith(currentHp: newHp);
       log('${action.name} deals $dmg damage!');
@@ -133,13 +171,15 @@ class BattleRules {
           focus: focus,
           shieldActive: shieldActive,
           resolve: resolve,
+          claritySurge: claritySurge,
+          monsterScanned: monsterScanned,
           battleLog: newLog,
           lastOutcomeMessage: 'Stood your ground and cleared the hurdle.',
         );
       }
     }
 
-    // 5. Enemy Turn (Deterministic via injected RNG)
+    // 5. Enemy Turn (Deterministic via injected RNG + Scan Mitigation + Clarity Surge)
     if (monster.heals && rng.nextBool()) {
       final heal = 5 + rng.nextInt(4);
       final newHp = math.min(monster.maxHp, monster.currentHp + heal);
@@ -151,17 +191,23 @@ class BattleRules {
           ? monster.minDamage + rng.nextInt(spread + 1)
           : monster.minDamage;
 
+      if (monsterScanned) {
+        dmg = (dmg * 0.85).round().clamp(1, 999);
+      }
+
       if (shieldActive) {
         dmg = (dmg * 0.3).round();
         shieldActive = false;
+        claritySurge = math.min(100, claritySurge + 10);
         log('Grounding Shield absorbed most of the hit! ($dmg taken)');
       } else {
+        final gain = (dmg * 4).clamp(12, 45);
+        claritySurge = math.min(100, claritySurge + gain);
         log('${monster.name} deals $dmg damage.');
       }
       resolve = math.max(0, resolve - dmg);
     }
 
-    // 6. Check Player Defeat / Learned Exit
     if (resolve <= 0) {
       log('The ${monster.name} retreats. Your companion learned something.');
       return state.copyWith(
@@ -170,12 +216,13 @@ class BattleRules {
         monster: monster,
         focus: focus,
         shieldActive: shieldActive,
+        claritySurge: claritySurge,
+        monsterScanned: monsterScanned,
         battleLog: newLog,
         lastOutcomeMessage: 'Your companion learned something valuable.',
       );
     }
 
-    // 7. End of round focus replenishment
     focus = math.min(state.maxFocus, focus + 1);
 
     return state.copyWith(
@@ -184,6 +231,8 @@ class BattleRules {
       resolve: resolve,
       focus: focus,
       shieldActive: shieldActive,
+      claritySurge: claritySurge,
+      monsterScanned: monsterScanned,
       monster: monster,
       battleLog: newLog,
     );

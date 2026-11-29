@@ -8,7 +8,17 @@ import '../../../../widgets/trial_monster_painter.dart';
 import '../domain/battle_action.dart';
 import '../domain/battle_state.dart';
 
-/// Catalog of monsters, coping hurdles, and balancing parameters.
+class LinkedSkillSynergy {
+  final String label;
+  final int bonusDamage;
+
+  const LinkedSkillSynergy({
+    required this.label,
+    required this.bonusDamage,
+  });
+}
+
+/// Catalog of monsters, coping hurdles, linked skill pairs, and balancing params.
 class BattleCatalog {
   static const BattleMonster cravingWraith = BattleMonster(
     id: 'craving_wraith',
@@ -51,14 +61,50 @@ class BattleCatalog {
     maxDamage: 13,
   );
 
-  /// Standard monster pool.
   static const List<BattleMonster> standardPool = [
     cravingWraith,
     triggerHound,
     isolationFog,
   ];
 
-  /// Adjusts monster stats based on user-chosen difficulty.
+  /// FF7 Materia-inspired linked skill pair synergies from active loadout IDs.
+  static List<LinkedSkillSynergy> computeLinkedPairSynergies(
+    List<String> loadoutIds,
+  ) {
+    final equipped = loadoutIds.toSet();
+    final pairs = <LinkedSkillSynergy>[];
+    if (equipped.contains('groundingShield') &&
+        (equipped.contains('playTapeForward') ||
+            equipped.contains('stepStrike'))) {
+      pairs.add(const LinkedSkillSynergy(
+        label: 'Anchored Foresight (+2 DMG)',
+        bonusDamage: 2,
+      ));
+    }
+    if (equipped.contains('gratitudeHeal') &&
+        equipped.contains('meetingRally')) {
+      pairs.add(const LinkedSkillSynergy(
+        label: 'Fellowship Warmth (+2 DMG)',
+        bonusDamage: 2,
+      ));
+    }
+    if (equipped.contains('haltReset') && equipped.contains('sponsorShield')) {
+      pairs.add(const LinkedSkillSynergy(
+        label: 'Supported Reset (+3 DMG)',
+        bonusDamage: 3,
+      ));
+    }
+    return pairs;
+  }
+
+  static int totalSynergyDamageBonus(List<String> loadoutIds) {
+    var total = 0;
+    for (final s in computeLinkedPairSynergies(loadoutIds)) {
+      total += s.bonusDamage;
+    }
+    return total;
+  }
+
   static BattleMonster configureMonster(
     BattleMonster base,
     BattleDifficulty difficulty,
@@ -89,7 +135,6 @@ class BattleCatalog {
     }
   }
 
-  /// Calculates initial Focus based on difficulty.
   static int initialFocus(BattleDifficulty difficulty) {
     switch (difficulty) {
       case BattleDifficulty.guided:
@@ -100,7 +145,6 @@ class BattleCatalog {
     }
   }
 
-  /// Available actions for a battle session.
   static List<BattleAction> actionsForSession({required bool isQuietMode}) {
     if (isQuietMode) {
       return const [
@@ -112,14 +156,13 @@ class BattleCatalog {
     return BattleAction.standardDeck;
   }
 
-  /// Resolves the active BattleAction deck for a player, combining always-on
-  /// core moves (`Take a Breath`, `Peaceful Retreat`) with up to `abilitySlots`
-  /// unlocked customizable recovery skills.
   static List<BattleAction> resolveCombatDeck({
     required bool isQuietMode,
     required int petLevel,
     required int abilitySlots,
     List<String> preferredIds = const [],
+    bool includeScan = false,
+    bool clarityReady = false,
   }) {
     if (isQuietMode) {
       return actionsForSession(isQuietMode: true);
@@ -150,7 +193,9 @@ class BattleCatalog {
       }
     }
     return [
+      if (clarityReady) BattleAction.clarityBreakthrough,
       BattleAction.takeBreath,
+      if (includeScan) BattleAction.mindfulScan,
       ...chosen,
       BattleAction.peacefulRetreat,
     ];

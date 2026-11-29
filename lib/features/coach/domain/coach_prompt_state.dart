@@ -68,6 +68,63 @@ class CoachPromptState {
 
   bool get isPlain => kind == CoachPromptKind.plain;
 
+  /// Hydrates specialized prompt cards for deep skill guidance topics
+  /// (e.g. `urge_surf`, `relapse_plan`, `trial_prep`). Fails closed to [none]
+  /// if any crisis keyword appears or the context is unrecognized.
+  static CoachPromptState forSkillContext(String topic) {
+    final normalized = topic.trim().toLowerCase();
+    if (normalized.contains('crisis') ||
+        normalized.contains('suicide') ||
+        normalized.contains('overdose') ||
+        normalized.contains('harm')) {
+      return none;
+    }
+    if (normalized.contains('urge') || normalized.contains('crav')) {
+      return const CoachPromptState._(
+        kind: CoachPromptKind.urgeSurfing,
+        title: 'Ride the 15-minute urge wave',
+        body: 'Notice where the sensation sits in your body without fighting it. '
+            'Open the wave timer or review your encrypted playbook.',
+        options: <CoachPromptOption>[
+          CoachPromptOption(
+            id: 'skill_urge_timer',
+            label: 'Start Urge Surf',
+            action: CoachActionType.openCravingSurf,
+          ),
+          CoachPromptOption(
+            id: 'skill_relapse_plan',
+            label: 'Safety Plan',
+            action: CoachActionType.openRelapsePlan,
+          ),
+        ],
+      );
+    }
+    if (normalized.contains('trial') ||
+        normalized.contains('scenario') ||
+        normalized.contains('resilience') ||
+        normalized.contains('play the tape')) {
+      return const CoachPromptState._(
+        kind: CoachPromptKind.trialRoll,
+        title: 'Practice a steady response',
+        body: 'Preparation gives you real-world leverage before a hard hour hits. '
+            'Review CBT tools or enter your safety playbook.',
+        options: <CoachPromptOption>[
+          CoachPromptOption(
+            id: 'skill_worksheets',
+            label: 'CBT Tools',
+            action: CoachActionType.openWorksheets,
+          ),
+          CoachPromptOption(
+            id: 'skill_meetings',
+            label: 'Find a Meeting',
+            action: CoachActionType.openMeetings,
+          ),
+        ],
+      );
+    }
+    return none;
+  }
+
   /// Maps a scripted intent to a prompt state. Unknown and crisis intents fall
   /// back to [none] rather than inventing a card — a crisis reply must never
   /// be buried under-structured choices.

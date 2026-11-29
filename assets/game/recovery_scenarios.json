@@ -1,0 +1,303 @@
+{
+  "balance": {
+    "repeatWeight": 0.35,
+    "lastShownWeight": 0.30,
+    "cardsPerRound": 6,
+    "threeStarThreshold": 0.85,
+    "twoStarThreshold": 0.65
+  },
+  "dailyModifiers": [
+    {
+      "id": "payday_friday",
+      "name": "Payday Friday",
+      "headline": "Fresh balance in the account and Friday evening noise.",
+      "focusTip": "Route funds early or carry only what you need for groceries and transit."
+    },
+    {
+      "id": "halt_crosswind",
+      "name": "HALT Crosswind",
+      "headline": "Skipped lunch and poor sleep raise baseline craving sensitivity.",
+      "focusTip": "Feed the body and drop one optional errand before making big decisions."
+    },
+    {
+      "id": "quiet_sunday",
+      "name": "Unstructured Sunday",
+      "headline": "Open, unscheduled hours leave extra room for wandering thoughts.",
+      "focusTip": "Anchor two simple timestamps today: one call and one outdoor walk."
+    },
+    {
+      "id": "anniversary_echo",
+      "name": "Memory Echo",
+      "headline": "A familiar song, street, or season stirs old emotional associations.",
+      "focusTip": "Notice the feeling as weather passing through rather than an instruction."
+    },
+    {
+      "id": "social_invitation",
+      "name": "Social Gathering",
+      "headline": "People you care about gather where old habits used to be normal.",
+      "focusTip": "Keep your own transport and an exit sentence ready before walking in."
+    },
+    {
+      "id": "sleep_debt_fog",
+      "name": "Sleep-Debt Fog",
+      "headline": "Fatigue narrows patience and makes shortcuts look kinder than they are.",
+      "focusTip": "Postpone hard conversations until tomorrow morning when clarity returns."
+    },
+    {
+      "id": "clear_morning",
+      "name": "Clear Horizon",
+      "headline": "Steady mood today — ideal for storing tools while waves are calm.",
+      "focusTip": "Update one line in your Safety Plan while your thinking is sharp."
+    },
+    {
+      "id": "midweek_grind",
+      "name": "Midweek Friction",
+      "headline": "Small frustrations accumulate across work, transit, and bills.",
+      "focusTip": "Take three slow physiological sighs between tasks to reset your baseline."
+    }
+  ],
+  "dilemmas": [
+    {
+      "id": "old_contact_text",
+      "format": "TEXT MESSAGE · 21:15",
+      "title": "The Late Check-In",
+      "prompt": "Someone from your old using circle texts: 'Passing by your neighborhood in 20 minutes, come hang out just for a bit.'",
+      "choiceA": {
+        "label": "Reply 'Just heading to sleep' and mute the thread",
+        "outcome": "Your pulse drops within five minutes. You protected tonight without turning it into an argument.",
+        "followUp": "Tomorrow morning starts with zero regret and full energy."
+      },
+      "choiceB": {
+        "label": "Reply 'Maybe, who else is there?' to keep the door open",
+        "outcome": "Curiosity turns into negotiation for the next hour, draining your focus before bed.",
+        "followUp": "Notice how ambiguity invites bargaining — clarity is kinder to your nervous system."
+      }
+    },
+    {
+      "id": "friday_detour",
+      "format": "COMMUTE · 17:20",
+      "title": "The Familiar Exit",
+      "prompt": "It has been an exhausting week and traffic slows right beside an old liquor store or spot you used to stop at.",
+      "choiceA": {
+        "label": "Take the next well-lit street and call a safe contact hands-free",
+        "outcome": "Changing physical cues breaks the autopilot loop immediately.",
+        "followUp": "You gave your brain proof that fatigue does not require an old exit."
+      },
+      "choiceB": {
+        "label": "Tell yourself you are only stopping for a soda or snack",
+        "outcome": "Walking into a high-cue room spikes cravings unnecessarily, even if you leave empty-handed.",
+        "followUp": "Environmental boundaries beat raw willpower every day of the week."
+      }
+    },
+    {
+      "id": "celebration_pressure",
+      "format": "FAMILY DINNER · 19:40",
+      "title": "One Toast Won't Hurt?",
+      "prompt": "A cousin raises glasses and insists: 'Come on, it's a special night — just hold one so it isn't awkward.'",
+      "choiceA": {
+        "label": "Keep sparkling water in your hand and say 'I'm good with this, happy for you!'",
+        "outcome": "The moment passes in four seconds. Nobody cares nearly as much as the urge predicted.",
+        "followUp": "Having a drink already in your hand prevents 90% of offers."
+      },
+      "choiceB": {
+        "label": "Explain your entire medical/recovery history at the table",
+        "outcome": "Over-explaining drains you and invites unsolicited advice during dinner.",
+        "followUp": "Short, warm boundaries keep your privacy intact."
+      }
+    },
+    {
+      "id": "paws_anhedonia",
+      "format": "QUIET EVENING · PAWS WAVE",
+      "title": "Nothing Feels Fun Yet",
+      "prompt": "Two weeks clear, every hobby feels muted and gray. A voice whispers: 'What is the point if sober life feels this flat?'",
+      "choiceA": {
+        "label": "Name it 'Post-Acute Withdrawal healing' and do a 10-minute gentle walk",
+        "outcome": "Naming dopamine receptor recalibration removes the panic. Flatness softens slightly.",
+        "followUp": "Flat days are temporary biology repairing itself, not a permanent forecast."
+      },
+      "choiceB": {
+        "label": "Isolate in the dark and scroll until 2:00 AM",
+        "outcome": "Exhaustion deepens tomorrow's fog and lowers resilience.",
+        "followUp": "Small sensory shifts (warm shower, light meal, short walk) work better than waiting for motivation."
+      }
+    },
+    {
+      "id": "unexpected_cash",
+      "format": "BANK ALERT · 13:05",
+      "title": "Surplus Refund",
+      "prompt": "An unexpected refund hits your account. Immediately your mind maps out how nobody would notice if a little disappeared.",
+      "choiceA": {
+        "label": "Move it to savings/bills right now and treat yourself to a safe meal or coffee",
+        "outcome": "Securing the surplus removes secret bargaining while still honoring a real reward.",
+        "followUp": "Recovery works better when rewards stay visible and guilt-free."
+      },
+      "choiceB": {
+        "label": "Withdraw cash 'just to carry in your wallet'",
+        "outcome": "Unallocated cash lowers friction during a weak five-minute window later tonight.",
+        "followUp": "Reducing pocket cash friction is practical harm-prevention."
+      }
+    },
+    {
+      "id": "argument_spiral",
+      "format": "CONFLICT · 16:10",
+      "title": "Burned by Unfair Blame",
+      "prompt": "Someone snaps at you unfairly. Anger tightens your chest and says: 'They deserve to watch me spiral — then they will care.'",
+      "choiceA": {
+        "label": "Step outside for cold air and play the tape 24 hours forward",
+        "outcome": "You realize drinking/using hurts you, not the person who snapped.",
+        "followUp": "Staying steady preserves your self-respect when someone else loses theirs."
+      },
+      "choiceB": {
+        "label": "Fire back an impulsive message right away",
+        "outcome": "Escalation keeps adrenaline surging for hours.",
+        "followUp": "A 15-minute pause turns reaction into choice."
+      }
+    },
+    {
+      "id": "good_day_complacency",
+      "format": "MORNING CHECK · DAY 21",
+      "title": "Feeling Fixed Too Soon",
+      "prompt": "You slept great and haven't had a craving in four days. A thought says: 'You are totally cured — no need for meetings or check-ins this week.'",
+      "choiceA": {
+        "label": "Keep one lightweight routine today while energy is high",
+        "outcome": "Maintenance while feeling good feels effortless instead of heavy.",
+        "followUp": "The roof is easiest to check while the sun is out."
+      },
+      "choiceB": {
+        "label": "Drop every support habit all at once",
+        "outcome": "When a surprise stressor arrives next Tuesday, your safety net is offline.",
+        "followUp": "Consistency beats intensity — one 2-minute check-in keeps the net warm."
+      }
+    },
+    {
+      "id": "pharmacy_anxiety",
+      "format": "CLINIC WAITING ROOM · 10:30",
+      "title": "Honest Medical Disclosure",
+      "prompt": "A clinician asks about current substances and sleep medication before prescribing something new.",
+      "choiceA": {
+        "label": "Share honestly so they can keep interactions safe",
+        "outcome": "Your care team chooses safer options without accidental triggers or interactions.",
+        "followUp": "Medical candor protects your body — clinicians work for your survival."
+      },
+      "choiceB": {
+        "label": "Hide it out of embarrassment",
+        "outcome": "Hidden interactions or unhelpful prescriptions create avoidable risk.",
+        "followUp": "Shame thrives in secrecy; factual honesty gets better care."
+      }
+    }
+  ],
+  "trapCards": [
+    {
+      "id": "trap_control_test",
+      "statement": "Having just one tonight will prove I finally have willpower over it.",
+      "isTrap": true,
+      "category": "Euphoric Recall / Testing",
+      "reframe": "Using to test control reactivates the exact reward pathway you are resting. True control is not needing to run the test."
+    },
+    {
+      "id": "truth_wave_peak",
+      "statement": "Most intense physical cravings peak and fade within 15 to 20 minutes if I do not feed them.",
+      "isTrap": false,
+      "category": "Neurobiology",
+      "reframe": "Urges behave like ocean waves — rising sharply, cresting, and subsiding without requiring action."
+    },
+    {
+      "id": "trap_all_or_nothing",
+      "statement": "I felt a strong craving today, so all my weeks of effort meant nothing.",
+      "isTrap": true,
+      "category": "All-or-Nothing Thinking",
+      "reframe": "A craving is an automatic conditioned signal, not a failure or relapse. Surviving an urge strengthens recovery muscle."
+    },
+    {
+      "id": "truth_progress_not_perfection",
+      "statement": "If a slip happens, returning to support the same day cuts harm far more than giving up in shame.",
+      "isTrap": false,
+      "category": "Compassion & Harm Reduction",
+      "reframe": "Progress is cumulative. Every clear hour, honest call, and safe meal still counts."
+    },
+    {
+      "id": "trap_deserve_reward",
+      "statement": "I worked so hard all month — I deserve one wild escape night without consequences.",
+      "isTrap": true,
+      "category": "Bargaining",
+      "reframe": "Your body deserves real rest and joy, not borrowing tomorrow's anxiety and hangover at high interest."
+    },
+    {
+      "id": "truth_halt",
+      "statement": "Checking Hunger, Anger, Loneliness, and Tiredness often solves half the intensity behind a sudden urge.",
+      "isTrap": false,
+      "category": "HALT Awareness",
+      "reframe": "The brain often mislabels low blood sugar or exhaustion as an urge for quick dopamine."
+    },
+    {
+      "id": "trap_only_positive_memory",
+      "statement": "Remember how warm and relaxed the first twenty minutes used to feel?",
+      "isTrap": true,
+      "category": "Euphoric Recall",
+      "reframe": "Euphoric recall crops out the next morning, the cost, and the numbness. Play the whole tape to the end."
+    },
+    {
+      "id": "truth_environment",
+      "statement": "Leaving a triggering room five minutes early is a smart tactical move, not weakness.",
+      "isTrap": false,
+      "category": "Environmental Control",
+      "reframe": "Changing your physical surroundings drops cue-driven cravings faster than silent endurance."
+    },
+    {
+      "id": "trap_burden_sponsor",
+      "statement": "Calling my sponsor or peer support at 9 PM would annoy them and prove I am weak.",
+      "isTrap": true,
+      "category": "Isolation Myth",
+      "reframe": "Peers in recovery want the call — helping someone through a tough hour strengthens their recovery too."
+    },
+    {
+      "id": "truth_paws",
+      "statement": "Mood swings and brain fog weeks after quitting are normal signs of nervous-system healing (PAWS).",
+      "isTrap": false,
+      "category": "Recovery Science",
+      "reframe": "Recognizing Post-Acute Withdrawal keeps you from mistaking temporary recalibration for failure."
+    },
+    {
+      "id": "trap_nobody_knows",
+      "statement": "Since nobody will find out tonight, it cannot really hurt anyone.",
+      "isTrap": true,
+      "category": "Secrecy Trap",
+      "reframe": "Secrecy drains self-trust — the hardest trust to rebuild. You deserve honesty with yourself."
+    },
+    {
+      "id": "truth_breathing",
+      "statement": "Slowing the exhale longer than the inhale activates the parasympathetic vagus brake within minutes.",
+      "isTrap": false,
+      "category": "Somatic Tool",
+      "reframe": "Box breathing or 4-7-8 pacing lowers heart rate physically so rational thought can come back online."
+    },
+    {
+      "id": "trap_switch_substance",
+      "statement": "My main problem wasn't this other substance, so leaning hard on a substitute tonight is completely safe.",
+      "isTrap": true,
+      "category": "Cross-Addiction Trap",
+      "reframe": "Using another intoxicant lowers judgment and often re-opens the exact craving loop you stepped away from."
+    },
+    {
+      "id": "truth_medications",
+      "statement": "Evidence-based medications like Naltrexone or Buprenorphine are valid medical care, not 'cheating' recovery.",
+      "isTrap": false,
+      "category": "Medical Pathways",
+      "reframe": "Medical treatment reduces overdose risk and gives the brain breathing room to build new habits."
+    },
+    {
+      "id": "trap_mind_reading",
+      "statement": "Everyone at that meeting can tell I don't belong here and is judging my past.",
+      "isTrap": true,
+      "category": "Mind Reading",
+      "reframe": "Almost everyone in a recovery room remembers their own nervous first day and is rooting silently for you."
+    },
+    {
+      "id": "truth_safe_backup",
+      "statement": "Having a pre-written exit plan ready makes social events dramatically less stressful.",
+      "isTrap": false,
+      "category": "Preparedness",
+      "reframe": "Deciding your exit plan while calm prevents panic decisions when adrenaline rises."
+    }
+  ]
+}

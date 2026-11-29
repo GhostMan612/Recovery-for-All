@@ -81,4 +81,5 @@ flutter:
     - assets/models/
     - assets/lottie/
     - assets/sounds/
+    - assets/game/
     - assets/game/sprites/

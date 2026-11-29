@@ -10,6 +10,7 @@ import 'dart:typed_data';
 import 'package:shared_preferences/shared_preferences.dart';
 
 import '../database/recovery_database.dart';
+import '../features/playbook/domain/tactical_playbook.dart';
 import 'journal_crypto_service.dart';
 import 'sos_notification_service.dart';
 
@@ -124,6 +125,7 @@ class EncryptedWorksheetService {
   static const String stepsRecordId = 'steps_vault_v1';
   static const String toolsRecordId = 'cbt_tool_worksheets_v1';
   static const String relapsePlanRecordId = 'relapse_safety_plan_v1';
+  static const String tacticalPlaybooksRecordId = 'tactical_playbooks_v1';
 
   static const String _legacyStepsCompleted = 'steps_completed_v1';
   static const String _legacyStepsWorksheets = 'steps_worksheets_v1';
@@ -398,5 +400,55 @@ class EncryptedWorksheetService {
         );
       }
     } catch (_) {}
+  }
+
+  /// Loads AES-256-GCM encrypted Tactical Event Playbooks from SQLCipher
+  /// [EncryptedWorksheets]. Never stores playbook text in plaintext prefs.
+  static Future<List<TacticalPlaybook>> loadTacticalPlaybooks(
+    RecoveryDatabase db, {
+    Uint8List? overrideKey,
+  }) async {
+    final row = await db.getEncryptedWorksheet(tacticalPlaybooksRecordId);
+    if (row == null) return const [];
+    final plain = await _decryptPayload(
+      db,
+      row.payloadEncrypted,
+      overrideKey: overrideKey,
+    );
+    if (plain == null || plain.isEmpty) return const [];
+    try {
+      final list = jsonDecode(plain) as List<dynamic>;
+      return list
+          .map((e) => TacticalPlaybook.fromJson(e as Map<String, dynamic>))
+          .toList();
+    } catch (_) {
+      return const [];
+    }
+  }
+
+  /// Saves encrypted Tactical Event Playbooks into SQLCipher
+  /// [EncryptedWorksheets].
+  static Future<void> saveTacticalPlaybooks(
+    RecoveryDatabase db,
+    List<TacticalPlaybook> playbooks, {
+    Uint8List? overrideKey,
+  }) async {
+    final nowMs = DateTime.now().millisecondsSinceEpoch;
+    final stamped = playbooks
+        .map((p) => p.updatedAtMs == 0 ? p.copyWith(updatedAtMs: nowMs) : p)
+        .toList();
+    final encrypted = await _encryptPayload(
+      db,
+      jsonEncode(stamped.map((p) => p.toJson()).toList()),
+      overrideKey: overrideKey,
+    );
+    await db.upsertEncryptedWorksheet(EncryptedWorksheetRow(
+      id: tacticalPlaybooksRecordId,
+      category: 'tactical_playbook',
+      completed: stamped.isNotEmpty,
+      updatedAtMs: nowMs,
+      payloadEncrypted: encrypted,
+      signOffJson: null,
+    ));
   }
 }

@@ -5,6 +5,7 @@
 // ============================================================
 
 /// Action type identifiers for tactical trials and coping battles.
+/// Preserves existing enum order; appends Phase 4 actions at the end.
 enum BattleActionType {
   takeBreath,
   groundingShield,
@@ -17,6 +18,8 @@ enum BattleActionType {
   sponsorShield,
   peacefulRetreat,
   quietReflect,
+  mindfulScan,
+  clarityBreakthrough,
 }
 
 /// An immutable action dispatched during a trial or coping encounter.
@@ -47,12 +50,31 @@ class BattleAction {
     this.unlockLevel = 1,
   });
 
-  /// Standard coping skill abilities available in combat and quiet practice.
   static const BattleAction takeBreath = BattleAction(
     type: BattleActionType.takeBreath,
     name: 'Take a Breath',
     description: 'Restore +2 Focus. Free, always available to recenter.',
     focusCost: 0,
+  );
+
+  static const BattleAction mindfulScan = BattleAction(
+    type: BattleActionType.mindfulScan,
+    name: 'Mindful Scan',
+    description:
+        'Decode this hurdle (-15% incoming pressure, +15% Clarity, unlocks Codex).',
+    focusCost: 0,
+  );
+
+  static const BattleAction clarityBreakthrough = BattleAction(
+    type: BattleActionType.clarityBreakthrough,
+    name: 'Clarity Breakthrough',
+    description:
+        'Unleash 100% Clarity Surge: heavy breakthrough +18 Resolve + Shield.',
+    focusCost: 0,
+    minDamage: 32,
+    maxDamage: 32,
+    heals: true,
+    shields: true,
   );
 
   static const BattleAction groundingShield = BattleAction(
@@ -166,6 +188,7 @@ class BattleAction {
 
   static const List<BattleAction> standardDeck = [
     takeBreath,
+    mindfulScan,
     groundingShield,
     meetingRally,
     gratitudeHeal,

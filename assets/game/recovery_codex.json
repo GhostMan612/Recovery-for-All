@@ -1,0 +1,110 @@
+[
+  {
+    "id": "craving_wraith",
+    "category": "Trial Hurdle",
+    "linkedMonsterId": "craving_wraith",
+    "title": "Craving Wraith (Acute Dopamine Spike)",
+    "whatHappensInBrain": "External cues fire the ventral striatum milliseconds before conscious thought, creating an illusion of permanent urgency.",
+    "tacticalCounter": "Most acute craving waves peak and recede within 15 to 20 minutes if not reinforced.",
+    "compassionateReminder": "Feeling a strong urge means your conditioned memory fired — not that you lost progress."
+  },
+  {
+    "id": "trigger_hound",
+    "category": "Trial Hurdle",
+    "linkedMonsterId": "trigger_hound",
+    "title": "Trigger Hound (Environmental Autopilot)",
+    "whatHappensInBrain": "Habit loops in the basal ganglia link specific streets, payday notifications, songs, or stress directly to old motor routines.",
+    "tacticalCounter": "Break physical proximity first: change rooms, switch routes, or hold cold water for 30 seconds.",
+    "compassionateReminder": "Stepping out of a high-cue space is tactical wisdom, never cowardice."
+  },
+  {
+    "id": "isolation_fog",
+    "category": "Trial Hurdle",
+    "linkedMonsterId": "isolation_fog",
+    "title": "Isolation Fog (Cortisol & Secrecy)",
+    "whatHappensInBrain": "Social withdrawal removes co-regulation from the prefrontal cortex, making minor stressors loom catastrophic.",
+    "tacticalCounter": "A 60-second factual check-in text or call restores perspective faster than silent rumination.",
+    "compassionateReminder": "You do not have to deliver a speech to connect — 'Checking in today, feeling stretched' is enough."
+  },
+  {
+    "id": "doubt_mirage",
+    "category": "Trial Hurdle",
+    "linkedMonsterId": "doubt_mirage",
+    "title": "Doubt Mirage (Shame & All-or-Nothing Distortion)",
+    "whatHappensInBrain": "When tiredness hits, the amygdala amplifies black-and-white judgments ('Either perfect forever or ruined completely').",
+    "tacticalCounter": "Anchor to 'Progress, Not Perfection': look only at the next safe hour.",
+    "compassionateReminder": "Every clear morning is earned independently of yesterday's weather."
+  },
+  {
+    "id": "neuro_paws",
+    "category": "Neurobiology",
+    "linkedMonsterId": "",
+    "title": "PAWS (Post-Acute Withdrawal Recalibration)",
+    "whatHappensInBrain": "Brain fog, sleep fragmentation, and flat mood (anhedonia) occur while dopamine and GABA receptors gradually up-regulate over weeks.",
+    "tacticalCounter": "Track sleep and meals cleanly rather than trusting hopeless thoughts on low-energy afternoons.",
+    "compassionateReminder": "Temporary flatness is tissue repair in progress."
+  },
+  {
+    "id": "neuro_euphoric_recall",
+    "category": "Cognitive Trap",
+    "linkedMonsterId": "",
+    "title": "Euphoric Recall (Memory Cropping)",
+    "whatHappensInBrain": "State-dependent memory highlights the first 15 minutes of relief while muting the next 12 hours of hangover, cost, and anxiety.",
+    "tacticalCounter": "Run 'Play the Tape Forward' past midnight all the way to 8:00 AM tomorrow.",
+    "compassionateReminder": "Remembering the whole movie restores honest choice."
+  },
+  {
+    "id": "neuro_halt",
+    "category": "Somatic Check",
+    "linkedMonsterId": "",
+    "title": "HALT Stacking (Hungry · Angry · Lonely · Tired)",
+    "whatHappensInBrain": "Low blood glucose and sleep debt blunt prefrontal impulse braking by up to half while keeping craving reactivity high.",
+    "tacticalCounter": "Fix physical hunger or exhaustion before debating any major emotional choice.",
+    "compassionateReminder": "Sometimes what feels like a moral crisis is actually an empty stomach and 5 hours of sleep."
+  },
+  {
+    "id": "neuro_extinction_burst",
+    "category": "Neurobiology",
+    "linkedMonsterId": "",
+    "title": "Extinction Burst (Why Urges Flare Before Fading)",
+    "whatHappensInBrain": "When an old reward circuit stops getting fed, the brain briefly turns up volume one last time to test if the old button still works.",
+    "tacticalCounter": "Recognize sudden late spikes as proof your new boundary is working, not failing.",
+    "compassionateReminder": "The loudest knock often happens right before the circuit powers down."
+  },
+  {
+    "id": "skill_vagus_brake",
+    "category": "Coping Science",
+    "linkedMonsterId": "",
+    "title": "Physiological Sigh & Longer Exhales",
+    "whatHappensInBrain": "Extending exhale length triggers acetylcholine release on the vagus nerve, measurably slowing heart rate in 3 to 5 breaths.",
+    "tacticalCounter": "Inhale through nose + small top-up sip of air, then exhale twice as long.",
+    "compassionateReminder": "Your breath is portable medicine that works offline anywhere."
+  },
+  {
+    "id": "skill_urge_surfing",
+    "category": "Coping Science",
+    "linkedMonsterId": "",
+    "title": "Urge Surfing Wave Dynamics",
+    "whatHappensInBrain": "Neurochemical craving signals decay exponentially when neither suppressed with panic nor obeyed with action.",
+    "tacticalCounter": "Observe location, warmth, and tightness with neutral curiosity for 3 minutes.",
+    "compassionateReminder": "Waves crest and collapse without needing you to dive into them."
+  },
+  {
+    "id": "skill_implementation_intention",
+    "category": "Behavioral Strategy",
+    "linkedMonsterId": "",
+    "title": "If-Then Pre-Commitments (GO-Codes)",
+    "whatHappensInBrain": "Pre-rehearsed If-Then scripts bypass slow deliberation under adrenaline by handing control to a pre-mapped safe reflex.",
+    "tacticalCounter": "Write one exact exit sentence before entering a risky room.",
+    "compassionateReminder": "Preparedness frees you from improvising under stress."
+  },
+  {
+    "id": "skill_coregulation",
+    "category": "Fellowship & Care",
+    "linkedMonsterId": "",
+    "title": "Safe Co-Regulation & Mutual Aid",
+    "whatHappensInBrain": "Trusted human voices dampen threat reactivity in the insula and restore executive balance.",
+    "tacticalCounter": "Keep one sponsor, meeting room, or clinician reachable before late evening.",
+    "compassionateReminder": "Reaching out lets someone else carry half the weight of a hard hour."
+  }
+]

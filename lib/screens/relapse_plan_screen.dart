@@ -11,6 +11,7 @@ import '../features/progression/application/recovery_action_coordinator.dart';
 import '../features/progression/domain/recovery_action.dart';
 import '../services/encrypted_worksheet_service.dart';
 import '../widgets/app_primitives.dart';
+import 'tactical_playbook_screen.dart';
 
 /// Encrypted Relapse Prevention & Safety Plan stored in SQLCipher
 /// [EncryptedWorksheets] with bidirectional quick-summary sync for SOS mode.
@@ -206,6 +207,22 @@ class _RelapsePlanScreenState extends State<RelapsePlanScreen> {
                         ),
                       ),
                     ],
+                  ),
+                ),
+                const SizedBox(height: 16),
+                SizedBox(
+                  width: double.infinity,
+                  height: 48,
+                  child: OutlinedButton.icon(
+                    icon: const Icon(Icons.assignment_turned_in_outlined),
+                    label: const Text('60-Second Event Playbook (GO-Codes)'),
+                    onPressed: () => Navigator.push(
+                      context,
+                      MaterialPageRoute(
+                        builder: (_) =>
+                            TacticalPlaybookScreen(database: widget.database),
+                      ),
+                    ),
                   ),
                 ),
                 const SizedBox(height: 16),

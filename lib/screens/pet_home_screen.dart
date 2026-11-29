@@ -15,6 +15,7 @@ import 'package:shared_preferences/shared_preferences.dart';
 
 import '../core/dashboard_providers.dart';
 import '../database/recovery_database.dart';
+import '../services/feedback_service.dart';
 import '../services/pet_cosmetic_catalog.dart';
 import '../features/progression/application/metaprogression_service.dart';
 import '../features/quests/application/quest_progressor.dart';
@@ -30,6 +31,7 @@ import '../widgets/themed_background.dart';
 import 'avatar_dresser_screen.dart';
 import 'memory_wall_screen.dart';
 import 'pet_trials_screen.dart';
+import 'story_vignette_screen.dart';
 
 /// Full companion view: stats, equipped cosmetics, and the care activity log.
 ///
@@ -106,6 +108,7 @@ class _PetHomeScreenState extends ConsumerState<PetHomeScreen> {
     final before = _pet?.sparks ?? 0;
     final updated = await RecoveryPetService.adoptSpecies(species.id);
     if (!mounted) return;
+    FeedbackService.petHatch();
     _setPet(updated);
     final spent = before - updated.sparks;
     ScaffoldMessenger.of(context).showSnackBar(
@@ -394,6 +397,21 @@ class _PetHomeScreenState extends ConsumerState<PetHomeScreen> {
                       context,
                       MaterialPageRoute(
                           builder: (context) => const PetTrialsScreen()),
+                    ).then((_) => _load()),
+                  ),
+                ),
+                const SizedBox(height: 10),
+                SizedBox(
+                  width: double.infinity,
+                  height: 48,
+                  child: OutlinedButton.icon(
+                    icon: const Icon(Icons.auto_stories_outlined),
+                    label: const Text('Interactive Resilience Vignettes'),
+                    onPressed: () => Navigator.push(
+                      context,
+                      MaterialPageRoute(
+                        builder: (_) => const StoryVignetteScreen(),
+                      ),
                     ).then((_) => _load()),
                   ),
                 ),

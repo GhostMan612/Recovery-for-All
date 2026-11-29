@@ -70,15 +70,15 @@ class BattleMonster {
   }
 
   Map<String, dynamic> toJson() => {
-    'id': id,
-    'name': name,
-    'kind': kind.name,
-    'maxHp': maxHp,
-    'currentHp': currentHp,
-    'minDamage': minDamage,
-    'maxDamage': maxDamage,
-    'heals': heals,
-  };
+        'id': id,
+        'name': name,
+        'kind': kind.name,
+        'maxHp': maxHp,
+        'currentHp': currentHp,
+        'minDamage': minDamage,
+        'maxDamage': maxDamage,
+        'heals': heals,
+      };
 
   factory BattleMonster.fromJson(Map<String, dynamic> json) {
     return BattleMonster(
@@ -113,6 +113,9 @@ class BattleState {
   final int focus;
   final int maxFocus;
   final bool shieldActive;
+  final int claritySurge;
+  final bool monsterScanned;
+  final int linkedSynergyBonus;
   final BattleMonster monster;
   final List<String> battleLog;
   final String? lastOutcomeMessage;
@@ -131,6 +134,9 @@ class BattleState {
     required this.focus,
     this.maxFocus = 5,
     required this.shieldActive,
+    this.claritySurge = 0,
+    this.monsterScanned = false,
+    this.linkedSynergyBonus = 0,
     required this.monster,
     required this.battleLog,
     this.lastOutcomeMessage,
@@ -142,6 +148,8 @@ class BattleState {
       phase == BattlePhase.escaped ||
       phase == BattlePhase.quietComplete;
 
+  bool get isClarityReady => claritySurge >= 100;
+
   BattleState copyWith({
     String? sessionId,
     int? seed,
@@ -151,9 +159,14 @@ class BattleState {
     bool? isQuietMode,
     int? resolve,
     int? maxResolve,
+    int? bonusAttackDamage,
+    int? bonusHealAmount,
     int? focus,
     int? maxFocus,
     bool? shieldActive,
+    int? claritySurge,
+    bool? monsterScanned,
+    int? linkedSynergyBonus,
     BattleMonster? monster,
     List<String>? battleLog,
     String? lastOutcomeMessage,
@@ -167,11 +180,14 @@ class BattleState {
       isQuietMode: isQuietMode ?? this.isQuietMode,
       resolve: resolve ?? this.resolve,
       maxResolve: maxResolve ?? this.maxResolve,
-      bonusAttackDamage: bonusAttackDamage,
-      bonusHealAmount: bonusHealAmount,
+      bonusAttackDamage: bonusAttackDamage ?? this.bonusAttackDamage,
+      bonusHealAmount: bonusHealAmount ?? this.bonusHealAmount,
       focus: focus ?? this.focus,
       maxFocus: maxFocus ?? this.maxFocus,
       shieldActive: shieldActive ?? this.shieldActive,
+      claritySurge: claritySurge ?? this.claritySurge,
+      monsterScanned: monsterScanned ?? this.monsterScanned,
+      linkedSynergyBonus: linkedSynergyBonus ?? this.linkedSynergyBonus,
       monster: monster ?? this.monster,
       battleLog: battleLog ?? this.battleLog,
       lastOutcomeMessage: lastOutcomeMessage ?? this.lastOutcomeMessage,
@@ -179,23 +195,26 @@ class BattleState {
   }
 
   Map<String, dynamic> toJson() => {
-    'sessionId': sessionId,
-    'seed': seed,
-    'turnNumber': turnNumber,
-    'phase': phase.name,
-    'difficulty': difficulty.name,
-    'isQuietMode': isQuietMode,
-    'resolve': resolve,
-    'maxResolve': maxResolve,
-    'bonusAttackDamage': bonusAttackDamage,
-    'bonusHealAmount': bonusHealAmount,
-    'focus': focus,
-    'maxFocus': maxFocus,
-    'shieldActive': shieldActive,
-    'monster': monster.toJson(),
-    'battleLog': battleLog,
-    'lastOutcomeMessage': lastOutcomeMessage,
-  };
+        'sessionId': sessionId,
+        'seed': seed,
+        'turnNumber': turnNumber,
+        'phase': phase.name,
+        'difficulty': difficulty.name,
+        'isQuietMode': isQuietMode,
+        'resolve': resolve,
+        'maxResolve': maxResolve,
+        'bonusAttackDamage': bonusAttackDamage,
+        'bonusHealAmount': bonusHealAmount,
+        'focus': focus,
+        'maxFocus': maxFocus,
+        'shieldActive': shieldActive,
+        'claritySurge': claritySurge,
+        'monsterScanned': monsterScanned,
+        'linkedSynergyBonus': linkedSynergyBonus,
+        'monster': monster.toJson(),
+        'battleLog': battleLog,
+        'lastOutcomeMessage': lastOutcomeMessage,
+      };
 
   factory BattleState.fromJson(Map<String, dynamic> json) {
     return BattleState(
@@ -218,6 +237,9 @@ class BattleState {
       focus: (json['focus'] as num).toInt(),
       maxFocus: (json['maxFocus'] as num?)?.toInt() ?? 5,
       shieldActive: json['shieldActive'] as bool? ?? false,
+      claritySurge: ((json['claritySurge'] as num?)?.toInt() ?? 0).clamp(0, 100),
+      monsterScanned: json['monsterScanned'] as bool? ?? false,
+      linkedSynergyBonus: (json['linkedSynergyBonus'] as num?)?.toInt() ?? 0,
       monster: BattleMonster.fromJson(json['monster'] as Map<String, dynamic>),
       battleLog: (json['battleLog'] as List<dynamic>?)
               ?.map((e) => e.toString())

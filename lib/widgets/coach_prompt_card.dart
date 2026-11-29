@@ -27,8 +27,20 @@ class CoachPromptCard extends StatelessWidget {
     required this.onAction,
   });
 
+  IconData _iconForKind(CoachPromptKind kind) => switch (kind) {
+        CoachPromptKind.cravingCheckIn => Icons.psychology_alt_outlined,
+        CoachPromptKind.urgeSurfing => Icons.waves,
+        CoachPromptKind.trialRoll => Icons.explore_outlined,
+        CoachPromptKind.journalPrompt => Icons.menu_book_outlined,
+        CoachPromptKind.choiceSet => Icons.check_circle_outline,
+        CoachPromptKind.plain => Icons.chat_bubble_outline,
+      };
+
   @override
   Widget build(BuildContext context) {
+    if (state.isPlain) {
+      return const SizedBox.shrink();
+    }
     final scheme = Theme.of(context).colorScheme;
     final textTheme = Theme.of(context).textTheme;
 
@@ -37,9 +49,21 @@ class CoachPromptCard extends StatelessWidget {
         crossAxisAlignment: CrossAxisAlignment.start,
         mainAxisSize: MainAxisSize.min,
         children: <Widget>[
-          Text(
-            state.title,
-            style: textTheme.titleSmall?.copyWith(color: scheme.onSurface),
+          Row(
+            children: <Widget>[
+              Icon(
+                _iconForKind(state.kind),
+                size: 18,
+                color: scheme.primary,
+              ),
+              const SizedBox(width: 8),
+              Expanded(
+                child: Text(
+                  state.title,
+                  style: textTheme.titleSmall?.copyWith(color: scheme.onSurface),
+                ),
+              ),
+            ],
           ),
           const SizedBox(height: 6),
           Text(
