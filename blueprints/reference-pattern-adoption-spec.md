@@ -6,15 +6,17 @@
 
 # Recovery for All — Reference-Pattern Adoption Spec (Everweave / Space Grunts)
 
-**Status:** `PLANNED` — documentation only. No code, no schema change, no cloud
-writes, no gates run, no ledger row advanced.
-**Date:** 2026-11-28
-**Implementation state:** RP-01, RP-02 and RP-03 are implemented in source.
-`flutter analyze` is clean, all 19 new host tests pass, and the colour/invariant
-gates pass. The full suite could not be confirmed green on this machine because
-`%TEMP%` ran out of disk space during `gguf_services_test.dart` and the resulting
-load cascaded into 30s timeouts; see `SPEC_IMPLEMENTATION_LEDGER.md`, where these
-work orders are `IMPLEMENTING`, not `VERIFIED`. RP-04 and RP-05 remain blocked.
+**Status:** `PLANNED` — the spec itself is documentation only; it does not
+implement anything. Individual work orders carry their own ledger rows.
+**Date:** 2026-11-29 (reconciled)
+**Implementation state:** RP-01, RP-02 and RP-03 are implemented, gated and
+**device-verified** on B160V; `SPEC_IMPLEMENTATION_LEDGER.md` records them. On
+2026-11-29 the user explicitly authorized RP-04 and RP-05, so both are
+**unblocked** — but unblocking is not a trust-gate bypass: RP-04 still keeps
+remote writes fail-closed until Firestore rules are path-bound and verified, and
+RP-05b stays local-only with no remote `status` write under C5 until a
+moderator claim exists. RP-04's earlier disk/timeouts are superseded by the
+recorded full-suite and isolated-PIN runs.
 **Evidence base:** static, execution-free inspection of the local artifacts
 `C:\android\apk\everweave [0.11.5]` (Everweave `0.11.5`, `versionCode=83`,
 `com.endgame.everweave`) and `C:\android\apk\space-grunts` (Space Grunts Free
@@ -166,13 +168,15 @@ deterministic reducer.
 - 320dp / 2.0x layout has no overflow; invariant 6 and 12 remain green.
 - Device check on a low-end build before this work order closes.
 
-### RP-04 — Encrypted count/delta cache sync (Phase C — BLOCKED)
+### RP-04 — Encrypted count/delta cache sync (Phase C — UNBLOCKED, fail-closed)
 
 **Source:** Everweave `MessageStorageService`.
-**Status:** `PLANNED` and **blocked**; no implementation until all three gates
-are satisfied: (1) explicit user authorization for release cloud writes,
-(2) Category-platform Phase 0 Circle trust gates closed, (3) Firestore rules
-path-bound to `request.auth.uid` verified.
+**Status:** `PLANNED`; **unblocked by explicit user authorization 2026-11-29**.
+Authorization satisfies gate (1) only. The local encrypted outbox and
+count/delta reconciliation may be built now, but release cloud writes stay
+**fail-closed** until gate (2) Category-platform Phase 0 Circle trust gates are
+closed and gate (3) Firestore rules are verified path-bound to
+`request.auth.uid`. Flipping `remoteWritesDisabled` remains a product decision.
 
 **Design when unblocked**
 
@@ -191,10 +195,13 @@ path-bound to `request.auth.uid` verified.
 and divergence paths both tested; no plaintext cache file; migration test on a
 populated database; device verification of offline-first behaviour.
 
-### RP-05 — Capped labelled notes and ticket FSM (Phase C — BACKLOG)
+### RP-05 — Capped labelled notes and ticket FSM (Phase C — UNBLOCKED, local-only)
 
 **Source:** Everweave `NotepadModal` and `TicketsListScreen`.
-**Status:** `PLANNED`; split into two separately authorised items.
+**Status:** `PLANNED`; **unblocked by explicit user authorization 2026-11-29**
+and split into two separately tracked items. RP-05a keeps journal encryption and
+formatter tolerance; RP-05b is local-only — remote `status` writes stay
+forbidden by C5 until a moderator claim exists.
 
 - **RP-05a — colour/label filters for journaling.** Would touch the encrypted
   journal schema (Drift bump + migration + migration test), keep
@@ -213,7 +220,7 @@ populated database; device verification of offline-first behaviour.
 |---|---|---|
 | **A (recommended now)** | RP-01 + RP-02 | Additive, no schema, no cloud, no new engine; each has a deterministic host test. |
 | **B** | RP-03 | Needs Phase A verified and a low-end device check; motion/animation risk. |
-| **C** | RP-04, RP-05 | Requires explicit authorization and trust/schema decisions the user has not made. |
+| **C** | RP-04, RP-05 | Unblocked 2026-11-29 by explicit user authorization. RP-04 cloud writes remain fail-closed behind the two remaining trust/rules gates; RP-05b remains local-only under C5. |
 
 Per the shell-discipline rule, each phase gets **one** end-of-plan verification
 batch: `flutter pub get` → `flutter analyze` (zero issues) → `flutter test` →
