@@ -380,6 +380,61 @@ await runTest('User B is denied deleting User A post', async () => {
   await assertFails(deleteDoc(alicePostRef));
 });
 
+// 14. RP-04 private encrypted delta outbox — path-bound to the caller's uid
+const deltaPayload = {
+  ownerKeyHash: 'owner-public-key-base64',
+  entityType: 'counter',
+  deltaEncrypted: 'ENC2_ciphertext_only',
+  sequence: 1,
+  createdAtMs: 1729000000004
+};
+
+await runTest('RP-04 owner can create a ciphertext delta under their own uid', async () => {
+  const alice = testEnv.authenticatedContext('alice_123');
+  const ref = doc(alice.firestore(), 'syncOutboxes/alice_123/deltas/d1');
+  await assertSucceeds(setDoc(ref, deltaPayload));
+});
+
+await runTest('RP-04 forged uid path is denied', async () => {
+  const mallory = testEnv.authenticatedContext('mallory_999');
+  const ref = doc(mallory.firestore(), 'syncOutboxes/alice_123/deltas/d_forged');
+  await assertFails(setDoc(ref, deltaPayload));
+});
+
+await runTest('RP-04 unauthenticated delta write is denied', async () => {
+  const unauth = testEnv.unauthenticatedContext();
+  const ref = doc(unauth.firestore(), 'syncOutboxes/alice_123/deltas/d_anon');
+  await assertFails(setDoc(ref, deltaPayload));
+});
+
+await runTest('RP-04 other user cannot read an outbox delta', async () => {
+  const bob = testEnv.authenticatedContext('bob_456');
+  const ref = doc(bob.firestore(), 'syncOutboxes/alice_123/deltas/d1');
+  await assertFails(getDoc(ref));
+});
+
+await runTest('RP-04 owner can read their own delta', async () => {
+  const alice = testEnv.authenticatedContext('alice_123');
+  const ref = doc(alice.firestore(), 'syncOutboxes/alice_123/deltas/d1');
+  await assertSucceeds(getDoc(ref));
+});
+
+await runTest('RP-04 delta update and delete are denied (immutable history)', async () => {
+  const alice = testEnv.authenticatedContext('alice_123');
+  const ref = doc(alice.firestore(), 'syncOutboxes/alice_123/deltas/d1');
+  await assertFails(updateDoc(ref, { sequence: 99 }));
+  await assertFails(deleteDoc(ref));
+});
+
+await runTest('RP-04 oversized ciphertext is denied', async () => {
+  const alice = testEnv.authenticatedContext('alice_123');
+  const ref = doc(alice.firestore(), 'syncOutboxes/alice_123/deltas/d_big');
+  await assertFails(setDoc(ref, {
+    ...deltaPayload,
+    deltaEncrypted: 'x'.repeat(65537)
+  }));
+});
+
 await testEnv.cleanup();
 
 console.log(`\n[EMULATOR MATRIX SUMMARY] Total: ${passed + failed} | Passed: ${passed} | Failed: ${failed}`);

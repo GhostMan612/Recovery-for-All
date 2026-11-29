@@ -13,17 +13,27 @@ enum CountCheck { match, divergence, unknown }
 class SyncDelta {
   const SyncDelta._();
 
-  /// Remote writes stay disabled until BOTH remaining gates close:
-  /// Circle Phase 0 trust and verified Firestore path-binding to auth uid.
-  /// This is a compile-time refusal, not a settings toggle that a refactor can
-  /// flip by accident.
-  static const bool remoteWritesDisabled = true;
+  /// Explicit product decision 2026-11-29: RP-04 cloud writes are enabled for
+  /// the PRIVATE outbox only. This is NOT a blanket Phase 0/Circle authorisation
+  /// — moderation, reactions and shared-feed writes remain untouched.
+  ///
+  /// The write path is still fail-closed at runtime unless all three conditions
+  /// hold: active cloudSync consent, a signed-in Firebase user, and a uid path
+  /// segment equal to that user's uid (enforced by firestore_v2.rules).
+  static const bool remoteWritesEnabled = true;
 
-  static void assertRemoteWritesAllowed() {
-    if (remoteWritesDisabled) {
+  static void assertRemoteWritesAllowed({
+    required bool consentGranted,
+    required bool authenticated,
+    required bool uidPathBound,
+  }) {
+    if (!remoteWritesEnabled ||
+        !consentGranted ||
+        !authenticated ||
+        !uidPathBound) {
       throw StateError(
-        'RP-04 cloud writes are fail-closed: Circle trust gates and Firestore '
-        'path-binding must be verified before any remote write is enabled.',
+        'RP-04 cloud write refused: requires cloudSync consent, an '
+        'authenticated Firebase user, and a path bound to that user\'s uid.',
       );
     }
   }

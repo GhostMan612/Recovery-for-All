@@ -141,5 +141,44 @@ service cloud.firestore {
 
       allow delete: if request.auth != null && sponsorUid == request.auth.uid;
     }
+
+    // =====================================================================
+    // RP-04 — PRIVATE encrypted delta outbox, partitioned by caller UID
+    //
+    // The path segment is the Firebase-issued uid, never a caller-chosen
+    // alias, and every rule compares it to request.auth.uid (Invariant 11).
+    // Only ciphertext is accepted: this collection must never become a
+    // plaintext journal or counter cache. No update and no delete — a delta
+    // is immutable once written; divergence is repaired by clearing LOCAL
+    // rows and reloading, not by mutating remote history.
+    // =====================================================================
+    match /syncOutboxes/{uid} {
+      match /deltas/{docId} {
+        allow read: if request.auth != null && uid == request.auth.uid;
+
+        allow create: if request.auth != null
+                      && uid == request.auth.uid
+                      && request.resource.data.keys().hasAll([
+                           'ownerKeyHash', 'entityType', 'deltaEncrypted',
+                           'sequence', 'createdAtMs'
+                         ])
+                      && request.resource.data.keys().hasOnly([
+                           'ownerKeyHash', 'entityType', 'deltaEncrypted',
+                           'sequence', 'createdAtMs'
+                         ])
+                      && request.resource.data.ownerKeyHash is string
+                      && request.resource.data.ownerKeyHash.size() <= 64
+                      && request.resource.data.entityType is string
+                      && request.resource.data.entityType.size() <= 32
+                      && request.resource.data.deltaEncrypted is string
+                      && request.resource.data.deltaEncrypted.size() > 0
+                      && request.resource.data.deltaEncrypted.size() <= 65536
+                      && request.resource.data.sequence is int
+                      && request.resource.data.sequence >= 0
+                      && request.resource.data.createdAtMs is int;
+
+        allow update, delete: if false;
+      }
+    }
   }
 }

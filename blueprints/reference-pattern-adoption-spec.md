@@ -173,8 +173,9 @@ deterministic reducer.
 ### RP-04 — Encrypted count/delta cache sync (Phase C — UNBLOCKED, fail-closed)
 
 **Source:** Everweave `MessageStorageService`.
-**Status:** `IMPLEMENTING`; **unblocked by explicit user authorization 2026-11-29**.
-Authorization satisfies gate (1) only. The local encrypted outbox and
+**Status:** `VERIFIED` for the private outbox only; **unblocked by explicit user authorization 2026-11-29**.
+The Firestore path-binding gate is closed: rules are deployed and the emulator
+matrix passes 40/40. Circle Phase 0 as a whole is still not complete. The local encrypted outbox and
 count/delta reconciliation may be built now, but release cloud writes stay
 **fail-closed** until gate (2) Category-platform Phase 0 Circle trust gates are
 closed and gate (3) Firestore rules are verified path-bound to

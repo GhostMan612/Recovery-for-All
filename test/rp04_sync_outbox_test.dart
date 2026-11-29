@@ -13,6 +13,7 @@ import 'package:shared_preferences/shared_preferences.dart';
 
 import 'package:recovery_for_all/database/recovery_database.dart';
 import 'package:recovery_for_all/features/sync/application/encrypted_outbox_service.dart';
+import 'package:recovery_for_all/features/sync/application/remote_outbox_writer.dart';
 import 'package:recovery_for_all/features/sync/domain/sync_delta.dart';
 
 void main() {
@@ -113,7 +114,8 @@ void main() {
     );
   });
 
-  test('rejects aliases and refuses remote flush until trust gates close', () async {
+  test('rejects aliases and fail-closes the remote path unless all gates hold',
+      () async {
     expect(
       () => EncryptedOutboxService.append(
         db: db,
@@ -126,10 +128,49 @@ void main() {
       ),
       throwsArgumentError,
     );
+    expect(SyncDelta.remoteWritesEnabled, isTrue);
+
+    // Consent, authentication and uid path binding are each mandatory.
+    for (final flags in <Map<String, bool>>[
+      {'consentGranted': false, 'authenticated': true, 'uidPathBound': true},
+      {'consentGranted': true, 'authenticated': false, 'uidPathBound': true},
+      {'consentGranted': true, 'authenticated': true, 'uidPathBound': false},
+    ]) {
+      expect(
+        () => SyncDelta.assertRemoteWritesAllowed(
+          consentGranted: flags['consentGranted']!,
+          authenticated: flags['authenticated']!,
+          uidPathBound: flags['uidPathBound']!,
+        ),
+        throwsA(isA<StateError>()),
+      );
+    }
     expect(
-      () => EncryptedOutboxService.flushToRemote(db),
-      throwsA(isA<StateError>()),
+      () => SyncDelta.assertRemoteWritesAllowed(
+        consentGranted: true,
+        authenticated: true,
+        uidPathBound: true,
+      ),
+      returnsNormally,
     );
-    expect(SyncDelta.remoteWritesDisabled, isTrue);
+  });
+
+  test('remote payload is ciphertext-only and never includes journal content',
+      () async {
+    final entry = await EncryptedOutboxService.append(
+      db: db,
+      ownerKeyHash: ownerKey,
+      entityType: 'counter',
+      entityId: 'c1',
+      deltaJson: '{"secret":"never plaintext"}',
+      nowMs: 1,
+      overrideKey: key,
+    );
+    final payload = RemoteOutboxWriter.payload(entry);
+    expect(payload.keys.toSet(), <String>{
+      'ownerKeyHash', 'entityType', 'deltaEncrypted', 'sequence', 'createdAtMs'
+    });
+    expect(payload.values.any((v) => v.toString().contains('never plaintext')),
+        isFalse);
   });
 }

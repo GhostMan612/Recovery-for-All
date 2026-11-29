@@ -99,15 +99,6 @@ class EncryptedOutboxService {
     return (await JournalCryptoService.decrypt(entry.deltaEncrypted, key)) ?? '';
   }
 
-  /// Deliberately refuses. Authorization alone does not satisfy the Circle
-  /// trust gates or Firestore path-binding verification.
-  static Future<void> flushToRemote(RecoveryDatabase db) async {
-    SyncDelta.assertRemoteWritesAllowed();
-    // Unreachable while the gates are closed; kept as the single future seam
-    // where a path-bound, authenticated writer would go.
-    await countForOwner(db, '');
-  }
-
   static Future<List<SyncOutboxEntry>> _ordered(
       RecoveryDatabase db, String ownerKeyHash) {
     return (db.select(db.syncOutboxEntries)
