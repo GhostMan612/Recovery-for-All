@@ -71,7 +71,12 @@ Future<File> _seedPopulatedV12() async {
   await seed.customStatement('SELECT 1');
 
   // --- Roll back to exactly v12 -------------------------------------------------
-  // Inverse of v16, v15, v14 and v13 blocks in recovery_database.dart.
+  // Inverse of v17, v16, v15, v14 and v13 blocks in recovery_database.dart.
+  await seed.customStatement('DROP INDEX IF EXISTS idx_sync_outbox_owner_seq');
+  await seed.customStatement('DROP TABLE IF EXISTS sync_outbox_entries');
+  await seed.customStatement('DROP TABLE IF EXISTS support_tickets');
+  await seed
+      .customStatement('ALTER TABLE journal_entries DROP COLUMN labels_encrypted');
   await seed.customStatement('DROP INDEX IF EXISTS idx_craving_ts');
   await seed.customStatement('DROP INDEX IF EXISTS idx_lapse_counter_ts');
   await seed.customStatement('DROP TABLE IF EXISTS craving_logs');
@@ -179,6 +184,7 @@ Future<File> _seedPopulatedV1() async {
 
   // Indexes first: they belong to tables that are about to be dropped.
   for (final i in const [
+    'idx_sync_outbox_owner_seq',
     'idx_circle_outbox_status',
     'idx_sync_key_ts',
     'idx_sync_peer_ts',
@@ -196,6 +202,8 @@ Future<File> _seedPopulatedV1() async {
 
   // Tables the migration is responsible for creating.
   for (final t in const [
+    'sync_outbox_entries',
+    'support_tickets',
     'craving_logs',
     'counter_lapses',
     'encrypted_worksheets',
@@ -227,6 +235,8 @@ Future<File> _seedPopulatedV1() async {
   await seed
       .customStatement('ALTER TABLE profiles DROP COLUMN selected_values');
   await seed.customStatement('ALTER TABLE counters DROP COLUMN daily_cost');
+  await seed
+      .customStatement('ALTER TABLE journal_entries DROP COLUMN labels_encrypted');
 
   // --- Populate it the way a first-release install would -----------------------
   // One row in each of the four tables that existed at v1.
@@ -268,7 +278,114 @@ Future<Set<String>> _indexesOn(RecoveryDatabase db, String table) async {
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
 
-  group('v12 -> v16 migration on a populated database', () {
+Future<File> seedPopulatedV16() async {
+  final dir = await Directory.systemTemp.createTemp('rf_migration_v16_');
+  final file = File('${dir.path}${Platform.pathSeparator}recovery.db');
+  final seed = RecoveryDatabase.forTesting(
+      NativeDatabase(file) as QueryExecutor);
+  var seedClosed = false;
+  addTearDown(() async {
+    if (!seedClosed) {
+      try {
+        await seed.close();
+      } on Object {
+        // Already failing; a close error must not mask the real one.
+      }
+    }
+    if (dir.existsSync()) {
+      try {
+        dir.deleteSync(recursive: true);
+      } on FileSystemException {
+        // Windows can hold a handle briefly; a leaked temp dir is not a failure.
+      }
+    }
+  });
+
+  await seed.customStatement('SELECT 1');
+  // Exact inverse of the v17 block, so the old schema cannot rot into a second
+  // source of truth. Drift built the current schema for us.
+  await seed.customStatement('DROP INDEX IF EXISTS idx_sync_outbox_owner_seq');
+  await seed.customStatement('DROP TABLE IF EXISTS sync_outbox_entries');
+  await seed.customStatement('DROP TABLE IF EXISTS support_tickets');
+  await seed
+      .customStatement('ALTER TABLE journal_entries DROP COLUMN labels_encrypted');
+
+  await seed.customStatement(
+    "INSERT INTO journal_entries (id, timestamp, mood_rating, content_encrypted) "
+    "VALUES ('j-1', 1690000001000, 3, 'CIPHER-TEXT-THAT-MUST-NOT-BE-TOUCHED')",
+  );
+  await seed.customStatement('PRAGMA user_version = 16');
+  seedClosed = true;
+  await seed.close();
+  return file;
+}
+
+group('v16 -> v17 migration on a populated database', () {
+  late File file;
+  late RecoveryDatabase db;
+
+  setUp(() async {
+    file = await seedPopulatedV16();
+    db = RecoveryDatabase.forTesting(NativeDatabase(file) as QueryExecutor);
+    await db.customStatement('SELECT 1');
+  });
+
+  tearDown(() async {
+    await db.close();
+  });
+
+  test('lands on schema version 17', () async {
+    final v = await db.customSelect('PRAGMA user_version').getSingle();
+    expect(v.data['user_version'], 17);
+  });
+
+  test('journal ciphertext is byte-identical and labels come back null',
+      () async {
+    final row = await db.customSelect(
+      'SELECT content_encrypted, labels_encrypted FROM journal_entries WHERE id = "j-1"',
+    ).getSingle();
+    expect(row.data['content_encrypted'],
+        'CIPHER-TEXT-THAT-MUST-NOT-BE-TOUCHED');
+    expect(row.data['labels_encrypted'], isNull);
+  });
+
+  test('v17 tables exist and are writable afterwards', () async {
+    await db.into(db.supportTickets).insert(SupportTicketsCompanion.insert(
+          id: 't-1',
+          category: 'safety',
+          status: 'faq',
+          createdAtMs: 1,
+          updatedAtMs: 1,
+        ));
+    await db.into(db.syncOutboxEntries).insert(SyncOutboxEntriesCompanion.insert(
+          id: 'o-1',
+          ownerKeyHash: 'owner-1',
+          entityType: 'counter',
+          entityId: 'c-1',
+          deltaEncrypted: 'ENC2_test',
+          sequence: 1,
+          createdAtMs: 1,
+        ));
+    expect((await db.select(db.supportTickets).get()).single.id, 't-1');
+    expect((await db.select(db.syncOutboxEntries).get()).single.id, 'o-1');
+    expect(await _indexesOn(db, 'sync_outbox_entries'),
+        contains('idx_sync_outbox_owner_seq'));
+  });
+
+  test('re-opening an already-migrated database is a no-op', () async {
+    await db.close();
+    final reopened =
+        RecoveryDatabase.forTesting(NativeDatabase(file) as QueryExecutor);
+    addTearDown(() async {
+      await reopened.close();
+    });
+    await reopened.customStatement('SELECT 1');
+    final v = await reopened.customSelect('PRAGMA user_version').getSingle();
+    expect(v.data['user_version'], 17);
+  });
+});
+
+group('v12 -> v17 migration on a populated database', () {
     late File file;
     late RecoveryDatabase db;
     var dbClosed = false;
@@ -304,13 +421,13 @@ void main() {
       return r.read<int>('n');
     }
 
-    test('lands on schema version 16', () async {
+    test('lands on schema version 17', () async {
       final v = await db.customSelect('PRAGMA user_version').getSingle();
-      expect(v.data['user_version'], 16);
-      expect(db.schemaVersion, 16);
+      expect(v.data['user_version'], 17);
+      expect(db.schemaVersion, 17);
     });
 
-    test('v15-v16 tables exist and are writable afterwards', () async {
+    test('v15-v17 tables exist and are writable afterwards', () async {
       expect(await countRows('circle_outbox_entries'), 0);
       expect(await countRows('recovery_actions'), 0);
       expect(await countRows('reward_receipts'), 0);
@@ -465,7 +582,7 @@ void main() {
       });
       expect(await reopened.getAllFellowshipSyncs(), hasLength(2));
       final v = await reopened.customSelect('PRAGMA user_version').getSingle();
-      expect(v.data['user_version'], 16);
+      expect(v.data['user_version'], 17);
     });
   });
 
@@ -485,7 +602,7 @@ void main() {
   // The users on v1 are also exactly the users most likely to hit it: they have
   // upgraded the most times, so they traverse the most blocks.
   // ---------------------------------------------------------------------------
-  group('v1 -> v16 migration on a populated database (all fifteen blocks)',
+  group('v1 -> v17 migration on a populated database (all sixteen blocks)',
       () {
     late File file;
     late RecoveryDatabase db;
@@ -521,9 +638,9 @@ void main() {
       return rs.map((r) => r.data).toList();
     }
 
-    test('runs every block and lands on schema version 16', () async {
+    test('runs every block and lands on schema version 17', () async {
       final v = await db.customSelect('PRAGMA user_version').getSingle();
-      expect(v.data['user_version'], 16,
+      expect(v.data['user_version'], 17,
           reason: 'a v1 install must traverse all fifteen `if (from < N)` blocks');
     });
 
@@ -686,7 +803,7 @@ void main() {
         }
       });
       final v = await reopened.customSelect('PRAGMA user_version').getSingle();
-      expect(v.data['user_version'], 16);
+      expect(v.data['user_version'], 17);
       expect(await countRowsOf(reopened, 'profiles'), 1);
     });
   });

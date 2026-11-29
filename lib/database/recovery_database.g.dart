@@ -1098,6 +1098,17 @@ class $JournalEntriesTable extends JournalEntries
     ),
     defaultValue: const Constant(false),
   );
+  static const VerificationMeta _labelsEncryptedMeta = const VerificationMeta(
+    'labelsEncrypted',
+  );
+  @override
+  late final GeneratedColumn<String> labelsEncrypted = GeneratedColumn<String>(
+    'labels_encrypted',
+    aliasedName,
+    true,
+    type: DriftSqlType.string,
+    requiredDuringInsert: false,
+  );
   @override
   List<GeneratedColumn> get $columns => [
     id,
@@ -1105,6 +1116,7 @@ class $JournalEntriesTable extends JournalEntries
     moodRating,
     contentEncrypted,
     isSyncedToCloud,
+    labelsEncrypted,
   ];
   @override
   String get aliasedName => _alias ?? actualTableName;
@@ -1159,6 +1171,15 @@ class $JournalEntriesTable extends JournalEntries
         ),
       );
     }
+    if (data.containsKey('labels_encrypted')) {
+      context.handle(
+        _labelsEncryptedMeta,
+        labelsEncrypted.isAcceptableOrUnknown(
+          data['labels_encrypted']!,
+          _labelsEncryptedMeta,
+        ),
+      );
+    }
     return context;
   }
 
@@ -1188,6 +1209,10 @@ class $JournalEntriesTable extends JournalEntries
         DriftSqlType.bool,
         data['${effectivePrefix}is_synced_to_cloud'],
       )!,
+      labelsEncrypted: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}labels_encrypted'],
+      ),
     );
   }
 
@@ -1203,12 +1228,14 @@ class JournalEntry extends DataClass implements Insertable<JournalEntry> {
   final int moodRating;
   final String contentEncrypted;
   final bool isSyncedToCloud;
+  final String? labelsEncrypted;
   const JournalEntry({
     required this.id,
     required this.timestamp,
     required this.moodRating,
     required this.contentEncrypted,
     required this.isSyncedToCloud,
+    this.labelsEncrypted,
   });
   @override
   Map<String, Expression> toColumns(bool nullToAbsent) {
@@ -1218,6 +1245,9 @@ class JournalEntry extends DataClass implements Insertable<JournalEntry> {
     map['mood_rating'] = Variable<int>(moodRating);
     map['content_encrypted'] = Variable<String>(contentEncrypted);
     map['is_synced_to_cloud'] = Variable<bool>(isSyncedToCloud);
+    if (!nullToAbsent || labelsEncrypted != null) {
+      map['labels_encrypted'] = Variable<String>(labelsEncrypted);
+    }
     return map;
   }
 
@@ -1228,6 +1258,9 @@ class JournalEntry extends DataClass implements Insertable<JournalEntry> {
       moodRating: Value(moodRating),
       contentEncrypted: Value(contentEncrypted),
       isSyncedToCloud: Value(isSyncedToCloud),
+      labelsEncrypted: labelsEncrypted == null && nullToAbsent
+          ? const Value.absent()
+          : Value(labelsEncrypted),
     );
   }
 
@@ -1242,6 +1275,7 @@ class JournalEntry extends DataClass implements Insertable<JournalEntry> {
       moodRating: serializer.fromJson<int>(json['moodRating']),
       contentEncrypted: serializer.fromJson<String>(json['contentEncrypted']),
       isSyncedToCloud: serializer.fromJson<bool>(json['isSyncedToCloud']),
+      labelsEncrypted: serializer.fromJson<String?>(json['labelsEncrypted']),
     );
   }
   @override
@@ -1253,6 +1287,7 @@ class JournalEntry extends DataClass implements Insertable<JournalEntry> {
       'moodRating': serializer.toJson<int>(moodRating),
       'contentEncrypted': serializer.toJson<String>(contentEncrypted),
       'isSyncedToCloud': serializer.toJson<bool>(isSyncedToCloud),
+      'labelsEncrypted': serializer.toJson<String?>(labelsEncrypted),
     };
   }
 
@@ -1262,12 +1297,16 @@ class JournalEntry extends DataClass implements Insertable<JournalEntry> {
     int? moodRating,
     String? contentEncrypted,
     bool? isSyncedToCloud,
+    Value<String?> labelsEncrypted = const Value.absent(),
   }) => JournalEntry(
     id: id ?? this.id,
     timestamp: timestamp ?? this.timestamp,
     moodRating: moodRating ?? this.moodRating,
     contentEncrypted: contentEncrypted ?? this.contentEncrypted,
     isSyncedToCloud: isSyncedToCloud ?? this.isSyncedToCloud,
+    labelsEncrypted: labelsEncrypted.present
+        ? labelsEncrypted.value
+        : this.labelsEncrypted,
   );
   JournalEntry copyWithCompanion(JournalEntriesCompanion data) {
     return JournalEntry(
@@ -1282,6 +1321,9 @@ class JournalEntry extends DataClass implements Insertable<JournalEntry> {
       isSyncedToCloud: data.isSyncedToCloud.present
           ? data.isSyncedToCloud.value
           : this.isSyncedToCloud,
+      labelsEncrypted: data.labelsEncrypted.present
+          ? data.labelsEncrypted.value
+          : this.labelsEncrypted,
     );
   }
 
@@ -1292,14 +1334,21 @@ class JournalEntry extends DataClass implements Insertable<JournalEntry> {
           ..write('timestamp: $timestamp, ')
           ..write('moodRating: $moodRating, ')
           ..write('contentEncrypted: $contentEncrypted, ')
-          ..write('isSyncedToCloud: $isSyncedToCloud')
+          ..write('isSyncedToCloud: $isSyncedToCloud, ')
+          ..write('labelsEncrypted: $labelsEncrypted')
           ..write(')'))
         .toString();
   }
 
   @override
-  int get hashCode =>
-      Object.hash(id, timestamp, moodRating, contentEncrypted, isSyncedToCloud);
+  int get hashCode => Object.hash(
+    id,
+    timestamp,
+    moodRating,
+    contentEncrypted,
+    isSyncedToCloud,
+    labelsEncrypted,
+  );
   @override
   bool operator ==(Object other) =>
       identical(this, other) ||
@@ -1308,7 +1357,8 @@ class JournalEntry extends DataClass implements Insertable<JournalEntry> {
           other.timestamp == this.timestamp &&
           other.moodRating == this.moodRating &&
           other.contentEncrypted == this.contentEncrypted &&
-          other.isSyncedToCloud == this.isSyncedToCloud);
+          other.isSyncedToCloud == this.isSyncedToCloud &&
+          other.labelsEncrypted == this.labelsEncrypted);
 }
 
 class JournalEntriesCompanion extends UpdateCompanion<JournalEntry> {
@@ -1317,6 +1367,7 @@ class JournalEntriesCompanion extends UpdateCompanion<JournalEntry> {
   final Value<int> moodRating;
   final Value<String> contentEncrypted;
   final Value<bool> isSyncedToCloud;
+  final Value<String?> labelsEncrypted;
   final Value<int> rowid;
   const JournalEntriesCompanion({
     this.id = const Value.absent(),
@@ -1324,6 +1375,7 @@ class JournalEntriesCompanion extends UpdateCompanion<JournalEntry> {
     this.moodRating = const Value.absent(),
     this.contentEncrypted = const Value.absent(),
     this.isSyncedToCloud = const Value.absent(),
+    this.labelsEncrypted = const Value.absent(),
     this.rowid = const Value.absent(),
   });
   JournalEntriesCompanion.insert({
@@ -1332,6 +1384,7 @@ class JournalEntriesCompanion extends UpdateCompanion<JournalEntry> {
     required int moodRating,
     required String contentEncrypted,
     this.isSyncedToCloud = const Value.absent(),
+    this.labelsEncrypted = const Value.absent(),
     this.rowid = const Value.absent(),
   }) : id = Value(id),
        timestamp = Value(timestamp),
@@ -1343,6 +1396,7 @@ class JournalEntriesCompanion extends UpdateCompanion<JournalEntry> {
     Expression<int>? moodRating,
     Expression<String>? contentEncrypted,
     Expression<bool>? isSyncedToCloud,
+    Expression<String>? labelsEncrypted,
     Expression<int>? rowid,
   }) {
     return RawValuesInsertable({
@@ -1351,6 +1405,7 @@ class JournalEntriesCompanion extends UpdateCompanion<JournalEntry> {
       if (moodRating != null) 'mood_rating': moodRating,
       if (contentEncrypted != null) 'content_encrypted': contentEncrypted,
       if (isSyncedToCloud != null) 'is_synced_to_cloud': isSyncedToCloud,
+      if (labelsEncrypted != null) 'labels_encrypted': labelsEncrypted,
       if (rowid != null) 'rowid': rowid,
     });
   }
@@ -1361,6 +1416,7 @@ class JournalEntriesCompanion extends UpdateCompanion<JournalEntry> {
     Value<int>? moodRating,
     Value<String>? contentEncrypted,
     Value<bool>? isSyncedToCloud,
+    Value<String?>? labelsEncrypted,
     Value<int>? rowid,
   }) {
     return JournalEntriesCompanion(
@@ -1369,6 +1425,7 @@ class JournalEntriesCompanion extends UpdateCompanion<JournalEntry> {
       moodRating: moodRating ?? this.moodRating,
       contentEncrypted: contentEncrypted ?? this.contentEncrypted,
       isSyncedToCloud: isSyncedToCloud ?? this.isSyncedToCloud,
+      labelsEncrypted: labelsEncrypted ?? this.labelsEncrypted,
       rowid: rowid ?? this.rowid,
     );
   }
@@ -1391,6 +1448,9 @@ class JournalEntriesCompanion extends UpdateCompanion<JournalEntry> {
     if (isSyncedToCloud.present) {
       map['is_synced_to_cloud'] = Variable<bool>(isSyncedToCloud.value);
     }
+    if (labelsEncrypted.present) {
+      map['labels_encrypted'] = Variable<String>(labelsEncrypted.value);
+    }
     if (rowid.present) {
       map['rowid'] = Variable<int>(rowid.value);
     }
@@ -1405,6 +1465,7 @@ class JournalEntriesCompanion extends UpdateCompanion<JournalEntry> {
           ..write('moodRating: $moodRating, ')
           ..write('contentEncrypted: $contentEncrypted, ')
           ..write('isSyncedToCloud: $isSyncedToCloud, ')
+          ..write('labelsEncrypted: $labelsEncrypted, ')
           ..write('rowid: $rowid')
           ..write(')'))
         .toString();
@@ -9634,6 +9695,1012 @@ class MetaprogressionStatesCompanion
   }
 }
 
+class $SyncOutboxEntriesTable extends SyncOutboxEntries
+    with TableInfo<$SyncOutboxEntriesTable, SyncOutboxEntry> {
+  @override
+  final GeneratedDatabase attachedDatabase;
+  final String? _alias;
+  $SyncOutboxEntriesTable(this.attachedDatabase, [this._alias]);
+  static const VerificationMeta _idMeta = const VerificationMeta('id');
+  @override
+  late final GeneratedColumn<String> id = GeneratedColumn<String>(
+    'id',
+    aliasedName,
+    false,
+    type: DriftSqlType.string,
+    requiredDuringInsert: true,
+  );
+  static const VerificationMeta _ownerKeyHashMeta = const VerificationMeta(
+    'ownerKeyHash',
+  );
+  @override
+  late final GeneratedColumn<String> ownerKeyHash = GeneratedColumn<String>(
+    'owner_key_hash',
+    aliasedName,
+    false,
+    type: DriftSqlType.string,
+    requiredDuringInsert: true,
+  );
+  static const VerificationMeta _entityTypeMeta = const VerificationMeta(
+    'entityType',
+  );
+  @override
+  late final GeneratedColumn<String> entityType = GeneratedColumn<String>(
+    'entity_type',
+    aliasedName,
+    false,
+    type: DriftSqlType.string,
+    requiredDuringInsert: true,
+  );
+  static const VerificationMeta _entityIdMeta = const VerificationMeta(
+    'entityId',
+  );
+  @override
+  late final GeneratedColumn<String> entityId = GeneratedColumn<String>(
+    'entity_id',
+    aliasedName,
+    false,
+    type: DriftSqlType.string,
+    requiredDuringInsert: true,
+  );
+  static const VerificationMeta _deltaEncryptedMeta = const VerificationMeta(
+    'deltaEncrypted',
+  );
+  @override
+  late final GeneratedColumn<String> deltaEncrypted = GeneratedColumn<String>(
+    'delta_encrypted',
+    aliasedName,
+    false,
+    type: DriftSqlType.string,
+    requiredDuringInsert: true,
+  );
+  static const VerificationMeta _sequenceMeta = const VerificationMeta(
+    'sequence',
+  );
+  @override
+  late final GeneratedColumn<int> sequence = GeneratedColumn<int>(
+    'sequence',
+    aliasedName,
+    false,
+    type: DriftSqlType.int,
+    requiredDuringInsert: true,
+  );
+  static const VerificationMeta _createdAtMsMeta = const VerificationMeta(
+    'createdAtMs',
+  );
+  @override
+  late final GeneratedColumn<int> createdAtMs = GeneratedColumn<int>(
+    'created_at_ms',
+    aliasedName,
+    false,
+    type: DriftSqlType.int,
+    requiredDuringInsert: true,
+  );
+  static const VerificationMeta _syncedMeta = const VerificationMeta('synced');
+  @override
+  late final GeneratedColumn<bool> synced = GeneratedColumn<bool>(
+    'synced',
+    aliasedName,
+    false,
+    type: DriftSqlType.bool,
+    requiredDuringInsert: false,
+    defaultConstraints: GeneratedColumn.constraintIsAlways(
+      'CHECK ("synced" IN (0, 1))',
+    ),
+    defaultValue: const Constant(false),
+  );
+  @override
+  List<GeneratedColumn> get $columns => [
+    id,
+    ownerKeyHash,
+    entityType,
+    entityId,
+    deltaEncrypted,
+    sequence,
+    createdAtMs,
+    synced,
+  ];
+  @override
+  String get aliasedName => _alias ?? actualTableName;
+  @override
+  String get actualTableName => $name;
+  static const String $name = 'sync_outbox_entries';
+  @override
+  VerificationContext validateIntegrity(
+    Insertable<SyncOutboxEntry> instance, {
+    bool isInserting = false,
+  }) {
+    final context = VerificationContext();
+    final data = instance.toColumns(true);
+    if (data.containsKey('id')) {
+      context.handle(_idMeta, id.isAcceptableOrUnknown(data['id']!, _idMeta));
+    } else if (isInserting) {
+      context.missing(_idMeta);
+    }
+    if (data.containsKey('owner_key_hash')) {
+      context.handle(
+        _ownerKeyHashMeta,
+        ownerKeyHash.isAcceptableOrUnknown(
+          data['owner_key_hash']!,
+          _ownerKeyHashMeta,
+        ),
+      );
+    } else if (isInserting) {
+      context.missing(_ownerKeyHashMeta);
+    }
+    if (data.containsKey('entity_type')) {
+      context.handle(
+        _entityTypeMeta,
+        entityType.isAcceptableOrUnknown(data['entity_type']!, _entityTypeMeta),
+      );
+    } else if (isInserting) {
+      context.missing(_entityTypeMeta);
+    }
+    if (data.containsKey('entity_id')) {
+      context.handle(
+        _entityIdMeta,
+        entityId.isAcceptableOrUnknown(data['entity_id']!, _entityIdMeta),
+      );
+    } else if (isInserting) {
+      context.missing(_entityIdMeta);
+    }
+    if (data.containsKey('delta_encrypted')) {
+      context.handle(
+        _deltaEncryptedMeta,
+        deltaEncrypted.isAcceptableOrUnknown(
+          data['delta_encrypted']!,
+          _deltaEncryptedMeta,
+        ),
+      );
+    } else if (isInserting) {
+      context.missing(_deltaEncryptedMeta);
+    }
+    if (data.containsKey('sequence')) {
+      context.handle(
+        _sequenceMeta,
+        sequence.isAcceptableOrUnknown(data['sequence']!, _sequenceMeta),
+      );
+    } else if (isInserting) {
+      context.missing(_sequenceMeta);
+    }
+    if (data.containsKey('created_at_ms')) {
+      context.handle(
+        _createdAtMsMeta,
+        createdAtMs.isAcceptableOrUnknown(
+          data['created_at_ms']!,
+          _createdAtMsMeta,
+        ),
+      );
+    } else if (isInserting) {
+      context.missing(_createdAtMsMeta);
+    }
+    if (data.containsKey('synced')) {
+      context.handle(
+        _syncedMeta,
+        synced.isAcceptableOrUnknown(data['synced']!, _syncedMeta),
+      );
+    }
+    return context;
+  }
+
+  @override
+  Set<GeneratedColumn> get $primaryKey => {id};
+  @override
+  SyncOutboxEntry map(Map<String, dynamic> data, {String? tablePrefix}) {
+    final effectivePrefix = tablePrefix != null ? '$tablePrefix.' : '';
+    return SyncOutboxEntry(
+      id: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}id'],
+      )!,
+      ownerKeyHash: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}owner_key_hash'],
+      )!,
+      entityType: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}entity_type'],
+      )!,
+      entityId: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}entity_id'],
+      )!,
+      deltaEncrypted: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}delta_encrypted'],
+      )!,
+      sequence: attachedDatabase.typeMapping.read(
+        DriftSqlType.int,
+        data['${effectivePrefix}sequence'],
+      )!,
+      createdAtMs: attachedDatabase.typeMapping.read(
+        DriftSqlType.int,
+        data['${effectivePrefix}created_at_ms'],
+      )!,
+      synced: attachedDatabase.typeMapping.read(
+        DriftSqlType.bool,
+        data['${effectivePrefix}synced'],
+      )!,
+    );
+  }
+
+  @override
+  $SyncOutboxEntriesTable createAlias(String alias) {
+    return $SyncOutboxEntriesTable(attachedDatabase, alias);
+  }
+}
+
+class SyncOutboxEntry extends DataClass implements Insertable<SyncOutboxEntry> {
+  final String id;
+  final String ownerKeyHash;
+  final String entityType;
+  final String entityId;
+  final String deltaEncrypted;
+  final int sequence;
+  final int createdAtMs;
+  final bool synced;
+  const SyncOutboxEntry({
+    required this.id,
+    required this.ownerKeyHash,
+    required this.entityType,
+    required this.entityId,
+    required this.deltaEncrypted,
+    required this.sequence,
+    required this.createdAtMs,
+    required this.synced,
+  });
+  @override
+  Map<String, Expression> toColumns(bool nullToAbsent) {
+    final map = <String, Expression>{};
+    map['id'] = Variable<String>(id);
+    map['owner_key_hash'] = Variable<String>(ownerKeyHash);
+    map['entity_type'] = Variable<String>(entityType);
+    map['entity_id'] = Variable<String>(entityId);
+    map['delta_encrypted'] = Variable<String>(deltaEncrypted);
+    map['sequence'] = Variable<int>(sequence);
+    map['created_at_ms'] = Variable<int>(createdAtMs);
+    map['synced'] = Variable<bool>(synced);
+    return map;
+  }
+
+  SyncOutboxEntriesCompanion toCompanion(bool nullToAbsent) {
+    return SyncOutboxEntriesCompanion(
+      id: Value(id),
+      ownerKeyHash: Value(ownerKeyHash),
+      entityType: Value(entityType),
+      entityId: Value(entityId),
+      deltaEncrypted: Value(deltaEncrypted),
+      sequence: Value(sequence),
+      createdAtMs: Value(createdAtMs),
+      synced: Value(synced),
+    );
+  }
+
+  factory SyncOutboxEntry.fromJson(
+    Map<String, dynamic> json, {
+    ValueSerializer? serializer,
+  }) {
+    serializer ??= driftRuntimeOptions.defaultSerializer;
+    return SyncOutboxEntry(
+      id: serializer.fromJson<String>(json['id']),
+      ownerKeyHash: serializer.fromJson<String>(json['ownerKeyHash']),
+      entityType: serializer.fromJson<String>(json['entityType']),
+      entityId: serializer.fromJson<String>(json['entityId']),
+      deltaEncrypted: serializer.fromJson<String>(json['deltaEncrypted']),
+      sequence: serializer.fromJson<int>(json['sequence']),
+      createdAtMs: serializer.fromJson<int>(json['createdAtMs']),
+      synced: serializer.fromJson<bool>(json['synced']),
+    );
+  }
+  @override
+  Map<String, dynamic> toJson({ValueSerializer? serializer}) {
+    serializer ??= driftRuntimeOptions.defaultSerializer;
+    return <String, dynamic>{
+      'id': serializer.toJson<String>(id),
+      'ownerKeyHash': serializer.toJson<String>(ownerKeyHash),
+      'entityType': serializer.toJson<String>(entityType),
+      'entityId': serializer.toJson<String>(entityId),
+      'deltaEncrypted': serializer.toJson<String>(deltaEncrypted),
+      'sequence': serializer.toJson<int>(sequence),
+      'createdAtMs': serializer.toJson<int>(createdAtMs),
+      'synced': serializer.toJson<bool>(synced),
+    };
+  }
+
+  SyncOutboxEntry copyWith({
+    String? id,
+    String? ownerKeyHash,
+    String? entityType,
+    String? entityId,
+    String? deltaEncrypted,
+    int? sequence,
+    int? createdAtMs,
+    bool? synced,
+  }) => SyncOutboxEntry(
+    id: id ?? this.id,
+    ownerKeyHash: ownerKeyHash ?? this.ownerKeyHash,
+    entityType: entityType ?? this.entityType,
+    entityId: entityId ?? this.entityId,
+    deltaEncrypted: deltaEncrypted ?? this.deltaEncrypted,
+    sequence: sequence ?? this.sequence,
+    createdAtMs: createdAtMs ?? this.createdAtMs,
+    synced: synced ?? this.synced,
+  );
+  SyncOutboxEntry copyWithCompanion(SyncOutboxEntriesCompanion data) {
+    return SyncOutboxEntry(
+      id: data.id.present ? data.id.value : this.id,
+      ownerKeyHash: data.ownerKeyHash.present
+          ? data.ownerKeyHash.value
+          : this.ownerKeyHash,
+      entityType: data.entityType.present
+          ? data.entityType.value
+          : this.entityType,
+      entityId: data.entityId.present ? data.entityId.value : this.entityId,
+      deltaEncrypted: data.deltaEncrypted.present
+          ? data.deltaEncrypted.value
+          : this.deltaEncrypted,
+      sequence: data.sequence.present ? data.sequence.value : this.sequence,
+      createdAtMs: data.createdAtMs.present
+          ? data.createdAtMs.value
+          : this.createdAtMs,
+      synced: data.synced.present ? data.synced.value : this.synced,
+    );
+  }
+
+  @override
+  String toString() {
+    return (StringBuffer('SyncOutboxEntry(')
+          ..write('id: $id, ')
+          ..write('ownerKeyHash: $ownerKeyHash, ')
+          ..write('entityType: $entityType, ')
+          ..write('entityId: $entityId, ')
+          ..write('deltaEncrypted: $deltaEncrypted, ')
+          ..write('sequence: $sequence, ')
+          ..write('createdAtMs: $createdAtMs, ')
+          ..write('synced: $synced')
+          ..write(')'))
+        .toString();
+  }
+
+  @override
+  int get hashCode => Object.hash(
+    id,
+    ownerKeyHash,
+    entityType,
+    entityId,
+    deltaEncrypted,
+    sequence,
+    createdAtMs,
+    synced,
+  );
+  @override
+  bool operator ==(Object other) =>
+      identical(this, other) ||
+      (other is SyncOutboxEntry &&
+          other.id == this.id &&
+          other.ownerKeyHash == this.ownerKeyHash &&
+          other.entityType == this.entityType &&
+          other.entityId == this.entityId &&
+          other.deltaEncrypted == this.deltaEncrypted &&
+          other.sequence == this.sequence &&
+          other.createdAtMs == this.createdAtMs &&
+          other.synced == this.synced);
+}
+
+class SyncOutboxEntriesCompanion extends UpdateCompanion<SyncOutboxEntry> {
+  final Value<String> id;
+  final Value<String> ownerKeyHash;
+  final Value<String> entityType;
+  final Value<String> entityId;
+  final Value<String> deltaEncrypted;
+  final Value<int> sequence;
+  final Value<int> createdAtMs;
+  final Value<bool> synced;
+  final Value<int> rowid;
+  const SyncOutboxEntriesCompanion({
+    this.id = const Value.absent(),
+    this.ownerKeyHash = const Value.absent(),
+    this.entityType = const Value.absent(),
+    this.entityId = const Value.absent(),
+    this.deltaEncrypted = const Value.absent(),
+    this.sequence = const Value.absent(),
+    this.createdAtMs = const Value.absent(),
+    this.synced = const Value.absent(),
+    this.rowid = const Value.absent(),
+  });
+  SyncOutboxEntriesCompanion.insert({
+    required String id,
+    required String ownerKeyHash,
+    required String entityType,
+    required String entityId,
+    required String deltaEncrypted,
+    required int sequence,
+    required int createdAtMs,
+    this.synced = const Value.absent(),
+    this.rowid = const Value.absent(),
+  }) : id = Value(id),
+       ownerKeyHash = Value(ownerKeyHash),
+       entityType = Value(entityType),
+       entityId = Value(entityId),
+       deltaEncrypted = Value(deltaEncrypted),
+       sequence = Value(sequence),
+       createdAtMs = Value(createdAtMs);
+  static Insertable<SyncOutboxEntry> custom({
+    Expression<String>? id,
+    Expression<String>? ownerKeyHash,
+    Expression<String>? entityType,
+    Expression<String>? entityId,
+    Expression<String>? deltaEncrypted,
+    Expression<int>? sequence,
+    Expression<int>? createdAtMs,
+    Expression<bool>? synced,
+    Expression<int>? rowid,
+  }) {
+    return RawValuesInsertable({
+      if (id != null) 'id': id,
+      if (ownerKeyHash != null) 'owner_key_hash': ownerKeyHash,
+      if (entityType != null) 'entity_type': entityType,
+      if (entityId != null) 'entity_id': entityId,
+      if (deltaEncrypted != null) 'delta_encrypted': deltaEncrypted,
+      if (sequence != null) 'sequence': sequence,
+      if (createdAtMs != null) 'created_at_ms': createdAtMs,
+      if (synced != null) 'synced': synced,
+      if (rowid != null) 'rowid': rowid,
+    });
+  }
+
+  SyncOutboxEntriesCompanion copyWith({
+    Value<String>? id,
+    Value<String>? ownerKeyHash,
+    Value<String>? entityType,
+    Value<String>? entityId,
+    Value<String>? deltaEncrypted,
+    Value<int>? sequence,
+    Value<int>? createdAtMs,
+    Value<bool>? synced,
+    Value<int>? rowid,
+  }) {
+    return SyncOutboxEntriesCompanion(
+      id: id ?? this.id,
+      ownerKeyHash: ownerKeyHash ?? this.ownerKeyHash,
+      entityType: entityType ?? this.entityType,
+      entityId: entityId ?? this.entityId,
+      deltaEncrypted: deltaEncrypted ?? this.deltaEncrypted,
+      sequence: sequence ?? this.sequence,
+      createdAtMs: createdAtMs ?? this.createdAtMs,
+      synced: synced ?? this.synced,
+      rowid: rowid ?? this.rowid,
+    );
+  }
+
+  @override
+  Map<String, Expression> toColumns(bool nullToAbsent) {
+    final map = <String, Expression>{};
+    if (id.present) {
+      map['id'] = Variable<String>(id.value);
+    }
+    if (ownerKeyHash.present) {
+      map['owner_key_hash'] = Variable<String>(ownerKeyHash.value);
+    }
+    if (entityType.present) {
+      map['entity_type'] = Variable<String>(entityType.value);
+    }
+    if (entityId.present) {
+      map['entity_id'] = Variable<String>(entityId.value);
+    }
+    if (deltaEncrypted.present) {
+      map['delta_encrypted'] = Variable<String>(deltaEncrypted.value);
+    }
+    if (sequence.present) {
+      map['sequence'] = Variable<int>(sequence.value);
+    }
+    if (createdAtMs.present) {
+      map['created_at_ms'] = Variable<int>(createdAtMs.value);
+    }
+    if (synced.present) {
+      map['synced'] = Variable<bool>(synced.value);
+    }
+    if (rowid.present) {
+      map['rowid'] = Variable<int>(rowid.value);
+    }
+    return map;
+  }
+
+  @override
+  String toString() {
+    return (StringBuffer('SyncOutboxEntriesCompanion(')
+          ..write('id: $id, ')
+          ..write('ownerKeyHash: $ownerKeyHash, ')
+          ..write('entityType: $entityType, ')
+          ..write('entityId: $entityId, ')
+          ..write('deltaEncrypted: $deltaEncrypted, ')
+          ..write('sequence: $sequence, ')
+          ..write('createdAtMs: $createdAtMs, ')
+          ..write('synced: $synced, ')
+          ..write('rowid: $rowid')
+          ..write(')'))
+        .toString();
+  }
+}
+
+class $SupportTicketsTable extends SupportTickets
+    with TableInfo<$SupportTicketsTable, SupportTicket> {
+  @override
+  final GeneratedDatabase attachedDatabase;
+  final String? _alias;
+  $SupportTicketsTable(this.attachedDatabase, [this._alias]);
+  static const VerificationMeta _idMeta = const VerificationMeta('id');
+  @override
+  late final GeneratedColumn<String> id = GeneratedColumn<String>(
+    'id',
+    aliasedName,
+    false,
+    type: DriftSqlType.string,
+    requiredDuringInsert: true,
+  );
+  static const VerificationMeta _categoryMeta = const VerificationMeta(
+    'category',
+  );
+  @override
+  late final GeneratedColumn<String> category = GeneratedColumn<String>(
+    'category',
+    aliasedName,
+    false,
+    type: DriftSqlType.string,
+    requiredDuringInsert: true,
+  );
+  static const VerificationMeta _statusMeta = const VerificationMeta('status');
+  @override
+  late final GeneratedColumn<String> status = GeneratedColumn<String>(
+    'status',
+    aliasedName,
+    false,
+    type: DriftSqlType.string,
+    requiredDuringInsert: true,
+  );
+  static const VerificationMeta _noteEncryptedMeta = const VerificationMeta(
+    'noteEncrypted',
+  );
+  @override
+  late final GeneratedColumn<String> noteEncrypted = GeneratedColumn<String>(
+    'note_encrypted',
+    aliasedName,
+    false,
+    type: DriftSqlType.string,
+    requiredDuringInsert: false,
+    defaultValue: const Constant(''),
+  );
+  static const VerificationMeta _createdAtMsMeta = const VerificationMeta(
+    'createdAtMs',
+  );
+  @override
+  late final GeneratedColumn<int> createdAtMs = GeneratedColumn<int>(
+    'created_at_ms',
+    aliasedName,
+    false,
+    type: DriftSqlType.int,
+    requiredDuringInsert: true,
+  );
+  static const VerificationMeta _updatedAtMsMeta = const VerificationMeta(
+    'updatedAtMs',
+  );
+  @override
+  late final GeneratedColumn<int> updatedAtMs = GeneratedColumn<int>(
+    'updated_at_ms',
+    aliasedName,
+    false,
+    type: DriftSqlType.int,
+    requiredDuringInsert: true,
+  );
+  static const VerificationMeta _reopenCountMeta = const VerificationMeta(
+    'reopenCount',
+  );
+  @override
+  late final GeneratedColumn<int> reopenCount = GeneratedColumn<int>(
+    'reopen_count',
+    aliasedName,
+    false,
+    type: DriftSqlType.int,
+    requiredDuringInsert: false,
+    defaultValue: const Constant(0),
+  );
+  @override
+  List<GeneratedColumn> get $columns => [
+    id,
+    category,
+    status,
+    noteEncrypted,
+    createdAtMs,
+    updatedAtMs,
+    reopenCount,
+  ];
+  @override
+  String get aliasedName => _alias ?? actualTableName;
+  @override
+  String get actualTableName => $name;
+  static const String $name = 'support_tickets';
+  @override
+  VerificationContext validateIntegrity(
+    Insertable<SupportTicket> instance, {
+    bool isInserting = false,
+  }) {
+    final context = VerificationContext();
+    final data = instance.toColumns(true);
+    if (data.containsKey('id')) {
+      context.handle(_idMeta, id.isAcceptableOrUnknown(data['id']!, _idMeta));
+    } else if (isInserting) {
+      context.missing(_idMeta);
+    }
+    if (data.containsKey('category')) {
+      context.handle(
+        _categoryMeta,
+        category.isAcceptableOrUnknown(data['category']!, _categoryMeta),
+      );
+    } else if (isInserting) {
+      context.missing(_categoryMeta);
+    }
+    if (data.containsKey('status')) {
+      context.handle(
+        _statusMeta,
+        status.isAcceptableOrUnknown(data['status']!, _statusMeta),
+      );
+    } else if (isInserting) {
+      context.missing(_statusMeta);
+    }
+    if (data.containsKey('note_encrypted')) {
+      context.handle(
+        _noteEncryptedMeta,
+        noteEncrypted.isAcceptableOrUnknown(
+          data['note_encrypted']!,
+          _noteEncryptedMeta,
+        ),
+      );
+    }
+    if (data.containsKey('created_at_ms')) {
+      context.handle(
+        _createdAtMsMeta,
+        createdAtMs.isAcceptableOrUnknown(
+          data['created_at_ms']!,
+          _createdAtMsMeta,
+        ),
+      );
+    } else if (isInserting) {
+      context.missing(_createdAtMsMeta);
+    }
+    if (data.containsKey('updated_at_ms')) {
+      context.handle(
+        _updatedAtMsMeta,
+        updatedAtMs.isAcceptableOrUnknown(
+          data['updated_at_ms']!,
+          _updatedAtMsMeta,
+        ),
+      );
+    } else if (isInserting) {
+      context.missing(_updatedAtMsMeta);
+    }
+    if (data.containsKey('reopen_count')) {
+      context.handle(
+        _reopenCountMeta,
+        reopenCount.isAcceptableOrUnknown(
+          data['reopen_count']!,
+          _reopenCountMeta,
+        ),
+      );
+    }
+    return context;
+  }
+
+  @override
+  Set<GeneratedColumn> get $primaryKey => {id};
+  @override
+  SupportTicket map(Map<String, dynamic> data, {String? tablePrefix}) {
+    final effectivePrefix = tablePrefix != null ? '$tablePrefix.' : '';
+    return SupportTicket(
+      id: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}id'],
+      )!,
+      category: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}category'],
+      )!,
+      status: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}status'],
+      )!,
+      noteEncrypted: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}note_encrypted'],
+      )!,
+      createdAtMs: attachedDatabase.typeMapping.read(
+        DriftSqlType.int,
+        data['${effectivePrefix}created_at_ms'],
+      )!,
+      updatedAtMs: attachedDatabase.typeMapping.read(
+        DriftSqlType.int,
+        data['${effectivePrefix}updated_at_ms'],
+      )!,
+      reopenCount: attachedDatabase.typeMapping.read(
+        DriftSqlType.int,
+        data['${effectivePrefix}reopen_count'],
+      )!,
+    );
+  }
+
+  @override
+  $SupportTicketsTable createAlias(String alias) {
+    return $SupportTicketsTable(attachedDatabase, alias);
+  }
+}
+
+class SupportTicket extends DataClass implements Insertable<SupportTicket> {
+  final String id;
+  final String category;
+  final String status;
+  final String noteEncrypted;
+  final int createdAtMs;
+  final int updatedAtMs;
+  final int reopenCount;
+  const SupportTicket({
+    required this.id,
+    required this.category,
+    required this.status,
+    required this.noteEncrypted,
+    required this.createdAtMs,
+    required this.updatedAtMs,
+    required this.reopenCount,
+  });
+  @override
+  Map<String, Expression> toColumns(bool nullToAbsent) {
+    final map = <String, Expression>{};
+    map['id'] = Variable<String>(id);
+    map['category'] = Variable<String>(category);
+    map['status'] = Variable<String>(status);
+    map['note_encrypted'] = Variable<String>(noteEncrypted);
+    map['created_at_ms'] = Variable<int>(createdAtMs);
+    map['updated_at_ms'] = Variable<int>(updatedAtMs);
+    map['reopen_count'] = Variable<int>(reopenCount);
+    return map;
+  }
+
+  SupportTicketsCompanion toCompanion(bool nullToAbsent) {
+    return SupportTicketsCompanion(
+      id: Value(id),
+      category: Value(category),
+      status: Value(status),
+      noteEncrypted: Value(noteEncrypted),
+      createdAtMs: Value(createdAtMs),
+      updatedAtMs: Value(updatedAtMs),
+      reopenCount: Value(reopenCount),
+    );
+  }
+
+  factory SupportTicket.fromJson(
+    Map<String, dynamic> json, {
+    ValueSerializer? serializer,
+  }) {
+    serializer ??= driftRuntimeOptions.defaultSerializer;
+    return SupportTicket(
+      id: serializer.fromJson<String>(json['id']),
+      category: serializer.fromJson<String>(json['category']),
+      status: serializer.fromJson<String>(json['status']),
+      noteEncrypted: serializer.fromJson<String>(json['noteEncrypted']),
+      createdAtMs: serializer.fromJson<int>(json['createdAtMs']),
+      updatedAtMs: serializer.fromJson<int>(json['updatedAtMs']),
+      reopenCount: serializer.fromJson<int>(json['reopenCount']),
+    );
+  }
+  @override
+  Map<String, dynamic> toJson({ValueSerializer? serializer}) {
+    serializer ??= driftRuntimeOptions.defaultSerializer;
+    return <String, dynamic>{
+      'id': serializer.toJson<String>(id),
+      'category': serializer.toJson<String>(category),
+      'status': serializer.toJson<String>(status),
+      'noteEncrypted': serializer.toJson<String>(noteEncrypted),
+      'createdAtMs': serializer.toJson<int>(createdAtMs),
+      'updatedAtMs': serializer.toJson<int>(updatedAtMs),
+      'reopenCount': serializer.toJson<int>(reopenCount),
+    };
+  }
+
+  SupportTicket copyWith({
+    String? id,
+    String? category,
+    String? status,
+    String? noteEncrypted,
+    int? createdAtMs,
+    int? updatedAtMs,
+    int? reopenCount,
+  }) => SupportTicket(
+    id: id ?? this.id,
+    category: category ?? this.category,
+    status: status ?? this.status,
+    noteEncrypted: noteEncrypted ?? this.noteEncrypted,
+    createdAtMs: createdAtMs ?? this.createdAtMs,
+    updatedAtMs: updatedAtMs ?? this.updatedAtMs,
+    reopenCount: reopenCount ?? this.reopenCount,
+  );
+  SupportTicket copyWithCompanion(SupportTicketsCompanion data) {
+    return SupportTicket(
+      id: data.id.present ? data.id.value : this.id,
+      category: data.category.present ? data.category.value : this.category,
+      status: data.status.present ? data.status.value : this.status,
+      noteEncrypted: data.noteEncrypted.present
+          ? data.noteEncrypted.value
+          : this.noteEncrypted,
+      createdAtMs: data.createdAtMs.present
+          ? data.createdAtMs.value
+          : this.createdAtMs,
+      updatedAtMs: data.updatedAtMs.present
+          ? data.updatedAtMs.value
+          : this.updatedAtMs,
+      reopenCount: data.reopenCount.present
+          ? data.reopenCount.value
+          : this.reopenCount,
+    );
+  }
+
+  @override
+  String toString() {
+    return (StringBuffer('SupportTicket(')
+          ..write('id: $id, ')
+          ..write('category: $category, ')
+          ..write('status: $status, ')
+          ..write('noteEncrypted: $noteEncrypted, ')
+          ..write('createdAtMs: $createdAtMs, ')
+          ..write('updatedAtMs: $updatedAtMs, ')
+          ..write('reopenCount: $reopenCount')
+          ..write(')'))
+        .toString();
+  }
+
+  @override
+  int get hashCode => Object.hash(
+    id,
+    category,
+    status,
+    noteEncrypted,
+    createdAtMs,
+    updatedAtMs,
+    reopenCount,
+  );
+  @override
+  bool operator ==(Object other) =>
+      identical(this, other) ||
+      (other is SupportTicket &&
+          other.id == this.id &&
+          other.category == this.category &&
+          other.status == this.status &&
+          other.noteEncrypted == this.noteEncrypted &&
+          other.createdAtMs == this.createdAtMs &&
+          other.updatedAtMs == this.updatedAtMs &&
+          other.reopenCount == this.reopenCount);
+}
+
+class SupportTicketsCompanion extends UpdateCompanion<SupportTicket> {
+  final Value<String> id;
+  final Value<String> category;
+  final Value<String> status;
+  final Value<String> noteEncrypted;
+  final Value<int> createdAtMs;
+  final Value<int> updatedAtMs;
+  final Value<int> reopenCount;
+  final Value<int> rowid;
+  const SupportTicketsCompanion({
+    this.id = const Value.absent(),
+    this.category = const Value.absent(),
+    this.status = const Value.absent(),
+    this.noteEncrypted = const Value.absent(),
+    this.createdAtMs = const Value.absent(),
+    this.updatedAtMs = const Value.absent(),
+    this.reopenCount = const Value.absent(),
+    this.rowid = const Value.absent(),
+  });
+  SupportTicketsCompanion.insert({
+    required String id,
+    required String category,
+    required String status,
+    this.noteEncrypted = const Value.absent(),
+    required int createdAtMs,
+    required int updatedAtMs,
+    this.reopenCount = const Value.absent(),
+    this.rowid = const Value.absent(),
+  }) : id = Value(id),
+       category = Value(category),
+       status = Value(status),
+       createdAtMs = Value(createdAtMs),
+       updatedAtMs = Value(updatedAtMs);
+  static Insertable<SupportTicket> custom({
+    Expression<String>? id,
+    Expression<String>? category,
+    Expression<String>? status,
+    Expression<String>? noteEncrypted,
+    Expression<int>? createdAtMs,
+    Expression<int>? updatedAtMs,
+    Expression<int>? reopenCount,
+    Expression<int>? rowid,
+  }) {
+    return RawValuesInsertable({
+      if (id != null) 'id': id,
+      if (category != null) 'category': category,
+      if (status != null) 'status': status,
+      if (noteEncrypted != null) 'note_encrypted': noteEncrypted,
+      if (createdAtMs != null) 'created_at_ms': createdAtMs,
+      if (updatedAtMs != null) 'updated_at_ms': updatedAtMs,
+      if (reopenCount != null) 'reopen_count': reopenCount,
+      if (rowid != null) 'rowid': rowid,
+    });
+  }
+
+  SupportTicketsCompanion copyWith({
+    Value<String>? id,
+    Value<String>? category,
+    Value<String>? status,
+    Value<String>? noteEncrypted,
+    Value<int>? createdAtMs,
+    Value<int>? updatedAtMs,
+    Value<int>? reopenCount,
+    Value<int>? rowid,
+  }) {
+    return SupportTicketsCompanion(
+      id: id ?? this.id,
+      category: category ?? this.category,
+      status: status ?? this.status,
+      noteEncrypted: noteEncrypted ?? this.noteEncrypted,
+      createdAtMs: createdAtMs ?? this.createdAtMs,
+      updatedAtMs: updatedAtMs ?? this.updatedAtMs,
+      reopenCount: reopenCount ?? this.reopenCount,
+      rowid: rowid ?? this.rowid,
+    );
+  }
+
+  @override
+  Map<String, Expression> toColumns(bool nullToAbsent) {
+    final map = <String, Expression>{};
+    if (id.present) {
+      map['id'] = Variable<String>(id.value);
+    }
+    if (category.present) {
+      map['category'] = Variable<String>(category.value);
+    }
+    if (status.present) {
+      map['status'] = Variable<String>(status.value);
+    }
+    if (noteEncrypted.present) {
+      map['note_encrypted'] = Variable<String>(noteEncrypted.value);
+    }
+    if (createdAtMs.present) {
+      map['created_at_ms'] = Variable<int>(createdAtMs.value);
+    }
+    if (updatedAtMs.present) {
+      map['updated_at_ms'] = Variable<int>(updatedAtMs.value);
+    }
+    if (reopenCount.present) {
+      map['reopen_count'] = Variable<int>(reopenCount.value);
+    }
+    if (rowid.present) {
+      map['rowid'] = Variable<int>(rowid.value);
+    }
+    return map;
+  }
+
+  @override
+  String toString() {
+    return (StringBuffer('SupportTicketsCompanion(')
+          ..write('id: $id, ')
+          ..write('category: $category, ')
+          ..write('status: $status, ')
+          ..write('noteEncrypted: $noteEncrypted, ')
+          ..write('createdAtMs: $createdAtMs, ')
+          ..write('updatedAtMs: $updatedAtMs, ')
+          ..write('reopenCount: $reopenCount, ')
+          ..write('rowid: $rowid')
+          ..write(')'))
+        .toString();
+  }
+}
+
 abstract class _$RecoveryDatabase extends GeneratedDatabase {
   _$RecoveryDatabase(QueryExecutor e) : super(e);
   $RecoveryDatabaseManager get managers => $RecoveryDatabaseManager(this);
@@ -9669,6 +10736,9 @@ abstract class _$RecoveryDatabase extends GeneratedDatabase {
       $EncryptedWorksheetsTable(this);
   late final $MetaprogressionStatesTable metaprogressionStates =
       $MetaprogressionStatesTable(this);
+  late final $SyncOutboxEntriesTable syncOutboxEntries =
+      $SyncOutboxEntriesTable(this);
+  late final $SupportTicketsTable supportTickets = $SupportTicketsTable(this);
   late final Index idxJournalTs = Index(
     'idx_journal_ts',
     'CREATE INDEX idx_journal_ts ON journal_entries (timestamp)',
@@ -9713,6 +10783,10 @@ abstract class _$RecoveryDatabase extends GeneratedDatabase {
     'idx_lapse_counter_ts',
     'CREATE INDEX idx_lapse_counter_ts ON counter_lapses (counter_id, lapse_ms)',
   );
+  late final Index idxSyncOutboxOwnerSeq = Index(
+    'idx_sync_outbox_owner_seq',
+    'CREATE INDEX idx_sync_outbox_owner_seq ON sync_outbox_entries (owner_key_hash, sequence)',
+  );
   @override
   Iterable<TableInfo<Table, Object?>> get allTables =>
       allSchemaEntities.whereType<TableInfo<Table, Object?>>();
@@ -9738,6 +10812,8 @@ abstract class _$RecoveryDatabase extends GeneratedDatabase {
     counterLapses,
     encryptedWorksheets,
     metaprogressionStates,
+    syncOutboxEntries,
+    supportTickets,
     idxJournalTs,
     idxPointsTs,
     idxCheckinTs,
@@ -9749,6 +10825,7 @@ abstract class _$RecoveryDatabase extends GeneratedDatabase {
     idxCircleOutboxStatus,
     idxCravingTs,
     idxLapseCounterTs,
+    idxSyncOutboxOwnerSeq,
   ];
 }
 
@@ -10266,6 +11343,7 @@ typedef $$JournalEntriesTableCreateCompanionBuilder =
       required int moodRating,
       required String contentEncrypted,
       Value<bool> isSyncedToCloud,
+      Value<String?> labelsEncrypted,
       Value<int> rowid,
     });
 typedef $$JournalEntriesTableUpdateCompanionBuilder =
@@ -10275,6 +11353,7 @@ typedef $$JournalEntriesTableUpdateCompanionBuilder =
       Value<int> moodRating,
       Value<String> contentEncrypted,
       Value<bool> isSyncedToCloud,
+      Value<String?> labelsEncrypted,
       Value<int> rowid,
     });
 
@@ -10309,6 +11388,11 @@ class $$JournalEntriesTableFilterComposer
 
   ColumnFilters<bool> get isSyncedToCloud => $composableBuilder(
     column: $table.isSyncedToCloud,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<String> get labelsEncrypted => $composableBuilder(
+    column: $table.labelsEncrypted,
     builder: (column) => ColumnFilters(column),
   );
 }
@@ -10346,6 +11430,11 @@ class $$JournalEntriesTableOrderingComposer
     column: $table.isSyncedToCloud,
     builder: (column) => ColumnOrderings(column),
   );
+
+  ColumnOrderings<String> get labelsEncrypted => $composableBuilder(
+    column: $table.labelsEncrypted,
+    builder: (column) => ColumnOrderings(column),
+  );
 }
 
 class $$JournalEntriesTableAnnotationComposer
@@ -10375,6 +11464,11 @@ class $$JournalEntriesTableAnnotationComposer
 
   GeneratedColumn<bool> get isSyncedToCloud => $composableBuilder(
     column: $table.isSyncedToCloud,
+    builder: (column) => column,
+  );
+
+  GeneratedColumn<String> get labelsEncrypted => $composableBuilder(
+    column: $table.labelsEncrypted,
     builder: (column) => column,
   );
 }
@@ -10421,6 +11515,7 @@ class $$JournalEntriesTableTableManager
                 Value<int> moodRating = const Value.absent(),
                 Value<String> contentEncrypted = const Value.absent(),
                 Value<bool> isSyncedToCloud = const Value.absent(),
+                Value<String?> labelsEncrypted = const Value.absent(),
                 Value<int> rowid = const Value.absent(),
               }) => JournalEntriesCompanion(
                 id: id,
@@ -10428,6 +11523,7 @@ class $$JournalEntriesTableTableManager
                 moodRating: moodRating,
                 contentEncrypted: contentEncrypted,
                 isSyncedToCloud: isSyncedToCloud,
+                labelsEncrypted: labelsEncrypted,
                 rowid: rowid,
               ),
           createCompanionCallback:
@@ -10437,6 +11533,7 @@ class $$JournalEntriesTableTableManager
                 required int moodRating,
                 required String contentEncrypted,
                 Value<bool> isSyncedToCloud = const Value.absent(),
+                Value<String?> labelsEncrypted = const Value.absent(),
                 Value<int> rowid = const Value.absent(),
               }) => JournalEntriesCompanion.insert(
                 id: id,
@@ -10444,6 +11541,7 @@ class $$JournalEntriesTableTableManager
                 moodRating: moodRating,
                 contentEncrypted: contentEncrypted,
                 isSyncedToCloud: isSyncedToCloud,
+                labelsEncrypted: labelsEncrypted,
                 rowid: rowid,
               ),
           withReferenceMapper: (p0) => p0
@@ -14834,6 +15932,536 @@ typedef $$MetaprogressionStatesTableProcessedTableManager =
       MetaprogressionStateRow,
       PrefetchHooks Function()
     >;
+typedef $$SyncOutboxEntriesTableCreateCompanionBuilder =
+    SyncOutboxEntriesCompanion Function({
+      required String id,
+      required String ownerKeyHash,
+      required String entityType,
+      required String entityId,
+      required String deltaEncrypted,
+      required int sequence,
+      required int createdAtMs,
+      Value<bool> synced,
+      Value<int> rowid,
+    });
+typedef $$SyncOutboxEntriesTableUpdateCompanionBuilder =
+    SyncOutboxEntriesCompanion Function({
+      Value<String> id,
+      Value<String> ownerKeyHash,
+      Value<String> entityType,
+      Value<String> entityId,
+      Value<String> deltaEncrypted,
+      Value<int> sequence,
+      Value<int> createdAtMs,
+      Value<bool> synced,
+      Value<int> rowid,
+    });
+
+class $$SyncOutboxEntriesTableFilterComposer
+    extends Composer<_$RecoveryDatabase, $SyncOutboxEntriesTable> {
+  $$SyncOutboxEntriesTableFilterComposer({
+    required super.$db,
+    required super.$table,
+    super.joinBuilder,
+    super.$addJoinBuilderToRootComposer,
+    super.$removeJoinBuilderFromRootComposer,
+  });
+  ColumnFilters<String> get id => $composableBuilder(
+    column: $table.id,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<String> get ownerKeyHash => $composableBuilder(
+    column: $table.ownerKeyHash,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<String> get entityType => $composableBuilder(
+    column: $table.entityType,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<String> get entityId => $composableBuilder(
+    column: $table.entityId,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<String> get deltaEncrypted => $composableBuilder(
+    column: $table.deltaEncrypted,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<int> get sequence => $composableBuilder(
+    column: $table.sequence,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<int> get createdAtMs => $composableBuilder(
+    column: $table.createdAtMs,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<bool> get synced => $composableBuilder(
+    column: $table.synced,
+    builder: (column) => ColumnFilters(column),
+  );
+}
+
+class $$SyncOutboxEntriesTableOrderingComposer
+    extends Composer<_$RecoveryDatabase, $SyncOutboxEntriesTable> {
+  $$SyncOutboxEntriesTableOrderingComposer({
+    required super.$db,
+    required super.$table,
+    super.joinBuilder,
+    super.$addJoinBuilderToRootComposer,
+    super.$removeJoinBuilderFromRootComposer,
+  });
+  ColumnOrderings<String> get id => $composableBuilder(
+    column: $table.id,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<String> get ownerKeyHash => $composableBuilder(
+    column: $table.ownerKeyHash,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<String> get entityType => $composableBuilder(
+    column: $table.entityType,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<String> get entityId => $composableBuilder(
+    column: $table.entityId,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<String> get deltaEncrypted => $composableBuilder(
+    column: $table.deltaEncrypted,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<int> get sequence => $composableBuilder(
+    column: $table.sequence,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<int> get createdAtMs => $composableBuilder(
+    column: $table.createdAtMs,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<bool> get synced => $composableBuilder(
+    column: $table.synced,
+    builder: (column) => ColumnOrderings(column),
+  );
+}
+
+class $$SyncOutboxEntriesTableAnnotationComposer
+    extends Composer<_$RecoveryDatabase, $SyncOutboxEntriesTable> {
+  $$SyncOutboxEntriesTableAnnotationComposer({
+    required super.$db,
+    required super.$table,
+    super.joinBuilder,
+    super.$addJoinBuilderToRootComposer,
+    super.$removeJoinBuilderFromRootComposer,
+  });
+  GeneratedColumn<String> get id =>
+      $composableBuilder(column: $table.id, builder: (column) => column);
+
+  GeneratedColumn<String> get ownerKeyHash => $composableBuilder(
+    column: $table.ownerKeyHash,
+    builder: (column) => column,
+  );
+
+  GeneratedColumn<String> get entityType => $composableBuilder(
+    column: $table.entityType,
+    builder: (column) => column,
+  );
+
+  GeneratedColumn<String> get entityId =>
+      $composableBuilder(column: $table.entityId, builder: (column) => column);
+
+  GeneratedColumn<String> get deltaEncrypted => $composableBuilder(
+    column: $table.deltaEncrypted,
+    builder: (column) => column,
+  );
+
+  GeneratedColumn<int> get sequence =>
+      $composableBuilder(column: $table.sequence, builder: (column) => column);
+
+  GeneratedColumn<int> get createdAtMs => $composableBuilder(
+    column: $table.createdAtMs,
+    builder: (column) => column,
+  );
+
+  GeneratedColumn<bool> get synced =>
+      $composableBuilder(column: $table.synced, builder: (column) => column);
+}
+
+class $$SyncOutboxEntriesTableTableManager
+    extends
+        RootTableManager<
+          _$RecoveryDatabase,
+          $SyncOutboxEntriesTable,
+          SyncOutboxEntry,
+          $$SyncOutboxEntriesTableFilterComposer,
+          $$SyncOutboxEntriesTableOrderingComposer,
+          $$SyncOutboxEntriesTableAnnotationComposer,
+          $$SyncOutboxEntriesTableCreateCompanionBuilder,
+          $$SyncOutboxEntriesTableUpdateCompanionBuilder,
+          (
+            SyncOutboxEntry,
+            BaseReferences<
+              _$RecoveryDatabase,
+              $SyncOutboxEntriesTable,
+              SyncOutboxEntry
+            >,
+          ),
+          SyncOutboxEntry,
+          PrefetchHooks Function()
+        > {
+  $$SyncOutboxEntriesTableTableManager(
+    _$RecoveryDatabase db,
+    $SyncOutboxEntriesTable table,
+  ) : super(
+        TableManagerState(
+          db: db,
+          table: table,
+          createFilteringComposer: () =>
+              $$SyncOutboxEntriesTableFilterComposer($db: db, $table: table),
+          createOrderingComposer: () =>
+              $$SyncOutboxEntriesTableOrderingComposer($db: db, $table: table),
+          createComputedFieldComposer: () =>
+              $$SyncOutboxEntriesTableAnnotationComposer(
+                $db: db,
+                $table: table,
+              ),
+          updateCompanionCallback:
+              ({
+                Value<String> id = const Value.absent(),
+                Value<String> ownerKeyHash = const Value.absent(),
+                Value<String> entityType = const Value.absent(),
+                Value<String> entityId = const Value.absent(),
+                Value<String> deltaEncrypted = const Value.absent(),
+                Value<int> sequence = const Value.absent(),
+                Value<int> createdAtMs = const Value.absent(),
+                Value<bool> synced = const Value.absent(),
+                Value<int> rowid = const Value.absent(),
+              }) => SyncOutboxEntriesCompanion(
+                id: id,
+                ownerKeyHash: ownerKeyHash,
+                entityType: entityType,
+                entityId: entityId,
+                deltaEncrypted: deltaEncrypted,
+                sequence: sequence,
+                createdAtMs: createdAtMs,
+                synced: synced,
+                rowid: rowid,
+              ),
+          createCompanionCallback:
+              ({
+                required String id,
+                required String ownerKeyHash,
+                required String entityType,
+                required String entityId,
+                required String deltaEncrypted,
+                required int sequence,
+                required int createdAtMs,
+                Value<bool> synced = const Value.absent(),
+                Value<int> rowid = const Value.absent(),
+              }) => SyncOutboxEntriesCompanion.insert(
+                id: id,
+                ownerKeyHash: ownerKeyHash,
+                entityType: entityType,
+                entityId: entityId,
+                deltaEncrypted: deltaEncrypted,
+                sequence: sequence,
+                createdAtMs: createdAtMs,
+                synced: synced,
+                rowid: rowid,
+              ),
+          withReferenceMapper: (p0) => p0
+              .map((e) => (e.readTable(table), BaseReferences(db, table, e)))
+              .toList(),
+          prefetchHooksCallback: null,
+        ),
+      );
+}
+
+typedef $$SyncOutboxEntriesTableProcessedTableManager =
+    ProcessedTableManager<
+      _$RecoveryDatabase,
+      $SyncOutboxEntriesTable,
+      SyncOutboxEntry,
+      $$SyncOutboxEntriesTableFilterComposer,
+      $$SyncOutboxEntriesTableOrderingComposer,
+      $$SyncOutboxEntriesTableAnnotationComposer,
+      $$SyncOutboxEntriesTableCreateCompanionBuilder,
+      $$SyncOutboxEntriesTableUpdateCompanionBuilder,
+      (
+        SyncOutboxEntry,
+        BaseReferences<
+          _$RecoveryDatabase,
+          $SyncOutboxEntriesTable,
+          SyncOutboxEntry
+        >,
+      ),
+      SyncOutboxEntry,
+      PrefetchHooks Function()
+    >;
+typedef $$SupportTicketsTableCreateCompanionBuilder =
+    SupportTicketsCompanion Function({
+      required String id,
+      required String category,
+      required String status,
+      Value<String> noteEncrypted,
+      required int createdAtMs,
+      required int updatedAtMs,
+      Value<int> reopenCount,
+      Value<int> rowid,
+    });
+typedef $$SupportTicketsTableUpdateCompanionBuilder =
+    SupportTicketsCompanion Function({
+      Value<String> id,
+      Value<String> category,
+      Value<String> status,
+      Value<String> noteEncrypted,
+      Value<int> createdAtMs,
+      Value<int> updatedAtMs,
+      Value<int> reopenCount,
+      Value<int> rowid,
+    });
+
+class $$SupportTicketsTableFilterComposer
+    extends Composer<_$RecoveryDatabase, $SupportTicketsTable> {
+  $$SupportTicketsTableFilterComposer({
+    required super.$db,
+    required super.$table,
+    super.joinBuilder,
+    super.$addJoinBuilderToRootComposer,
+    super.$removeJoinBuilderFromRootComposer,
+  });
+  ColumnFilters<String> get id => $composableBuilder(
+    column: $table.id,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<String> get category => $composableBuilder(
+    column: $table.category,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<String> get status => $composableBuilder(
+    column: $table.status,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<String> get noteEncrypted => $composableBuilder(
+    column: $table.noteEncrypted,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<int> get createdAtMs => $composableBuilder(
+    column: $table.createdAtMs,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<int> get updatedAtMs => $composableBuilder(
+    column: $table.updatedAtMs,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<int> get reopenCount => $composableBuilder(
+    column: $table.reopenCount,
+    builder: (column) => ColumnFilters(column),
+  );
+}
+
+class $$SupportTicketsTableOrderingComposer
+    extends Composer<_$RecoveryDatabase, $SupportTicketsTable> {
+  $$SupportTicketsTableOrderingComposer({
+    required super.$db,
+    required super.$table,
+    super.joinBuilder,
+    super.$addJoinBuilderToRootComposer,
+    super.$removeJoinBuilderFromRootComposer,
+  });
+  ColumnOrderings<String> get id => $composableBuilder(
+    column: $table.id,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<String> get category => $composableBuilder(
+    column: $table.category,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<String> get status => $composableBuilder(
+    column: $table.status,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<String> get noteEncrypted => $composableBuilder(
+    column: $table.noteEncrypted,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<int> get createdAtMs => $composableBuilder(
+    column: $table.createdAtMs,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<int> get updatedAtMs => $composableBuilder(
+    column: $table.updatedAtMs,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<int> get reopenCount => $composableBuilder(
+    column: $table.reopenCount,
+    builder: (column) => ColumnOrderings(column),
+  );
+}
+
+class $$SupportTicketsTableAnnotationComposer
+    extends Composer<_$RecoveryDatabase, $SupportTicketsTable> {
+  $$SupportTicketsTableAnnotationComposer({
+    required super.$db,
+    required super.$table,
+    super.joinBuilder,
+    super.$addJoinBuilderToRootComposer,
+    super.$removeJoinBuilderFromRootComposer,
+  });
+  GeneratedColumn<String> get id =>
+      $composableBuilder(column: $table.id, builder: (column) => column);
+
+  GeneratedColumn<String> get category =>
+      $composableBuilder(column: $table.category, builder: (column) => column);
+
+  GeneratedColumn<String> get status =>
+      $composableBuilder(column: $table.status, builder: (column) => column);
+
+  GeneratedColumn<String> get noteEncrypted => $composableBuilder(
+    column: $table.noteEncrypted,
+    builder: (column) => column,
+  );
+
+  GeneratedColumn<int> get createdAtMs => $composableBuilder(
+    column: $table.createdAtMs,
+    builder: (column) => column,
+  );
+
+  GeneratedColumn<int> get updatedAtMs => $composableBuilder(
+    column: $table.updatedAtMs,
+    builder: (column) => column,
+  );
+
+  GeneratedColumn<int> get reopenCount => $composableBuilder(
+    column: $table.reopenCount,
+    builder: (column) => column,
+  );
+}
+
+class $$SupportTicketsTableTableManager
+    extends
+        RootTableManager<
+          _$RecoveryDatabase,
+          $SupportTicketsTable,
+          SupportTicket,
+          $$SupportTicketsTableFilterComposer,
+          $$SupportTicketsTableOrderingComposer,
+          $$SupportTicketsTableAnnotationComposer,
+          $$SupportTicketsTableCreateCompanionBuilder,
+          $$SupportTicketsTableUpdateCompanionBuilder,
+          (
+            SupportTicket,
+            BaseReferences<
+              _$RecoveryDatabase,
+              $SupportTicketsTable,
+              SupportTicket
+            >,
+          ),
+          SupportTicket,
+          PrefetchHooks Function()
+        > {
+  $$SupportTicketsTableTableManager(
+    _$RecoveryDatabase db,
+    $SupportTicketsTable table,
+  ) : super(
+        TableManagerState(
+          db: db,
+          table: table,
+          createFilteringComposer: () =>
+              $$SupportTicketsTableFilterComposer($db: db, $table: table),
+          createOrderingComposer: () =>
+              $$SupportTicketsTableOrderingComposer($db: db, $table: table),
+          createComputedFieldComposer: () =>
+              $$SupportTicketsTableAnnotationComposer($db: db, $table: table),
+          updateCompanionCallback:
+              ({
+                Value<String> id = const Value.absent(),
+                Value<String> category = const Value.absent(),
+                Value<String> status = const Value.absent(),
+                Value<String> noteEncrypted = const Value.absent(),
+                Value<int> createdAtMs = const Value.absent(),
+                Value<int> updatedAtMs = const Value.absent(),
+                Value<int> reopenCount = const Value.absent(),
+                Value<int> rowid = const Value.absent(),
+              }) => SupportTicketsCompanion(
+                id: id,
+                category: category,
+                status: status,
+                noteEncrypted: noteEncrypted,
+                createdAtMs: createdAtMs,
+                updatedAtMs: updatedAtMs,
+                reopenCount: reopenCount,
+                rowid: rowid,
+              ),
+          createCompanionCallback:
+              ({
+                required String id,
+                required String category,
+                required String status,
+                Value<String> noteEncrypted = const Value.absent(),
+                required int createdAtMs,
+                required int updatedAtMs,
+                Value<int> reopenCount = const Value.absent(),
+                Value<int> rowid = const Value.absent(),
+              }) => SupportTicketsCompanion.insert(
+                id: id,
+                category: category,
+                status: status,
+                noteEncrypted: noteEncrypted,
+                createdAtMs: createdAtMs,
+                updatedAtMs: updatedAtMs,
+                reopenCount: reopenCount,
+                rowid: rowid,
+              ),
+          withReferenceMapper: (p0) => p0
+              .map((e) => (e.readTable(table), BaseReferences(db, table, e)))
+              .toList(),
+          prefetchHooksCallback: null,
+        ),
+      );
+}
+
+typedef $$SupportTicketsTableProcessedTableManager =
+    ProcessedTableManager<
+      _$RecoveryDatabase,
+      $SupportTicketsTable,
+      SupportTicket,
+      $$SupportTicketsTableFilterComposer,
+      $$SupportTicketsTableOrderingComposer,
+      $$SupportTicketsTableAnnotationComposer,
+      $$SupportTicketsTableCreateCompanionBuilder,
+      $$SupportTicketsTableUpdateCompanionBuilder,
+      (
+        SupportTicket,
+        BaseReferences<_$RecoveryDatabase, $SupportTicketsTable, SupportTicket>,
+      ),
+      SupportTicket,
+      PrefetchHooks Function()
+    >;
 
 class $RecoveryDatabaseManager {
   final _$RecoveryDatabase _db;
@@ -14878,4 +16506,8 @@ class $RecoveryDatabaseManager {
       $$EncryptedWorksheetsTableTableManager(_db, _db.encryptedWorksheets);
   $$MetaprogressionStatesTableTableManager get metaprogressionStates =>
       $$MetaprogressionStatesTableTableManager(_db, _db.metaprogressionStates);
+  $$SyncOutboxEntriesTableTableManager get syncOutboxEntries =>
+      $$SyncOutboxEntriesTableTableManager(_db, _db.syncOutboxEntries);
+  $$SupportTicketsTableTableManager get supportTickets =>
+      $$SupportTicketsTableTableManager(_db, _db.supportTickets);
 }

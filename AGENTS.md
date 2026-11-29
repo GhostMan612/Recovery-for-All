@@ -214,14 +214,21 @@ python tools/verify_resources.py                            # only if a URL actu
   this caused a real avatar bug). Use the file tools, or Python with
   `io.open(..., encoding='utf-8', newline='\n')`. Console showing `Ã°Å¸` is
   display-only; verify with a strict Python read, not the terminal.
-- **Drift schema is at v13** (not v9 — v10 added `fellowship_syncs`, v11 added
-   `active_raids`, v12 added seven `@TableIndex` annotations, v13 added the
-   fellowship attestation columns `peerKeyB64`/`attested`/`role` plus the
-   `idx_sync_key_ts` index). Schema edit =
+- **Drift schema is at v17** (not v13/v16 — v10 added `fellowship_syncs`, v11
+   `active_raids`, v12 seven `@TableIndex` annotations, v13 the fellowship
+   attestation columns `peerKeyB64`/`attested`/`role` + `idx_sync_key_ts`, v14
+   the reward-ledger tables, v15 `circle_outbox_entries`, v16 the clinical/
+   metaprogression tables, v17 RP-04's `sync_outbox_entries` + RP-05b
+   `support_tickets` + RP-05a `journal_entries.labelsEncrypted` and
+   `idx_sync_outbox_owner_seq`). Schema edit =
    bump `schemaVersion` AND add an `if (from < N)` migration block, then run
    build_runner. Never edit `recovery_database.g.dart` by hand. v9 added
    `recovery_pets.equippedSlotsJson`/`pathLevel`/`pathXp` for the R28 atomic pet
-   migration; v12's migration block is the template for adding an index.
+   migration; v12's migration block is the template for adding an index. Every
+   rollback seeder (`schema_migration_test.dart`,
+   `play_store_upgrade_preservation_test.dart`) must drop the new objects too or
+   the "old" schema silently contains the new tables and the test passes for the
+   wrong reason.
 - **Every schema bump must come with a migration test, and the test must be
   shown to go red.** `test/schema_migration_test.dart` covers v12→v13 on a
   *populated* database. Until it existed, `onUpgrade` had **zero** coverage,

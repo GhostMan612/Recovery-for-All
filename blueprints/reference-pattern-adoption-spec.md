@@ -16,7 +16,9 @@ implement anything. Individual work orders carry their own ledger rows.
 remote writes fail-closed until Firestore rules are path-bound and verified, and
 RP-05b stays local-only with no remote `status` write under C5 until a
 moderator claim exists. RP-04's earlier disk/timeouts are superseded by the
-recorded full-suite and isolated-PIN runs.
+recorded full-suite and isolated-PIN runs. The local slices are now in source on
+Drift v17 (encrypted outbox + fail-closed remote flush; local ticket FSM;
+encrypted journal labels) and are `IMPLEMENTING`, not `VERIFIED`.
 **Evidence base:** static, execution-free inspection of the local artifacts
 `C:\android\apk\everweave [0.11.5]` (Everweave `0.11.5`, `versionCode=83`,
 `com.endgame.everweave`) and `C:\android\apk\space-grunts` (Space Grunts Free
@@ -171,7 +173,7 @@ deterministic reducer.
 ### RP-04 — Encrypted count/delta cache sync (Phase C — UNBLOCKED, fail-closed)
 
 **Source:** Everweave `MessageStorageService`.
-**Status:** `PLANNED`; **unblocked by explicit user authorization 2026-11-29**.
+**Status:** `IMPLEMENTING`; **unblocked by explicit user authorization 2026-11-29**.
 Authorization satisfies gate (1) only. The local encrypted outbox and
 count/delta reconciliation may be built now, but release cloud writes stay
 **fail-closed** until gate (2) Category-platform Phase 0 Circle trust gates are
@@ -198,7 +200,7 @@ populated database; device verification of offline-first behaviour.
 ### RP-05 — Capped labelled notes and ticket FSM (Phase C — UNBLOCKED, local-only)
 
 **Source:** Everweave `NotepadModal` and `TicketsListScreen`.
-**Status:** `PLANNED`; **unblocked by explicit user authorization 2026-11-29**
+**Status:** `IMPLEMENTING`; **unblocked by explicit user authorization 2026-11-29**
 and split into two separately tracked items. RP-05a keeps journal encryption and
 formatter tolerance; RP-05b is local-only — remote `status` writes stay
 forbidden by C5 until a moderator claim exists.

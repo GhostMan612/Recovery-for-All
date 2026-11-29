@@ -60,6 +60,13 @@ Future<File> _seedPopulatedPlayStoreDb({
   await seed.customStatement('SELECT 1');
 
   // --- Roll back to fromVersion ---
+  // Drop v17 additions:
+  await seed.customStatement('DROP INDEX IF EXISTS idx_sync_outbox_owner_seq');
+  await seed.customStatement('DROP TABLE IF EXISTS sync_outbox_entries');
+  await seed.customStatement('DROP TABLE IF EXISTS support_tickets');
+  await seed
+      .customStatement('ALTER TABLE journal_entries DROP COLUMN labels_encrypted');
+
   // Drop v16 additions:
   await seed.customStatement('DROP INDEX IF EXISTS idx_lapse_counter_ts');
   await seed.customStatement('DROP INDEX IF EXISTS idx_craving_ts');
@@ -193,7 +200,7 @@ void main() {
   });
 
   for (final sourceVersion in [13, 12]) {
-    group('Play Store Upgrade: v$sourceVersion -> v16 Production User Data Preservation', () {
+    group('Play Store Upgrade: v$sourceVersion -> v17 Production User Data Preservation', () {
       late File dbFile;
       late RecoveryDatabase db;
       var dbClosed = false;
@@ -206,7 +213,7 @@ void main() {
           journalPlaintextLegacy: journalTextLegacy,
         );
 
-        // Opening via RecoveryDatabase triggers real onUpgrade(sourceVersion -> 16)
+        // Opening via RecoveryDatabase triggers real onUpgrade(sourceVersion -> 17)
         db = RecoveryDatabase.forTesting(NativeDatabase(dbFile) as QueryExecutor);
         dbClosed = false;
       });
@@ -221,13 +228,13 @@ void main() {
         }
       });
 
-      test('database upgrades safely and lands on schema version 16', () async {
+      test('database upgrades safely and lands on schema version 17', () async {
         final versionResult = await db.customSelect('PRAGMA user_version').getSingle();
-        expect(versionResult.data['user_version'], 16);
-        expect(db.schemaVersion, 16);
+        expect(versionResult.data['user_version'], 17);
+        expect(db.schemaVersion, 17);
       });
 
-      test('v14, v15, and v16 tables and indexes are created without error', () async {
+      test('v14, v15, v16, and v17 tables and indexes are created without error', () async {
         for (final table in const [
           'recovery_actions',
           'reward_receipts',
@@ -397,7 +404,7 @@ void main() {
         });
 
         final v = await reopened.customSelect('PRAGMA user_version').getSingle();
-        expect(v.data['user_version'], 16);
+        expect(v.data['user_version'], 17);
 
         // Confirm data persists across the second launch
         final reopenedPet = await reopened.getPet('active_pet');
@@ -503,7 +510,7 @@ void main() {
     });
 
     test(
-      'Authentic SQLCipher positive test: verifies cipher_version, encrypted on-disk header, wrong-key rejection, and v13 to v16 data preservation',
+      'Authentic SQLCipher positive test: verifies cipher_version, encrypted on-disk header, wrong-key rejection, and v13 to v17 data preservation',
       () async {
         const storage = FlutterSecureStorage();
         await storage.write(key: 'recovery_db_sqlcipher_key_v1', value: testDbKey);
@@ -523,6 +530,15 @@ void main() {
         final cipherRows = await initialDb.customSelect('PRAGMA cipher_version').get();
         expect(cipherRows, isNotEmpty);
         expect(cipherRows.first.data.values.first?.toString().trim().isNotEmpty, isTrue);
+
+        // Drop v17 additions
+        await initialDb
+            .customStatement('DROP INDEX IF EXISTS idx_sync_outbox_owner_seq');
+        await initialDb
+            .customStatement('DROP TABLE IF EXISTS sync_outbox_entries');
+        await initialDb.customStatement('DROP TABLE IF EXISTS support_tickets');
+        await initialDb.customStatement(
+            'ALTER TABLE journal_entries DROP COLUMN labels_encrypted');
 
         // Drop v16 additions
         await initialDb.customStatement('DROP INDEX IF EXISTS idx_lapse_counter_ts');
@@ -597,7 +613,7 @@ void main() {
           'journal_master_key_v1': base64Encode(masterKey),
         });
 
-        // 4. Open with authentic SQLCipher connection: triggers v13 -> v16 upgrade
+        // 4. Open with authentic SQLCipher connection: triggers v13 -> v17 upgrade
         final upgradedDb = RecoveryDatabase.openEncrypted(
           file: dbFile,
           storage: storage,
@@ -606,7 +622,7 @@ void main() {
         await upgradedDb.customStatement('SELECT 1');
 
         final v = (await upgradedDb.customSelect('PRAGMA user_version').getSingle()).data['user_version'] as int;
-        expect(v, equals(16));
+        expect(v, equals(17));
 
         // 5. Verify all domain data preserved across upgrade under SQLCipher
         final journals = await upgradedDb.select(upgradedDb.journalEntries).get();
@@ -639,7 +655,7 @@ void main() {
           : null,
     );
 
-    test('Simulation (unencrypted engine fallback): openEncrypted connection upgrades v13 to v16, retains data, and reopens stably', () async {
+    test('Simulation (unencrypted engine fallback): openEncrypted connection upgrades v13 to v17, retains data, and reopens stably', () async {
       const storage = FlutterSecureStorage();
       await storage.write(key: 'recovery_db_sqlcipher_key_v1', value: testDbKey);
 
@@ -649,6 +665,14 @@ void main() {
       // 1. Seed database with v13 schema and encrypted data
       final initialDb = RecoveryDatabase.openEncrypted(file: dbFile, storage: storage);
       await initialDb.customStatement('SELECT 1');
+
+      // Drop v17 additions
+      await initialDb
+          .customStatement('DROP INDEX IF EXISTS idx_sync_outbox_owner_seq');
+      await initialDb.customStatement('DROP TABLE IF EXISTS sync_outbox_entries');
+      await initialDb.customStatement('DROP TABLE IF EXISTS support_tickets');
+      await initialDb.customStatement(
+          'ALTER TABLE journal_entries DROP COLUMN labels_encrypted');
 
       // Drop v16 additions
       await initialDb.customStatement('DROP INDEX IF EXISTS idx_lapse_counter_ts');
@@ -693,12 +717,12 @@ void main() {
       await initialDb.customStatement('PRAGMA user_version = 13');
       await initialDb.close();
 
-      // 2. Open with v16 upgrade
+      // 2. Open with v17 upgrade
       final upgradedDb = RecoveryDatabase.openEncrypted(file: dbFile, storage: storage);
       await upgradedDb.customStatement('SELECT 1');
 
       final v = (await upgradedDb.customSelect('PRAGMA user_version').getSingle()).data['user_version'] as int;
-      expect(v, equals(16));
+      expect(v, equals(17));
 
       // 3. Verify all recovery domains
       final journals = await upgradedDb.select(upgradedDb.journalEntries).get();

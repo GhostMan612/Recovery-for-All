@@ -58,6 +58,9 @@ class JournalEntries extends Table {
   IntColumn get moodRating => integer()();
   TextColumn get contentEncrypted => text()();
   BoolColumn get isSyncedToCloud => boolean().withDefault(const Constant(false))();
+  // RP-05a: optional AES-GCM ciphertext of a label id list. Never plaintext —
+  // a label such as "trauma" must not be visible in the database file.
+  TextColumn get labelsEncrypted => text().nullable()();
 
   @override
   Set<Column> get primaryKey => {id};
@@ -348,6 +351,44 @@ class MetaprogressionStates extends Table {
   Set<Column> get primaryKey => {id};
 }
 
+// RP-04: local encrypted delta outbox. `ownerKeyHash` is a server-issued,
+// non-caller-chosen identifier; the peer-chosen alias is never an ownership key
+// (see invariant 11). Rows stay in the single SQLCipher connection and are never
+// exported as plaintext. Cloud writes remain fail-closed until the Circle trust
+// gates and Firestore path-binding are verified.
+@TableIndex(name: 'idx_sync_outbox_owner_seq', columns: {#ownerKeyHash, #sequence})
+@DataClassName('SyncOutboxEntry')
+class SyncOutboxEntries extends Table {
+  TextColumn get id => text()();
+  TextColumn get ownerKeyHash => text()();
+  TextColumn get entityType => text()();
+  TextColumn get entityId => text()();
+  TextColumn get deltaEncrypted => text()();
+  IntColumn get sequence => integer()();
+  IntColumn get createdAtMs => integer()();
+  BoolColumn get synced => boolean().withDefault(const Constant(false))();
+
+  @override
+  Set<Column> get primaryKey => {id};
+}
+
+// RP-05b: local-only support ticket FSM. No remote `status` column and no
+// Invariant-11 path binding — C5 forbids remote status writes until a moderator
+// claim exists, so this table is deliberately device-local.
+@DataClassName('SupportTicket')
+class SupportTickets extends Table {
+  TextColumn get id => text()();
+  TextColumn get category => text()();
+  TextColumn get status => text()();
+  TextColumn get noteEncrypted => text().withDefault(const Constant(''))();
+  IntColumn get createdAtMs => integer()();
+  IntColumn get updatedAtMs => integer()();
+  IntColumn get reopenCount => integer().withDefault(const Constant(0))();
+
+  @override
+  Set<Column> get primaryKey => {id};
+}
+
 @DriftDatabase(tables: [
   Profiles,
   Counters,
@@ -369,6 +410,8 @@ class MetaprogressionStates extends Table {
   CounterLapses,
   EncryptedWorksheets,
   MetaprogressionStates,
+  SyncOutboxEntries,
+  SupportTickets,
 ])
 class RecoveryDatabase extends _$RecoveryDatabase {
   RecoveryDatabase() : super(_openEncryptedConnection());
@@ -441,7 +484,7 @@ class RecoveryDatabase extends _$RecoveryDatabase {
   }
 
   @override
-  int get schemaVersion => 16;
+  int get schemaVersion => 17;
 
   @override
   MigrationStrategy get migration => MigrationStrategy(
@@ -539,6 +582,16 @@ class RecoveryDatabase extends _$RecoveryDatabase {
               await m.createTable(metaprogressionStates);
               await m.createIndex(idxCravingTs);
               await m.createIndex(idxLapseCounterTs);
+            }
+            // v17: RP-04 encrypted delta outbox + RP-05 local ticket FSM and
+            // encrypted journal labels. All columns are nullable or carry a
+            // default so populated databases backfill without data loss.
+            if (from < 17) {
+              await _addColumnIfMissing(
+                  m, journalEntries, journalEntries.labelsEncrypted);
+              await m.createTable(syncOutboxEntries);
+              await m.createTable(supportTickets);
+              await m.createIndex(idxSyncOutboxOwnerSeq);
             }
           });
           await customStatement('PRAGMA foreign_keys = ON');
