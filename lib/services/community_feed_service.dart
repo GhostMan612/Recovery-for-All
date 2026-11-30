@@ -14,7 +14,6 @@ import 'package:firebase_core/firebase_core.dart';
 import 'package:flutter/foundation.dart'
     show ValueListenable, ValueNotifier, debugPrint, visibleForTesting, kReleaseMode;
 import 'package:flutter/widgets.dart' show WidgetsBinding;
-import 'package:shared_preferences/shared_preferences.dart';
 
 import '../core/privacy/privacy_capability.dart';
 import '../database/recovery_database.dart';
@@ -61,7 +60,6 @@ enum CircleConnectionStatus {
 }
 
 class CommunityFeedService {
-  static const String _keyModerator = 'feed_moderator_v1';
   static const int maxPostLength = 480;
   static const String remoteCollectionV2 = 'circle_v2';
   static const String remoteCollectionLegacy = 'community_feeds';
@@ -652,14 +650,22 @@ class CommunityFeedService {
     }
   }
 
-  static Future<bool> isModerator() async {
-    final prefs = await SharedPreferences.getInstance();
-    return prefs.getBool(_keyModerator) ?? false;
-  }
+  @visibleForTesting
+  static Future<Map<String, dynamic>?> Function()? claimResolverForTesting;
 
-  static Future<void> setModerator(bool value) async {
-    final prefs = await SharedPreferences.getInstance();
-    await prefs.setBool(_keyModerator, value);
+  /// D0-03: moderator authority is a server-issued ID-token custom claim.
+  /// No SharedPreferences key or client-written document field can grant it.
+  static Future<bool> isModerator() async {
+    try {
+      final claims = claimResolverForTesting != null
+          ? await claimResolverForTesting!()
+          : (Firebase.apps.isNotEmpty && FirebaseAuth.instance.currentUser != null)
+              ? (await FirebaseAuth.instance.currentUser!.getIdTokenResult(true)).claims
+              : null;
+      return claims?['moderator'] == true;
+    } catch (_) {
+      return false;
+    }
   }
 
   Future<FeedComposeResult> compose({

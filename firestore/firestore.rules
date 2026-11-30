@@ -2,6 +2,13 @@ rules_version = '2';
 service cloud.firestore {
   match /databases/{database}/documents {
 
+    // D0-03: moderator authority comes only from a server-issued ID-token
+    // custom claim, never a client field or SharedPreferences flag.
+    function isModerator() {
+      return request.auth != null
+             && request.auth.token.get('moderator', false) == true;
+    }
+
     // =====================================================================
     // default deny
     //

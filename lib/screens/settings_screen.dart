@@ -1030,18 +1030,22 @@ class SettingsScreenState extends ConsumerState<SettingsScreen> {
                 ),
               ),
               const SizedBox(height: 24),
-              SwitchListTile(
-                title: Text('Community moderator mode',
+              ListTile(
+                title: Text('Community moderator role',
                     style: TextStyle(color: Theme.of(context).colorScheme.onSurface)),
                 subtitle: Text(
-                    'Review flagged circle posts before they return to the feed',
-                    style: TextStyle(color: Theme.of(context).colorScheme.onSurfaceVariant, fontSize: 12)),
-                value: _isModerator,
-                activeThumbColor: Theme.of(context).colorScheme.primary,
-                onChanged: (value) async {
-                  await CommunityFeedService.setModerator(value);
-                  setState(() => _isModerator = value);
-                },
+                  _isModerator
+                      ? 'Granted by a server-issued claim on this account.'
+                      : 'No moderator claim on this account. Role is never stored on device.',
+                  style: TextStyle(color: Theme.of(context).colorScheme.onSurfaceVariant, fontSize: 12)),
+                trailing: TextButton(
+                  onPressed: () async {
+                    final granted = await CommunityFeedService.isModerator();
+                    if (!mounted) return;
+                    setState(() => _isModerator = granted);
+                  },
+                  child: const Text('Refresh role'),
+                ),
               ),
               const SizedBox(height: 24),
               const AppSectionHeader(

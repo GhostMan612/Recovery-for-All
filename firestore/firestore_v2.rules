@@ -2,6 +2,14 @@ rules_version = '2';
 service cloud.firestore {
   match /databases/{database}/documents {
 
+    // Server-issued moderator authority. The flag lives in the Firebase ID
+    // token custom claims set by tools/set_moderator_claim.mjs, never in a
+    // client-written document field or SharedPreferences flag.
+    function isModerator() {
+      return request.auth != null
+             && request.auth.token.get('moderator', false) == true;
+    }
+
     // =====================================================================
     // DEFAULT DENY BACKSTOP
     // =====================================================================
@@ -32,8 +40,13 @@ service cloud.firestore {
                     && request.resource.data.createdAt is int
                     && request.resource.data.status == 'visible';
 
-      // Update: Immutable posts. Denies arbitrary body, status, or unrelated field modification.
-      allow update: if false;
+      // Update: moderator-only status transition. The diff guard keeps
+      // ownerUid, authorAlias, body and createdAt immutable.
+      allow update: if isModerator()
+                    && request.resource.data.diff(resource.data).affectedKeys()
+                         .hasOnly(['status', 'moderatedAt', 'moderatedBy'])
+                    && request.resource.data.status in ['visible', 'hidden', 'removed']
+                    && request.resource.data.moderatedBy == request.auth.uid;
 
       // Delete: Strictly owner-bound deletion.
       allow delete: if request.auth != null
@@ -62,7 +75,7 @@ service cloud.firestore {
       // Reports subcollection: Client cannot read reports; reporters can only create their own.
       // Bounded validated payloads.
       match /reports/{reporterUid} {
-        allow read: if false;
+        allow read: if isModerator();
 
         allow create: if request.auth != null
                       && reporterUid == request.auth.uid

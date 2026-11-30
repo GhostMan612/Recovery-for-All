@@ -115,6 +115,8 @@ play-key.json
 # and `"private_key"` and grants admin read/write on Firestore.
 serviceAccountKey.json
 **/serviceAccountKey.json
+# Local Firebase Admin claim tooling: scripts are tracked, keys never are.
+tools/local/
 firebase-adminsdk-*.json
 firebase-service-key.json
 firebase_key.json

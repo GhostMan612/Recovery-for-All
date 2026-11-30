@@ -435,6 +435,68 @@ await runTest('RP-04 oversized ciphertext is denied', async () => {
   }));
 });
 
+// 15. D0-03 — server-issued moderator claim enforcement
+await runTest('D0-03 non-moderator cannot update circle_v2 status', async () => {
+  const alice = testEnv.authenticatedContext('alice_123');
+  const ref = doc(alice.firestore(), 'circle_v2/post_reaction_target');
+  await assertFails(updateDoc(ref, {
+    status: 'hidden',
+    moderatedBy: 'alice_123',
+    moderatedAt: Date.now()
+  }));
+});
+
+await runTest('D0-03 non-moderator cannot read reports', async () => {
+  const bob = testEnv.authenticatedContext('bob_456');
+  const ref = doc(bob.firestore(), 'circle_v2/post_reaction_target/reports/bob_456');
+  await assertFails(getDoc(ref));
+});
+
+await runTest('D0-03 document payload cannot spoof moderator authority', async () => {
+  const mallory = testEnv.authenticatedContext('mallory_999');
+  const ref = doc(mallory.firestore(), 'circle_v2/post_spoof');
+  await assertFails(setDoc(ref, {
+    ownerUid: 'mallory_999',
+    authorAlias: 'Mallory',
+    body: 'spoof attempt',
+    createdAt: Date.now(),
+    status: 'visible',
+    moderator: true
+  }));
+});
+
+await runTest('D0-03 moderator claim can read reports and hide a post', async () => {
+  const mod = testEnv.authenticatedContext('mod_1', { moderator: true });
+  const reportRef = doc(mod.firestore(), 'circle_v2/post_reaction_target/reports/bob_456');
+  await assertSucceeds(getDoc(reportRef));
+
+  const postRef = doc(mod.firestore(), 'circle_v2/post_reaction_target');
+  await assertSucceeds(updateDoc(postRef, {
+    status: 'hidden',
+    moderatedBy: 'mod_1',
+    moderatedAt: Date.now()
+  }));
+});
+
+await runTest('D0-03 moderator cannot mutate body, ownerUid or authorAlias', async () => {
+  const mod = testEnv.authenticatedContext('mod_1', { moderator: true });
+  const ref = doc(mod.firestore(), 'circle_v2/post_reaction_target');
+  await assertFails(updateDoc(ref, { body: 'rewritten by moderator' }));
+  await assertFails(updateDoc(ref, { ownerUid: 'mod_1' }));
+  await assertFails(updateDoc(ref, { authorAlias: 'Moderator' }));
+});
+
+await runTest('D0-03 moderator cannot write legacy community_feeds', async () => {
+  const mod = testEnv.authenticatedContext('mod_1', { moderator: true });
+  await assertFails(setDoc(doc(mod.firestore(), 'community_feeds/mod_attempt'), {
+    body: 'moderator write',
+    status: 'visible'
+  }));
+  const legacy = doc(mod.firestore(), 'community_feeds/v1_archived_post');
+  await assertFails(updateDoc(legacy, { body: 'nope' }));
+  await assertFails(deleteDoc(legacy));
+});
+
 await testEnv.cleanup();
 
 console.log(`\n[EMULATOR MATRIX SUMMARY] Total: ${passed + failed} | Passed: ${passed} | Failed: ${failed}`);
