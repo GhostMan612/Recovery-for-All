@@ -7,6 +7,7 @@
 
 import 'package:flutter/material.dart';
 
+import '../services/feedback_service.dart';
 import '../services/pet_cosmetic_catalog.dart';
 import '../services/recovery_pet_service.dart';
 import '../widgets/avatar_visual_layer.dart';
@@ -71,6 +72,7 @@ class _AvatarDresserScreenState extends State<AvatarDresserScreen>
           _pet = pet;
           _busy = false;
         });
+        FeedbackService.dresserEquip();
         widget.onChanged?.call(pet);
       } catch (_) {
         setState(() => _busy = false);
@@ -123,6 +125,7 @@ class _AvatarDresserScreenState extends State<AvatarDresserScreen>
         _pet = pet;
         _busy = false;
       });
+      FeedbackService.dresserEquip();
       widget.onChanged?.call(pet);
       if (mounted) {
         ScaffoldMessenger.of(context).showSnackBar(

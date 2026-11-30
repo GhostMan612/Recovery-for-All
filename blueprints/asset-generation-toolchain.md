@@ -146,11 +146,28 @@ Kinds: `noise_burst`, `sweep`, `impact`, `hum`. Seeds make output reproducible.
   (`flutter analyze`, `flutter test`, colour gate, 14 invariants, both selftests,
   `generate_code_package.py`). Do not add a gate that cannot go red.
 
-## 7 · What was deliberately NOT changed
+## 7 · First generated slice (2026-11-27)
 
-- No gate, invariant, rule or signing configuration was weakened or "upgraded" during this
-  discovery. `verify_invariants.py`, `selftest_invariant7.py` and `selftest_invariant14.py` are
+All three candidate slices were built from the toolchain above:
+
+- **SFX:** `assets/sounds/pet_hatch.wav` and `dresser_equip.wav` — vault seeded synthesis
+  (seeds 11 / 23) + LUFS mastering, wired through `FeedbackService.petHatch()` /
+  `.dresserEquip()` at the species-adoption and dresser-equip call sites.
+- **Dresser atlas:** `assets/game/sprites/dresser_cosmetics_v1.png` — 16 silhouette cells from
+  `media/game-art/dresser_cosmetic_atlas_generator.py`; `DresserCosmeticAtlasConfig` pins the
+  1024² / 4×4 / 256 px / frame-0 contract. It is an **optional raster art source**; the live
+  dresser keeps its code-painted vector icons.
+- **BGM:** `assets/sounds/ambient_calm.wav` — TCS offline stem worker (10 s, Am/72 BPM),
+  vault-mastered to −20 LUFS, click-free matched fades. `AmbientAudioService` starts it only on
+  an explicit Settings toggle; no autoplay, no persistence-on-launch, no network path.
+
+`tools/generate_rfa_assets.py` rebuilds the audio; the sprite generator is standalone. Tests pin
+the cue→asset map, the WAV/PNG contracts and the 16 real catalog ids.
+
+## 8 · What was deliberately NOT changed
+
+- No gate, invariant, rule or signing configuration was weakened or "upgraded". Those are
   load-bearing user decisions; a checker that cannot fail is worse than none.
-- No assets were committed and no `pubspec.yaml`/Dart code was edited. The next work order must
-  name a concrete slice (e.g. " regenerate the 7 feedback WAVs with seeded vault SFX " or
-  " produce a dresser cosmetic atlas ") before implementation starts.
+- No `pubspec.yaml` change was needed — all outputs land in already-declared asset folders.
+- The dresser's vector icons and the "no emoji" invariant remain canonical; the new atlas does
+  not replace them.

@@ -8,8 +8,8 @@
 
 ## 1. Ownership, Provenance & Licensing
 - **Author / Ownership**: Glenn Lee Clark IV · Recovery for All.
-- **Originality**: 100% original, stylized low-poly character designs created exclusively for the Recovery for All project.
-- **Licensing**: Repository-owned asset suite. Free of third-party copyrighted game characters, commercial asset packs, or unverified licenses.
+- **Originality**: Repository-authored, stylized low-poly character designs produced for the Recovery for All project.
+- **Licensing**: Distributed under the repository's MIT `LICENSE`. No exclusivity claim is made over imported or CC0/curated art (see `blueprints/asset-generation-toolchain.md`); no third-party copyrighted game characters, commercial asset packs, or unverified licenses are embedded.
 - **Tone & Ethics**: Compassionate, non-violent, non-stigmatizing fantasy aesthetic. The companion fosters warmth and safety; the Trial enemy represents an internal coping hurdle rather than an adversary to punish.
 
 ---
@@ -82,3 +82,37 @@ blender --background --python media/game-art/ember_kit_generator.py
 blender --background --python media/game-art/craving_wraith_generator.py
 ```
 This builds the 3D meshes, assigns Principled BSDF materials, creates the action timelines, renders the 16 transparent PNGs at 256×256, and stitches them into the final 1024×1024 sprite atlas.
+
+---
+
+## 6. Frame Map: Dresser Cosmetics (`dresser_cosmetics_v1.png`)
+
+**Optional raster art source**, not a replacement for the code-painted dresser icons in
+`lib/widgets/cosmetic_icon_painter.dart`. Same 1024×1024 / 4×4 / 256 px / RGBA contract;
+frame 0 is the reduced-motion static pose. Silhouette first, colour second: the only
+same-silhouette pair (`skin_pearl`, `skin_obsidian`) is a declared colourway, matching the
+vector registry.
+
+```
+Grid index (0-based, row-major):
+[ 0 body_soft_glow ] [ 1 body_ember   ] [ 2 body_tide        ] [ 3 body_starlit     ]
+[ 4 skin_pearl     ] [ 5 skin_obsidian] [ 6 face_calm        ] [ 7 face_fierce      ]
+[ 8 hair_short_wave] [ 9 hair_flame   ] [10 top_hoodie_soft  ] [11 bottom_skirt_flow]
+[12 shoes_boots... ] [13 head_crown.. ] [14 jewelry_ring_bond] [15 acc_lantern      ]
+```
+
+- **Source script:** `media/game-art/dresser_cosmetic_atlas_generator.py` (Pillow only,
+  deterministic, no network). `python media/game-art/dresser_cosmetic_atlas_generator.py`.
+- **Consumer config:** `DresserCosmeticAtlasConfig` in `lib/widgets/game_sprite_stage.dart`
+  pins the asset path, dimensions and the 16 catalog ids.
+- `test/game/dresser_cosmetic_atlas_test.dart` pins the contract.
+
+---
+
+## 7. Generated audio (companion to the art atlases)
+
+`tools/generate_rfa_assets.py` rebuilds three WAVs from the local toolchain:
+`pet_hatch.wav` and `dresser_equip.wav` (vault deterministic SFX, seeded) and
+`ambient_calm.wav` (Toxic Creationz Studio offline stem worker, 10 s at Am/72 BPM,
+mastered through the vault). The loop is opt-in only via Settings → Calm ambience;
+there is no autoplay and no network path.

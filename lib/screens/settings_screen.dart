@@ -19,6 +19,7 @@ import '../core/theme/app_colors.dart';
 import '../widgets/app_primitives.dart';
 import '../widgets/themed_background.dart';
 import '../database/recovery_database.dart';
+import '../services/ambient_audio_service.dart';
 import '../services/community_feed_service.dart';
 import '../services/feedback_service.dart';
 import '../services/gguf_model_service.dart';
@@ -61,6 +62,7 @@ class SettingsScreenState extends ConsumerState<SettingsScreen> {
   bool _biometricEnabled = false;
   bool _soundEnabled = true;
   bool _hapticsEnabled = true;
+  bool _ambientPlaying = false;
   bool _ggufSupported = false;
   bool _ggufEnabled = false;
   String? _ggufSelectedModel;
@@ -102,6 +104,7 @@ class SettingsScreenState extends ConsumerState<SettingsScreen> {
 
   @override
   void dispose() {
+    if (_ambientPlaying) AmbientAudioService.stop();
     _sponsorController.dispose();
     _customHelpController.dispose();
     _safetyPlanController.dispose();
@@ -1244,6 +1247,19 @@ class SettingsScreenState extends ConsumerState<SettingsScreen> {
                   await FeedbackService.setHaptics(value);
                   setState(() => _hapticsEnabled = value);
                   if (value) await FeedbackService.selection();
+                },
+              ),
+              SwitchListTile(
+                title: Text('Calm ambience',
+                    style: TextStyle(color: Theme.of(context).colorScheme.onSurface)),
+                subtitle: Text(
+                    'Bundled quiet loop · starts only when you switch it on',
+                    style: TextStyle(color: Theme.of(context).colorScheme.onSurfaceVariant, fontSize: 12)),
+                value: _ambientPlaying,
+                activeThumbColor: Theme.of(context).colorScheme.primary,
+                onChanged: (value) async {
+                  final ok = await AmbientAudioService.setEnabled(value);
+                  if (mounted) setState(() => _ambientPlaying = ok);
                 },
               ),
               const SizedBox(height: 24),

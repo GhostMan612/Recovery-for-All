@@ -70,6 +70,42 @@ class CravingWraithSpriteConfig {
   static const int staticFrame = 0;
 }
 
+/// Optional raster art source for the dresser grid.
+///
+/// The dresser's live icons stay code-painted vectors ([CosmeticIconPainter]);
+/// this atlas is a deterministic export for Godot/vault parity and art review.
+/// Same 1024x1024 / 4x4 / 256px contract as the companion and Trial atlases;
+/// frame 0 is the reduced-motion static pose.
+class DresserCosmeticAtlasConfig {
+  static const String asset = 'assets/game/sprites/dresser_cosmetics_v1.png';
+  static const int columns = 4;
+  static const int rows = 4;
+  static const double frameSize = 256.0;
+  static const int totalFrames = 16;
+  static const int staticFrame = 0;
+
+  /// Cell order of the generated atlas (row-major). Ids are stable catalog ids;
+  /// the shape palette is mirrored by `media/game-art/dresser_cosmetic_atlas_generator.py`.
+  static const List<String> cosmeticIds = [
+    'body_soft_glow',
+    'body_ember',
+    'body_tide',
+    'body_starlit',
+    'skin_pearl',
+    'skin_obsidian',
+    'face_calm',
+    'face_fierce',
+    'hair_short_wave',
+    'hair_flame',
+    'top_hoodie_soft',
+    'bottom_skirt_flow',
+    'shoes_boots_trail',
+    'head_crown_star',
+    'jewelry_ring_bond',
+    'acc_lantern',
+  ];
+}
+
 /// CustomPainter that renders a single sub-cell from a 4x4 (or custom rows/cols)
 /// sprite atlas with optional flash color overlay.
 class SpriteAtlasPainter extends CustomPainter {
