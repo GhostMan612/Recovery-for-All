@@ -20,3 +20,14 @@
 **Package default: D (defer).** Do not edit LICENSE, change copyright attribution, invent patent novelty or state exclusive redistribution rights without owner authorization. The root README should link the existing LICENSE and accurately describe its terms. Any new CI/documentation file in this overlay should not imply that a new license applies to existing MIT material.
 
 **Decision record:** Option: ______  | Owner: ______ | Date: ______ | Legal review/provenance evidence: ______ | Follow-up commit: ______
+
+## Decision entry — 2026-11-29 (D0-01, owner ruling)
+
+**Option A — retain MIT, with provenance work tracked.** `LICENSE` stays the MIT
+License with `Copyright (c) 2026 Toxic Creationz`; no exclusivity claim is added
+and the copyright attribution is not changed. Root `README.md` and
+`CONTRIBUTING.md` already describe the checked-in MIT license accurately and
+the sprite manifest no longer asserts exclusivity over imported or CC0/curated
+art. A root `NOTICE` records only verifiable repository provenance. Formal
+human legal/counsel and chain-of-title review (the checklist above) remains an
+explicit post-Phase-0 check — this ruling does not claim that review is complete.
