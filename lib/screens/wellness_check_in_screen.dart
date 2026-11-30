@@ -8,6 +8,8 @@ import 'package:flutter/material.dart';
 import '../database/recovery_database.dart';
 import '../features/progression/application/recovery_action_coordinator.dart';
 import '../features/progression/domain/recovery_action.dart';
+import '../features/sync/application/encrypted_outbox_service.dart';
+import '../features/sync/application/sync_outbox_coordinator.dart';
 import '../widgets/wellness_wheel_widget.dart';
 
 /// Six-dimension wellness wheel check-in (NWI model) with a 7-check-in trend.
@@ -60,18 +62,30 @@ class _WellnessCheckInScreenState extends State<WellnessCheckInScreen> {
 
   Future<void> _save() async {
     setState(() => _saving = true);
-    await widget.database.addWellnessCheckIn(
-      WellnessCheckIn(
-        id: 'checkin_${DateTime.now().millisecondsSinceEpoch}',
-        timestamp: DateTime.now().millisecondsSinceEpoch,
-        spiritual: _scores['spiritual']!,
-        intellectual: _scores['intellectual']!,
-        emotional: _scores['emotional']!,
-        physical: _scores['physical']!,
-        social: _scores['social']!,
-        occupational: _scores['occupational']!,
-      ),
+    final nowMs = DateTime.now().millisecondsSinceEpoch;
+    final checkIn = WellnessCheckIn(
+      id: 'checkin_$nowMs',
+      timestamp: nowMs,
+      spiritual: _scores['spiritual']!,
+      intellectual: _scores['intellectual']!,
+      emotional: _scores['emotional']!,
+      physical: _scores['physical']!,
+      social: _scores['social']!,
+      occupational: _scores['occupational']!,
     );
+    await widget.database.addWellnessCheckIn(checkIn);
+    try {
+      await EncryptedOutboxService.append(
+        db: widget.database,
+        ownerKeyHash: SyncOutboxCoordinator.localOwnerKeyHash,
+        entityType: 'wellness_check_in',
+        entityId: checkIn.id,
+        deltaJson:
+            '{"timestamp":${checkIn.timestamp},"spiritual":${checkIn.spiritual},"intellectual":${checkIn.intellectual},"emotional":${checkIn.emotional},"physical":${checkIn.physical},"social":${checkIn.social},"occupational":${checkIn.occupational}}',
+        nowMs: nowMs,
+      );
+      SyncOutboxCoordinator.instance.triggerFlush();
+    } catch (_) {}
     if (!mounted) return;
     final coordinator = RecoveryActionCoordinator(
       database: widget.database,

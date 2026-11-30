@@ -17,6 +17,7 @@ import 'core/privacy/privacy_capability.dart';
 import 'core/providers.dart';
 import 'core/theme/app_colors.dart';
 import 'database/recovery_database.dart';
+import 'features/sync/application/sync_outbox_coordinator.dart';
 import 'screens/splash_screen.dart';
 import 'services/community_feed_service.dart';
 import 'services/gentle_reminder_service.dart';
@@ -99,6 +100,7 @@ void main() async {
   // 4. Mount the local-first database
   final database = RecoveryDatabase();
   RecoveryPetService.bindDatabase(database);
+  SyncOutboxCoordinator.instance.attach(database);
 
   runApp(
     ProviderScope(

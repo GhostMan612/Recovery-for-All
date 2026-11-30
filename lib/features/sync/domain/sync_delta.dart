@@ -55,9 +55,11 @@ class SyncDelta {
     return rows.sublist(offset, end);
   }
 
-  /// An owner key must be a 32-byte Ed25519 public key encoded as base64 —
-  /// never a peer-chosen alias. This is the same lesson as Invariant 11: the
-  /// caller must not be able to choose the string that scopes their rows.
+  /// An owner key must be a server-shaped 32-byte identifier encoded as base64
+  /// — never a peer-chosen alias. Local producers use an app-owned stable
+  /// identifier; remote ownership is enforced by the Firestore uid path.
+  /// This is the same lesson as Invariant 11: the caller must not choose the
+  /// string that scopes their rows.
   static bool isValidOwnerKey(String key) {
     if (key.length != 44 || !key.endsWith('=')) return false;
     try {

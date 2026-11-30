@@ -6,6 +6,7 @@
 
 import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:drift/drift.dart';
+import 'package:flutter/foundation.dart' show visibleForTesting;
 import 'package:firebase_auth/firebase_auth.dart';
 import 'package:firebase_core/firebase_core.dart';
 
@@ -24,6 +25,9 @@ class RemoteOutboxWriter {
 
   static const String collection = 'syncOutboxes';
   static const String deltas = 'deltas';
+
+  @visibleForTesting
+  static Future<void> Function(String uid, SyncOutboxEntry row)? writeOverride;
 
   /// Ciphertext-only payload. Field names match the v2 rules `hasOnly` list.
   static Map<String, Object> payload(SyncOutboxEntry row) => <String, Object>{
@@ -68,12 +72,16 @@ class RemoteOutboxWriter {
     var written = 0;
     for (final row in pending) {
       try {
-        await FirebaseFirestore.instance
-            .collection(collection)
-            .doc(uid)
-            .collection(deltas)
-            .doc(row.id)
-            .set(payload(row));
+        if (writeOverride != null) {
+          await writeOverride!(uid, row);
+        } else {
+          await FirebaseFirestore.instance
+              .collection(collection)
+              .doc(uid)
+              .collection(deltas)
+              .doc(row.id)
+              .set(payload(row));
+        }
         await (db.update(db.syncOutboxEntries)..where((t) => t.id.equals(row.id)))
             .write(const SyncOutboxEntriesCompanion(synced: Value(true)));
         written++;
