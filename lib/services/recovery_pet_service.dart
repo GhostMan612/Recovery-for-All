@@ -272,7 +272,6 @@ class PetSpeciesCatalog {
 class RecoveryPetService {
   static const String _keyPet = 'recovery_pet_v1';
   static const String _keyWalkDay = 'recovery_pet_walk_day_v1';
-  static const String _keyEarnDay = 'recovery_pet_earn_day_v1';
   static const String defaultName = 'Kin';
   static const String defaultPetId = 'active_pet';
 
@@ -387,7 +386,16 @@ class RecoveryPetService {
 
   /// If [type] matches today's unfinished invitation, mark it done and
   /// return the bonus Sparks (a CAPPED stream — quests are app actions).
-  static Future<int> _consumeQuestBonus(String type) async {
+  ///
+  /// [earnedSoFar] is the capped-stream Sparks already earned today,
+  /// including the grant this bonus rides on, so the bonus can only fill
+  /// what is left of the daily cap. The bonus itself is recorded by the
+  /// caller's Drift pet event (folded into that event's sparksDelta);
+  /// there is no separate prefs ledger any more (M4).
+  static Future<int> _consumeQuestBonus(
+    String type, {
+    required int earnedSoFar,
+  }) async {
     try {
       final prefs = await SharedPreferences.getInstance();
       final raw = prefs.getString(_keyQuest);
@@ -404,18 +412,9 @@ class RecoveryPetService {
       );
 
       // Bonus respects the same global cap (never exempt).
-      var bonus = sparksQuestBonus;
-      final earned = await earnedToday();
-      if (earned >= dailyEarnCap) {
-        bonus = 0;
-      } else {
-        bonus = bonus.clamp(0, dailyEarnCap - earned);
-      }
-      await prefs.setString(
-        _keyEarnDay,
-        '${_todayKey()}:${earned + bonus}',
-      );
-      return bonus;
+      final remaining = dailyEarnCap - earnedSoFar;
+      if (remaining <= 0) return 0;
+      return sparksQuestBonus.clamp(0, remaining);
     } catch (_) {
       return 0;
     }
@@ -736,12 +735,24 @@ class RecoveryPetService {
   }
 
   /// Sparks earned so far today across all actions (cap accounting).
+  ///
+  /// Single-ledger read (M4): the Drift `pet_events` sum since local
+  /// midnight — the same source the coordinator's cap
+  /// (`RewardLedgerRepository`) sums — so coordinator grants and direct
+  /// `log*` grants share one daily allowance of [dailyEarnCap]. The
+  /// retired SharedPreferences string `recovery_pet_earn_day_v1` only
+  /// ever saw direct `log*` grants, so the two paths could each pay
+  /// 150 Sparks in one day. Cap-exempt streams (milestones, meetings,
+  /// walks) are excluded by `getPetEventsSparksSince`, matching
+  /// [_applyReward]. Returns 0 when no database is bound (no ledger,
+  /// no accounting — production always binds one in `main.dart`).
   static Future<int> earnedToday() async {
-    final prefs = await SharedPreferences.getInstance();
-    final stored = prefs.getString(_keyEarnDay);
-    final dayKey = _todayKey();
-    if (stored == null || !stored.startsWith(dayKey)) return 0;
-    return int.tryParse(stored.split(':').last) ?? 0;
+    final db = _db;
+    if (db == null) return 0;
+    final now = DateTime.now();
+    final midnightMs =
+        DateTime(now.year, now.month, now.day).millisecondsSinceEpoch;
+    return db.getPetEventsSparksSince(defaultPetId, midnightMs);
   }
 
   static String _todayKey() {
@@ -845,33 +856,34 @@ class RecoveryPetService {
     // attendance, and walks — a chip earned on a hard day, a room walked
     // into, and steps taken always pay in full and never consume the
     // daily allowance.
+    //
+    // The cap is read from the single Drift ledger (M4): `earnedToday()`
+    // sums today's `pet_events`, so coordinator grants count here too.
+    // The pet event written below IS the ledger record — it carries what
+    // was ACTUALLY granted, not what was requested, so a partially
+    // granted action cannot inflate the ledger past the cap.
+    final earned = await earnedToday();
     var grantedSparks = sparksDelta;
     final capExempt = type.startsWith('milestone_') ||
         type == 'meeting' ||
         type == 'walk';
     if (grantedSparks > 0 && !capExempt) {
-      final earned = await earnedToday();
       if (earned >= dailyEarnCap) {
         grantedSparks = 0;
       } else {
         grantedSparks =
             grantedSparks.clamp(0, dailyEarnCap - earned);
       }
-      final prefs = await SharedPreferences.getInstance();
-      // Record what was ACTUALLY granted, not what was requested. Writing
-      // `sparksDelta` here inflated the ledger past the cap, so every later
-      // non-exempt action that day saw `earned >= dailyEarnCap` and paid
-      // zero — the user permanently lost the remainder of their allowance.
-      // A fully-capped action grants nothing and must not touch the ledger.
-      await prefs.setString(
-        _keyEarnDay,
-        '${_todayKey()}:${earned + grantedSparks}',
-      );
     }
 
     // Gentle quest: completing today's invited action grants a one-time
     // bonus (capped stream — quests are app actions, not exempt).
-    final questBonus = await _consumeQuestBonus(type);
+    // Exempt grants never consume the allowance, so they do not shrink
+    // the bonus either.
+    final questBonus = await _consumeQuestBonus(
+      type,
+      earnedSoFar: earned + (capExempt ? 0 : grantedSparks),
+    );
 
     // copyWith — the raw constructor would reset anything added to RecoveryPet
     // later without a matching line here (this is how pathLevel/pathXp were
