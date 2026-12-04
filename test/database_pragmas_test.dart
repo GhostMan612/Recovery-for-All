@@ -74,10 +74,12 @@ void main() {
           .data['synchronous'];
       expect(synchronous, equals(1));
 
+      // NOTE: `PRAGMA busy_timeout` reports its value under the column
+      // name `timeout`, not `busy_timeout`.
       final busyTimeout = (await db
               .customSelect('PRAGMA busy_timeout')
               .getSingle())
-          .data['busy_timeout'];
+          .data['timeout'];
       expect(busyTimeout, equals(5000));
 
       // Negative cache_size is KiB, so -64000 is a 64 MB page cache.
