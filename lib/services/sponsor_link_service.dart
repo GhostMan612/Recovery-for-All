@@ -108,6 +108,12 @@ class SponsorLinkService {
 
   static const String _keyPrivate = 'sponsor_link_private_v1';
   static const String _keyPublic = 'sponsor_link_public_v1';
+  // Secure-storage key for the registered sponsor (alias + pairing code).
+  // This used to be a SharedPreferences key of the same name, which left
+  // the pairing code — the credential that authorises pairing as a sponsor —
+  // in plaintext prefs XML. It now lives in flutter_secure_storage next to
+  // the keypair. A legacy plaintext entry, if one survives from before this
+  // move, is migrated into secure storage (and deleted) on the next read.
   static const String _keySponsor = 'sponsor_registered_v1';
   static const String _keyLedger = 'sponsor_signoff_ledger_v1';
 
@@ -266,18 +272,27 @@ class SponsorLinkService {
       pairingCode: cleaned,
       publicKeyB64: '',
     );
-    final prefs = await SharedPreferences.getInstance();
-    await prefs.setString(_keySponsor, jsonEncode({
+    // The pairing code is a fingerprint of the sponsor's public key, so a
+    // code-only registration carries no public key: `publicKey` is written
+    // explicitly as '' so the stored shape matches what `registeredSponsor`
+    // reads (previously the writer never wrote the key at all, so the reader
+    // always came back ''). Verification stays fail-closed without a key
+    // (see `verifyConfirmation`); recovering the key needs a future
+    // key-exchange step, not a fingerprint inversion.
+    await _secure.write(key: _keySponsor, value: jsonEncode({
       'alias': identity.alias,
       'pairingCode': identity.pairingCode,
+      'publicKey': identity.publicKeyB64,
     }));
+    // Drop any legacy plaintext copy left by the pre-migration writer.
+    final prefs = await SharedPreferences.getInstance();
+    await prefs.remove(_keySponsor);
     return identity;
   }
 
-  static Future<SponsorIdentity?> registeredSponsor() async {
-    final prefs = await SharedPreferences.getInstance();
-    final raw = prefs.getString(_keySponsor);
-    if (raw == null) return null;
+  /// Shared decode for the secure-storage entry and the legacy prefs entry:
+  /// both are JSON with `alias`, `pairingCode`, and `publicKey`.
+  static SponsorIdentity? _decodeSponsor(String raw) {
     try {
       final json = jsonDecode(raw) as Map<String, dynamic>;
       return SponsorIdentity(
@@ -290,7 +305,45 @@ class SponsorLinkService {
     }
   }
 
+  static Future<SponsorIdentity?> registeredSponsor() async {
+    String? secureRaw;
+    try {
+      secureRaw = await _secure.read(key: _keySponsor);
+    } catch (e) {
+      // Secure storage must never crash a caller (settings init reads this
+      // unguarded); fall through to the legacy migration check below.
+      debugPrint('[sponsor] secure sponsor read failed: $e');
+    }
+    if (secureRaw != null) return _decodeSponsor(secureRaw);
+    // One-time migration: a plaintext SharedPreferences entry written before
+    // this move is lifted into secure storage and the prefs copy deleted, so
+    // the credential survives the upgrade without staying in plaintext.
+    final prefs = await SharedPreferences.getInstance();
+    final legacyRaw = prefs.getString(_keySponsor);
+    if (legacyRaw == null) return null;
+    final migrated = _decodeSponsor(legacyRaw);
+    if (migrated == null) {
+      await prefs.remove(_keySponsor);
+      return null;
+    }
+    try {
+      await _secure.write(key: _keySponsor, value: jsonEncode({
+        'alias': migrated.alias,
+        'pairingCode': migrated.pairingCode,
+        'publicKey': migrated.publicKeyB64,
+      }));
+    } catch (e) {
+      // Do not delete the legacy entry if the secure write failed: losing
+      // both copies would silently unlink the sponsor.
+      debugPrint('[sponsor] sponsor migration to secure storage failed: $e');
+      return migrated;
+    }
+    await prefs.remove(_keySponsor);
+    return migrated;
+  }
+
   static Future<void> unregisterSponsor() async {
+    await _secure.delete(key: _keySponsor);
     final prefs = await SharedPreferences.getInstance();
     await prefs.remove(_keySponsor);
   }
