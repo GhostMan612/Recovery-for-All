@@ -95,9 +95,9 @@ class WeatherService {
     if (code == 0) return Icons.wb_sunny;
     if (code <= 3) return Icons.wb_cloudy;
     if (code <= 48) return Icons.foggy;
-    if (code <= 67) return Icons.rainy;
+    if (code <= 67) return Icons.water_drop;
     if (code <= 77) return Icons.ac_unit;
-    if (code <= 82) return Icons.rainy;
+    if (code <= 82) return Icons.water_drop;
     return Icons.thunderstorm;
   }
 
