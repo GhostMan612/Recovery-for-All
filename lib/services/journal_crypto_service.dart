@@ -288,7 +288,12 @@ class JournalCryptoService {
     Uint8List masterKey,
   ) async {
     final entries = await database.select(database.journalEntries).get();
-    var upgradedCount = 0;
+    // Decrypt + re-encrypt first, outside any transaction: crypto is
+    // in-memory work that must not hold the SQLite write lock. Only the
+    // writes run in one transaction, so a failure mid-upgrade can no
+    // longer leave a mixed ENC_/ENC2_ state (previously every row was its
+    // own auto-commit).
+    final toUpdate = <JournalEntry>[];
     for (final entry in entries) {
       if (entry.contentEncrypted.startsWith('ENC2_')) {
         continue;
@@ -296,12 +301,18 @@ class JournalCryptoService {
       final plain = await decrypt(entry.contentEncrypted, masterKey);
       if (plain != null && plain.isNotEmpty) {
         final reEncrypted = await encrypt(plain, masterKey);
-        final updated = entry.copyWith(contentEncrypted: reEncrypted);
-        await database.updateJournalEntry(updated);
-        upgradedCount++;
+        toUpdate.add(entry.copyWith(contentEncrypted: reEncrypted));
       }
     }
-    return upgradedCount;
+    if (toUpdate.isEmpty) {
+      return 0;
+    }
+    await database.transaction(() async {
+      for (final updated in toUpdate) {
+        await database.updateJournalEntry(updated);
+      }
+    });
+    return toUpdate.length;
   }
 
   static void _assertPinFormat(String pin) {

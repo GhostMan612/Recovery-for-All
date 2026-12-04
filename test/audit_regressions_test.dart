@@ -184,6 +184,37 @@ void main() {
       expect(post?.respectCount, 0);
     });
 
+    test('getPetEventsSparksSince counts only non-exempt rows in SQL', () async {
+      // One countable row; every other row must be excluded by exactly one
+      // filter (exempt type, before `since`, zero sparks, other pet). If
+      // the exempt-type filter regresses to Dart — or drops a type — this
+      // total changes.
+      Future<void> addEvent(
+        String id,
+        String petId,
+        String type,
+        int sparks,
+        int ts,
+      ) =>
+          db.addPetEvent(PetEventRow(
+            id: id,
+            petId: petId,
+            eventType: type,
+            sparksDelta: sparks,
+            timestamp: ts,
+          ));
+      await addEvent('e1', 'p1', 'gratitude', 10, 2000);
+      await addEvent('e2', 'p1', 'quest_completed', 10, 2000);
+      await addEvent('e3', 'p1', 'action_battle_completed', 10, 2000);
+      await addEvent('e4', 'p1', 'walk_verified', 10, 2000);
+      await addEvent('e5', 'p1', 'raid_victory', 10, 2000);
+      await addEvent('e6', 'p1', 'gratitude', 5, 500);
+      await addEvent('e7', 'p1', 'gratitude', 0, 2000);
+      await addEvent('e8', 'other', 'gratitude', 99, 2000);
+
+      expect(await db.getPetEventsSparksSince('p1', 1000), 10);
+    });
+
     test('the indexes exist, so watched queries are not full scans', () async {
       final rows = await db
           .customSelect(

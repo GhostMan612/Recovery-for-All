@@ -770,16 +770,21 @@ class RecoveryDatabase extends _$RecoveryDatabase {
   // ---- Recovery Circle feed ----
 
   Future<int> addFeedPost(FeedPost post) async {
-    final existing = await getFeedPost(post.id);
-    if (existing != null) {
-      if (existing.authorAlias != post.authorAlias || existing.body != post.body) {
-        throw StateError(
-          'Post collision detected: existing post ${post.id} cannot be overwritten by a different post.',
-        );
+    // Existence check + insert in one transaction: two concurrent inserts
+    // of the same id used to both read "no existing post" and then race
+    // past the check, so one overwrote (or duplicated) the other.
+    return transaction(() async {
+      final existing = await getFeedPost(post.id);
+      if (existing != null) {
+        if (existing.authorAlias != post.authorAlias || existing.body != post.body) {
+          throw StateError(
+            'Post collision detected: existing post ${post.id} cannot be overwritten by a different post.',
+          );
+        }
+        return 0; // Idempotent retry of identical post
       }
-      return 0; // Idempotent retry of identical post
-    }
-    return into(feedPosts).insert(post);
+      return into(feedPosts).insert(post);
+    });
   }
 
   /// Single post read, for moderation paths and tests.
@@ -1079,14 +1084,9 @@ class RecoveryDatabase extends _$RecoveryDatabase {
           .map((rows) => rows.isEmpty ? null : rows.first);
 
   Future<int> getPetEventsSparksSince(String petId, int sinceUtcMs) async {
-    final rows = await (select(petEvents)
-          ..where(
-            (t) =>
-                t.petId.equals(petId) &
-                t.timestamp.isBiggerOrEqualValue(sinceUtcMs) &
-                t.sparksDelta.isBiggerThanValue(0),
-          ))
-        .get();
+    // The exempt-type filter used to run in Dart over every matching row;
+    // `pet_events` is never pruned, so the cost grew without bound. It now
+    // runs in SQL alongside the pet/time/sparks filters.
     const exemptTypes = <String>{
       'walk_verified',
       'quest_completed',
@@ -1098,11 +1098,18 @@ class RecoveryDatabase extends _$RecoveryDatabase {
       'action_meeting_peer_attestation',
       'raid_victory',
     };
+    final rows = await (select(petEvents)
+          ..where(
+            (t) =>
+                t.petId.equals(petId) &
+                t.timestamp.isBiggerOrEqualValue(sinceUtcMs) &
+                t.sparksDelta.isBiggerThanValue(0) &
+                t.eventType.isNotIn(exemptTypes),
+          ))
+        .get();
     var total = 0;
     for (final row in rows) {
-      if (!exemptTypes.contains(row.eventType)) {
-        total += row.sparksDelta;
-      }
+      total += row.sparksDelta;
     }
     return total;
   }
@@ -1191,10 +1198,25 @@ QueryExecutor openEncryptedDatabaseConnection({
       }
     }
 
+    // Format guard before the key is interpolated into SQL: the only
+    // legitimate key is the 64 lowercase hex chars `_generateKeyHex`
+    // produces. A stored key that fails this (corrupted, tampered with, or
+    // written by an older format) must fail closed here rather than be
+    // interpolated into `PRAGMA key`, where a quote could break out of the
+    // string literal, or be silently ignored by stock SQLite.
+    final resolvedKey = key;
+    if (resolvedKey == null ||
+        !RegExp(r'^[0-9a-f]{64}$').hasMatch(resolvedKey)) {
+      throw const DatabaseEncryptionException(
+        'Database encryption key is not a 64-character lowercase hex string. '
+        'Refusing to open the database rather than interpolating a malformed key into SQL.',
+      );
+    }
+
     return NativeDatabase(
       file,
       setup: (rawDb) {
-        rawDb.execute("PRAGMA key = \"x'$key'\"");
+        rawDb.execute("PRAGMA key = \"x'$resolvedKey'\"");
         rawDb.execute('PRAGMA cipher_page_size = 4096');
         rawDb.execute('PRAGMA kdf_iter = 256000');
 
