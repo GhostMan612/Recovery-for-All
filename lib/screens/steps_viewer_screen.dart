@@ -194,7 +194,10 @@ class _StepsViewerScreenState extends State<StepsViewerScreen> {
     final db = widget.database;
     if (db != null) {
       final dayKey = DateTime.now().toIso8601String().substring(0, 10);
-      final res = await RecoveryActionCoordinator(database: db).processAction(
+      final res = await RecoveryActionCoordinator(
+        database: db,
+        enableQuests: true,
+      ).processAction(
         RecoveryAction(
           eventId: 'step_ws_${number}_$dayKey',
           actionType: RecoveryActionType.journal,
@@ -353,7 +356,10 @@ class _StepsViewerScreenState extends State<StepsViewerScreen> {
     final db = widget.database;
     int gainedSparks = RecoveryPetService.sparksSignOff;
     if (db != null) {
-      final res = await RecoveryActionCoordinator(database: db).processAction(
+      final res = await RecoveryActionCoordinator(
+        database: db,
+        enableQuests: true,
+      ).processAction(
         RecoveryAction(
           eventId: 'step_signoff_$number',
           actionType: RecoveryActionType.meetingPeerAttestation,

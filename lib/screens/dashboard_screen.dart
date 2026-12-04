@@ -449,7 +449,10 @@ Future<void> _handleWalk() async {
   Future<void> _confirmPledge() async {
     await ref.read(dailyPledgeProvider.notifier).markPledged();
     final dayKey = DateTime.now().toIso8601String().substring(0, 10);
-    await RecoveryActionCoordinator(database: widget.database).processAction(
+    await RecoveryActionCoordinator(
+      database: widget.database,
+      enableQuests: true,
+    ).processAction(
       RecoveryAction(
         eventId: 'daily_pledge_$dayKey',
         actionType: RecoveryActionType.checkIn,

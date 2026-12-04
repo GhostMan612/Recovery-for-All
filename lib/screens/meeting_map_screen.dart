@@ -1252,7 +1252,10 @@ final proceed = await showDialog<bool>(
         debugPrint('[MeetingMap] Optional journal logging skipped due to encryption error: $e');
       }
 
-      final coordinator = RecoveryActionCoordinator(database: db);
+      final coordinator = RecoveryActionCoordinator(
+        database: db,
+        enableQuests: true,
+      );
       final dayKey = now.toIso8601String().substring(0, 10);
       final safeId = meeting.id.replaceAll(RegExp(r'[^A-Za-z0-9_-]'), '_');
       final eventId = 'meeting_${safeId}_$dayKey';
