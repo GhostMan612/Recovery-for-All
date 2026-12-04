@@ -903,6 +903,16 @@ for block in re.finditer(
 # a fresh name would pass. Catching that needs a judgement call about which
 # codepoints are art (the UI legitimately uses '·', '✦', '—'), and a gate that
 # cries wolf about typography gets switched off.
+#
+# 2026-12-04 (M12): the limit was live, not hypothetical. Three surfaces
+# passed the gate under fresh names: the gratitude mood map keyed its glyphs
+# under the string key `'emoji':` (never matching `\.emoji\b`) in a file the
+# gate did not list, the seventh-tradition list rendered glyphs inline in a
+# `Text`, and `weatherEmoji()` returned glyphs from the service to the
+# meeting-map chip. All three are now vector, and the gate covers them:
+# the file list below grew to include all three surfaces, and the pattern
+# now also matches the `weatherEmoji` helper name and the `'emoji':` map-key
+# shape, so any of the three returning in its old form goes red.
 # ---------------------------------------------------------------------------
 COMPANION_ART_FILES = [
     "widgets/avatar_visual_layer.dart",
@@ -910,11 +920,19 @@ COMPANION_ART_FILES = [
     "screens/pet_home_screen.dart",
     "screens/onboarding_screen.dart",
     "widgets/recovery_pet_card.dart",
+    "screens/gratitude_entry_screen.dart",
+    "screens/seventh_tradition_screen.dart",
+    "screens/meeting_map_screen.dart",
+    "services/weather_service.dart",
 ]
 # Removed identifiers. `displayEmoji`/`emojiForCosmetic` were the lookup,
 # `presetEmojis` the preset map, and `.emoji` / `mood.emoji` the fields.
+# `weatherEmoji` was the WMO-code-to-glyph helper (now a Material icon), and
+# `['"]?emoji['"]?\s*:` is the map-key shape the gratitude mood list hid
+# behind — note the quote: `'emoji':` has a `'` between the name and the
+# colon, so a bare `emoji\s*:` never matches it.
 REMOVED_ART = re.compile(
-    r"displayEmoji|emojiForCosmetic|presetEmojis|\.emoji\b|species\.emoji"
+    r"displayEmoji|emojiForCosmetic|presetEmojis|weatherEmoji|\.emoji\b|species\.emoji|['\"]?emoji['\"]?\s*:"
 )
 # Data files that must stay art-free.
 COMPANION_DATA_FILES = [

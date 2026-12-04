@@ -10,7 +10,7 @@
 // user consent for PrivacyCapability.remoteWeather has been granted.
 
 import 'dart:convert';
-import 'package:flutter/foundation.dart';
+import 'package:flutter/material.dart';
 import 'package:http/http.dart' as http;
 
 import '../core/privacy/privacy_capability.dart';
@@ -73,7 +73,8 @@ class WeatherResult {
   bool get isAvailable => status == WeatherStatus.success;
   bool get isDisabled => status == WeatherStatus.disabled;
 
-  String get weatherEmoji => WeatherService.weatherEmoji(weatherCode ?? 0);
+  /// Vector icon for the WMO weather code, for the meeting-map chip.
+  IconData get weatherIcon => WeatherService.weatherIcon(weatherCode ?? 0);
 }
 
 class WeatherService {
@@ -84,15 +85,20 @@ class WeatherService {
   @visibleForTesting
   static Future<bool> Function()? consentEvaluatorForTesting;
 
-  /// Converts an Open-Meteo WMO weather code to a representative emoji.
-  static String weatherEmoji(int code) {
-    if (code == 0) return '☀️';
-    if (code <= 3) return '⛅';
-    if (code <= 48) return '🌫️';
-    if (code <= 67) return '🌧️';
-    if (code <= 77) return '❄️';
-    if (code <= 82) return '🌦️';
-    return '⛈️';
+  /// Converts an Open-Meteo WMO weather code to a Material icon.
+  ///
+  /// This used to return a system glyph: a glyph is a per-device font
+  /// dependency and renders as tofu on the low-end builds the
+  /// reduced-motion path exists for (invariant 12). The icon is vector,
+  /// identical on every device.
+  static IconData weatherIcon(int code) {
+    if (code == 0) return Icons.wb_sunny;
+    if (code <= 3) return Icons.wb_cloudy;
+    if (code <= 48) return Icons.foggy;
+    if (code <= 67) return Icons.rainy;
+    if (code <= 77) return Icons.ac_unit;
+    if (code <= 82) return Icons.rainy;
+    return Icons.thunderstorm;
   }
 
   /// Converts an Open-Meteo WMO weather code to human-readable condition text.
@@ -147,7 +153,7 @@ class WeatherService {
       final temp = (current['temperature_2m'] as num).toDouble();
       final code = current['weather_code'] as int? ?? 0;
       final summary = weatherSummary(code);
-      final chip = '${weatherEmoji(code)} ${temp.round()}°F';
+      final chip = '${temp.round()}°F';
 
       return WeatherResult.success(
         temperatureF: temp,

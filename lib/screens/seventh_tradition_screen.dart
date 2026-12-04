@@ -249,17 +249,40 @@ class SeventhTraditionScreen extends StatelessWidget {
                   style: TextStyle(color: Theme.of(context).colorScheme.onSurface, fontSize: 14, fontWeight: FontWeight.w600),
                 ),
                 const SizedBox(height: 8),
-                ...[
-                  '📱 Device testing (Blu View 5, Moto G 2025, Dell 5400)',
-                  '☁️ GitHub Actions CI / Firestore hosting costs',
-                  '🦙 GGUF model hosting (Hugging Face bandwidth)',
-                  '🛠️ Ongoing development & security updates',
+                // Vector bullets, never font glyphs: a glyph is a
+                // per-device font dependency and renders as tofu on the
+                // low-end builds the reduced-motion path exists for
+                // (invariant 12). The llama has no Material icon; the
+                // storage icon carries the "model hosting" meaning.
+                ...const [
+                  (icon: Icons.devices_outlined,
+                      text: 'Device testing (Blu View 5, Moto G 2025, Dell 5400)'),
+                  (icon: Icons.cloud_outlined,
+                      text: 'GitHub Actions CI / Firestore hosting costs'),
+                  (icon: Icons.storage_outlined,
+                      text: 'GGUF model hosting (Hugging Face bandwidth)'),
+                  (icon: Icons.build_outlined,
+                      text: 'Ongoing development & security updates'),
                 ].map(
-                  (e) => Padding(
+                  (item) => Padding(
                     padding: const EdgeInsets.only(left: 8, bottom: 4),
-                    child: Text(
-                      e,
-                      style: TextStyle(color: Theme.of(context).colorScheme.onSurfaceVariant, fontSize: 13, height: 1.4),
+                    child: Row(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Icon(item.icon,
+                            size: 16,
+                            color: Theme.of(context).colorScheme.onSurfaceVariant),
+                        const SizedBox(width: 8),
+                        Expanded(
+                          child: Text(
+                            item.text,
+                            style: TextStyle(
+                                color: Theme.of(context).colorScheme.onSurfaceVariant,
+                                fontSize: 13,
+                                height: 1.4),
+                          ),
+                        ),
+                      ],
                     ),
                   ),
                 ),
