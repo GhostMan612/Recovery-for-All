@@ -215,13 +215,19 @@ python tools/verify_resources.py                            # only if a URL actu
   this caused a real avatar bug). Use the file tools, or Python with
   `io.open(..., encoding='utf-8', newline='\n')`. Console showing `Ã°Å¸` is
   display-only; verify with a strict Python read, not the terminal.
-- **Drift schema is at v17** (not v13/v16 — v10 added `fellowship_syncs`, v11
+- **Drift schema is at v18** (not v13/v16 — v10 added `fellowship_syncs`, v11
    `active_raids`, v12 seven `@TableIndex` annotations, v13 the fellowship
    attestation columns `peerKeyB64`/`attested`/`role` + `idx_sync_key_ts`, v14
    the reward-ledger tables, v15 `circle_outbox_entries`, v16 the clinical/
    metaprogression tables, v17 RP-04's `sync_outbox_entries` + RP-05b
    `support_tickets` + RP-05a `journal_entries.labelsEncrypted` and
-   `idx_sync_outbox_owner_seq`). Schema edit =
+   `idx_sync_outbox_owner_seq`, v18 the five foreign keys
+   (`pet_events`/`counter_lapses`/`raid_*_receipts`/`reward_receipts`, all
+   `ON DELETE CASCADE`, declared by a raw-SQL table rebuild in the migration
+   because SQLite cannot `ALTER TABLE ... ADD FOREIGN KEY` and the Drift
+   definitions must stay build_runner-clean — see `_applyV18ForeignKeys`) plus
+   the `VACUUM INTO` backup export and `PRAGMA quick_check` integrity check
+   on `RecoveryDatabase`). Schema edit =
    bump `schemaVersion` AND add an `if (from < N)` migration block, then run
    build_runner. Never edit `recovery_database.g.dart` by hand. v9 added
    `recovery_pets.equippedSlotsJson`/`pathLevel`/`pathXp` for the R28 atomic pet

@@ -25,6 +25,25 @@ void main() {
         TestFlutterSecureStoragePlatform({});
     SharedPreferences.setMockInitialValues({});
     db = RecoveryDatabase.forTesting(NativeDatabase.memory() as QueryExecutor);
+    // v18: pet_events.pet_id is a foreign key to recovery_pets(id), so the
+    // pet the events below belong to must exist first. Previously these
+    // tests relied on orphan events being silently accepted.
+    await db.upsertPet(RecoveryPetRow(
+      id: 'active_pet',
+      name: 'Ash',
+      speciesOrStyle: 'wolf',
+      energy: 100,
+      bond: 12,
+      mood: 'content',
+      sparks: 40,
+      unlockedItems: '[]',
+      equippedOutfit: '[]',
+      lastFedAt: DateTime.now().millisecondsSinceEpoch,
+      createdAt: DateTime.now().millisecondsSinceEpoch,
+      equippedSlotsJson: '[]',
+      pathLevel: 1,
+      pathXp: 0,
+    ));
   });
 
   tearDown(() async => db.close());

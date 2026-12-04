@@ -19,6 +19,126 @@ import 'package:recovery_for_all/services/community_feed_service.dart';
 import 'package:recovery_for_all/services/journal_crypto_service.dart';
 import 'package:recovery_for_all/services/recovery_pet_service.dart';
 
+/// Strips the v18 foreign keys, rebuilding the five child tables to their
+/// pre-v18 definitions (identical columns, no FK clause).
+///
+/// Exact inverse of the v18 block in `recovery_database.dart` — same helper
+/// as `_stripV18ForeignKeys` in `test/schema_migration_test.dart`, duplicated
+/// because this file's seeders roll back independently and there is no shared
+/// test-helper precedent in this repo. Must run FIRST in a rollback, while
+/// all five tables still exist (later rollback steps drop some of them).
+Future<void> _stripV18ForeignKeys(RecoveryDatabase seed) async {
+  await seed.customStatement('DROP TABLE IF EXISTS pet_events_no_fk');
+  await seed.customStatement(
+    'CREATE TABLE pet_events_no_fk ('
+    'id TEXT NOT NULL, '
+    'pet_id TEXT NOT NULL, '
+    'event_type TEXT NOT NULL, '
+    'sparks_delta INTEGER NOT NULL DEFAULT 0, '
+    'timestamp INTEGER NOT NULL, '
+    'meta_json TEXT, '
+    'PRIMARY KEY (id))',
+  );
+  await seed.customStatement(
+    'INSERT INTO pet_events_no_fk '
+    '(id, pet_id, event_type, sparks_delta, timestamp, meta_json) '
+    'SELECT id, pet_id, event_type, sparks_delta, timestamp, meta_json '
+    'FROM pet_events',
+  );
+  await seed.customStatement('DROP TABLE pet_events');
+  await seed.customStatement(
+      'ALTER TABLE pet_events_no_fk RENAME TO pet_events');
+  await seed.customStatement(
+      'CREATE INDEX idx_pet_events_pet_ts ON pet_events (pet_id, timestamp)');
+
+  await seed.customStatement('DROP TABLE IF EXISTS counter_lapses_no_fk');
+  await seed.customStatement(
+    'CREATE TABLE counter_lapses_no_fk ('
+    'id TEXT NOT NULL, '
+    'counter_id TEXT NOT NULL, '
+    'label TEXT NOT NULL, '
+    'prior_start_ms INTEGER NOT NULL, '
+    'lapse_ms INTEGER NOT NULL, '
+    'prior_days INTEGER NOT NULL, '
+    "halt_flags_json TEXT NOT NULL DEFAULT '[]', "
+    "note_encrypted TEXT NOT NULL DEFAULT '', "
+    'PRIMARY KEY (id))',
+  );
+  await seed.customStatement(
+    'INSERT INTO counter_lapses_no_fk '
+    '(id, counter_id, label, prior_start_ms, lapse_ms, prior_days, '
+    'halt_flags_json, note_encrypted) '
+    'SELECT id, counter_id, label, prior_start_ms, lapse_ms, prior_days, '
+    'halt_flags_json, note_encrypted '
+    'FROM counter_lapses',
+  );
+  await seed.customStatement('DROP TABLE counter_lapses');
+  await seed.customStatement(
+      'ALTER TABLE counter_lapses_no_fk RENAME TO counter_lapses');
+  await seed.customStatement(
+      'CREATE INDEX idx_lapse_counter_ts ON counter_lapses (counter_id, lapse_ms)');
+
+  await seed
+      .customStatement('DROP TABLE IF EXISTS raid_damage_receipts_no_fk');
+  await seed.customStatement(
+    'CREATE TABLE raid_damage_receipts_no_fk ('
+    'raid_id TEXT NOT NULL, '
+    'event_id TEXT NOT NULL, '
+    'damage INTEGER NOT NULL, '
+    'applied_at INTEGER NOT NULL, '
+    'PRIMARY KEY (raid_id, event_id))',
+  );
+  await seed.customStatement(
+    'INSERT INTO raid_damage_receipts_no_fk '
+    '(raid_id, event_id, damage, applied_at) '
+    'SELECT raid_id, event_id, damage, applied_at '
+    'FROM raid_damage_receipts',
+  );
+  await seed.customStatement('DROP TABLE raid_damage_receipts');
+  await seed.customStatement(
+      'ALTER TABLE raid_damage_receipts_no_fk RENAME TO raid_damage_receipts');
+
+  await seed
+      .customStatement('DROP TABLE IF EXISTS raid_victory_receipts_no_fk');
+  await seed.customStatement(
+    'CREATE TABLE raid_victory_receipts_no_fk ('
+    'raid_id TEXT NOT NULL, '
+    'victory_xp INTEGER NOT NULL, '
+    'awarded_at INTEGER NOT NULL, '
+    'PRIMARY KEY (raid_id))',
+  );
+  await seed.customStatement(
+    'INSERT INTO raid_victory_receipts_no_fk '
+    '(raid_id, victory_xp, awarded_at) '
+    'SELECT raid_id, victory_xp, awarded_at '
+    'FROM raid_victory_receipts',
+  );
+  await seed.customStatement('DROP TABLE raid_victory_receipts');
+  await seed.customStatement(
+      'ALTER TABLE raid_victory_receipts_no_fk RENAME TO raid_victory_receipts');
+
+  await seed.customStatement('DROP TABLE IF EXISTS reward_receipts_no_fk');
+  await seed.customStatement(
+    'CREATE TABLE reward_receipts_no_fk ('
+    'event_id TEXT NOT NULL, '
+    'xp INTEGER NOT NULL, '
+    'sparks INTEGER NOT NULL, '
+    'status TEXT NOT NULL, '
+    'policy_version INTEGER NOT NULL DEFAULT 1, '
+    'awarded_at INTEGER NOT NULL, '
+    'PRIMARY KEY (event_id))',
+  );
+  await seed.customStatement(
+    'INSERT INTO reward_receipts_no_fk '
+    '(event_id, xp, sparks, status, policy_version, awarded_at) '
+    'SELECT event_id, xp, sparks, status, policy_version, awarded_at '
+    'FROM reward_receipts',
+  );
+  await seed.customStatement('DROP TABLE reward_receipts');
+  await seed.customStatement(
+      'ALTER TABLE reward_receipts_no_fk RENAME TO reward_receipts');
+}
+
 /// Prepares a database populated with realistic user data at schema version [fromVersion] (12, 13, 14, 15, or 16).
 ///
 /// This models the exact state of an active Play Store user prior to the update:
@@ -58,6 +178,10 @@ Future<File> _seedPopulatedPlayStoreDb({
 
   // Force connection open so current Drift schema is created.
   await seed.customStatement('SELECT 1');
+
+  // Strip the v18 constraints first: `onCreate` built them, and a v12/v13
+  // database must not contain them (see _stripV18ForeignKeys).
+  await _stripV18ForeignKeys(seed);
 
   // --- Roll back to fromVersion ---
   // Each version's additions are dropped only when the source predates them,
@@ -256,7 +380,7 @@ void main() {
   });
 
   for (final sourceVersion in [12, 13, 14, 15, 16]) {
-    group('Play Store Upgrade: v$sourceVersion -> v17 Production User Data Preservation', () {
+    group('Play Store Upgrade: v$sourceVersion -> v18 Production User Data Preservation', () {
       late File dbFile;
       late RecoveryDatabase db;
       var dbClosed = false;
@@ -269,7 +393,7 @@ void main() {
           journalPlaintextLegacy: journalTextLegacy,
         );
 
-        // Opening via RecoveryDatabase triggers real onUpgrade(sourceVersion -> 17)
+        // Opening via RecoveryDatabase triggers real onUpgrade(sourceVersion -> 18)
         db = RecoveryDatabase.forTesting(NativeDatabase(dbFile) as QueryExecutor);
         dbClosed = false;
       });
@@ -284,10 +408,10 @@ void main() {
         }
       });
 
-      test('database upgrades safely and lands on schema version 17', () async {
+      test('database upgrades safely and lands on schema version 18', () async {
         final versionResult = await db.customSelect('PRAGMA user_version').getSingle();
-        expect(versionResult.data['user_version'], 17);
-        expect(db.schemaVersion, 17);
+        expect(versionResult.data['user_version'], 18);
+        expect(db.schemaVersion, 18);
       });
 
       test('v14, v15, v16, and v17 tables and indexes are created without error', () async {
@@ -311,7 +435,7 @@ void main() {
         for (final entry in expectedCounts.entries) {
           final countRow = await db.customSelect('SELECT COUNT(*) AS c FROM ${entry.key}').getSingle();
           expect(countRow.read<int>('c'), entry.value,
-              reason: '${entry.key} should hold ${entry.value} row(s) after a v$sourceVersion -> v17 upgrade');
+              reason: '${entry.key} should hold ${entry.value} row(s) after a v$sourceVersion -> v18 upgrade');
         }
 
         final indexes = await db.customSelect("SELECT name FROM sqlite_master WHERE type='index'").get();
@@ -539,7 +663,7 @@ void main() {
         });
 
         final v = await reopened.customSelect('PRAGMA user_version').getSingle();
-        expect(v.data['user_version'], 17);
+        expect(v.data['user_version'], 18);
 
         // Confirm data persists across the second launch
         final reopenedPet = await reopened.getPet('active_pet');
@@ -669,7 +793,7 @@ void main() {
     });
 
     test(
-      'Authentic SQLCipher positive test: verifies cipher_version, encrypted on-disk header, wrong-key rejection, and v13 to v17 data preservation',
+      'Authentic SQLCipher positive test: verifies cipher_version, encrypted on-disk header, wrong-key rejection, and v13 to v18 data preservation',
       () async {
         const storage = FlutterSecureStorage();
         await storage.write(key: 'recovery_db_sqlcipher_key_v1', value: testDbKey);
@@ -689,6 +813,10 @@ void main() {
         final cipherRows = await initialDb.customSelect('PRAGMA cipher_version').get();
         expect(cipherRows, isNotEmpty);
         expect(cipherRows.first.data.values.first?.toString().trim().isNotEmpty, isTrue);
+
+        // Strip the v18 constraints first: `onCreate` built them, and a v13
+        // database must not contain them (see _stripV18ForeignKeys).
+        await _stripV18ForeignKeys(initialDb);
 
         // Drop v17 additions
         await initialDb
@@ -772,7 +900,7 @@ void main() {
           'journal_master_key_v1': base64Encode(masterKey),
         });
 
-        // 4. Open with authentic SQLCipher connection: triggers v13 -> v17 upgrade
+        // 4. Open with authentic SQLCipher connection: triggers v13 -> v18 upgrade
         final upgradedDb = RecoveryDatabase.openEncrypted(
           file: dbFile,
           storage: storage,
@@ -781,7 +909,7 @@ void main() {
         await upgradedDb.customStatement('SELECT 1');
 
         final v = (await upgradedDb.customSelect('PRAGMA user_version').getSingle()).data['user_version'] as int;
-        expect(v, equals(17));
+        expect(v, equals(18));
 
         // 5. Verify all domain data preserved across upgrade under SQLCipher
         final journals = await upgradedDb.select(upgradedDb.journalEntries).get();
@@ -814,7 +942,7 @@ void main() {
           : null,
     );
 
-    test('Simulation (unencrypted engine fallback): openEncrypted connection upgrades v13 to v17, retains data, and reopens stably', () async {
+    test('Simulation (unencrypted engine fallback): openEncrypted connection upgrades v13 to v18, retains data, and reopens stably', () async {
       const storage = FlutterSecureStorage();
       await storage.write(key: 'recovery_db_sqlcipher_key_v1', value: testDbKey);
 
@@ -824,6 +952,10 @@ void main() {
       // 1. Seed database with v13 schema and encrypted data
       final initialDb = RecoveryDatabase.openEncrypted(file: dbFile, storage: storage);
       await initialDb.customStatement('SELECT 1');
+
+      // Strip the v18 constraints first: `onCreate` built them, and a v13
+      // database must not contain them (see _stripV18ForeignKeys).
+      await _stripV18ForeignKeys(initialDb);
 
       // Drop v17 additions
       await initialDb
@@ -876,12 +1008,12 @@ void main() {
       await initialDb.customStatement('PRAGMA user_version = 13');
       await initialDb.close();
 
-      // 2. Open with v17 upgrade
+      // 2. Open with v18 upgrade
       final upgradedDb = RecoveryDatabase.openEncrypted(file: dbFile, storage: storage);
       await upgradedDb.customStatement('SELECT 1');
 
       final v = (await upgradedDb.customSelect('PRAGMA user_version').getSingle()).data['user_version'] as int;
-      expect(v, equals(17));
+      expect(v, equals(18));
 
       // 3. Verify all recovery domains
       final journals = await upgradedDb.select(upgradedDb.journalEntries).get();
