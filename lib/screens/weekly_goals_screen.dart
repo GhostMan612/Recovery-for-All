@@ -9,6 +9,7 @@ import '../core/theme/app_colors.dart';
 import '../database/recovery_database.dart';
 import '../services/recovery_pet_service.dart';
 import '../services/constellation_service.dart';
+import '../widgets/app_primitives.dart';
 
 /// Simple weekly goals tracker: add goals with a target count, check off
 /// completions, start a fresh week when ready. Data lives locally forever.
@@ -137,6 +138,12 @@ class _WeeklyGoalsScreenState extends State<WeeklyGoalsScreen> {
       body: StreamBuilder<List<WeeklyGoal>>(
         stream: widget.database.watchAllWeeklyGoals(),
         builder: (context, snapshot) {
+          if (snapshot.connectionState == ConnectionState.waiting) {
+            return const AppLoadingState(
+              message: 'Loading your goals…',
+            );
+          }
+
           final goals = snapshot.data ?? const <WeeklyGoal>[];
           if (goals.isEmpty) {
             return Center(
