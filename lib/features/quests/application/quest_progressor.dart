@@ -299,18 +299,39 @@ class QuestProgressor {
     } catch (_) {}
   }
 
+  /// Writes the legacy `pet_quest_v1` record that
+  /// `RecoveryPetService.todayQuest()` reads.
+  ///
+  /// The date MUST be written in the legacy ledger's own day-key format —
+  /// unpadded `y-m-d` (`RecoveryPetService._todayKey`, e.g. `2026-12-4`) —
+  /// not this class's zero-padded ISO `dateKey()` (`2026-12-04`).
+  /// `todayQuest()` compares the stored date to `_todayKey()` with plain
+  /// string equality, so a padded date never matches on a single-digit
+  /// day/month: the record is treated as stale, regenerated with
+  /// `done: false`, and the sync silently never lands — which is exactly
+  /// how `quest_progressor_test.dart` ("Completing quest synchronizes
+  /// with legacy RecoveryPetService.todayQuest") failed on main.
+  /// Minimal seam fix only: the broader unification of the two ledgers
+  /// (audit M4 spark cap / M5 quest wiring) is owned by the in-flight
+  /// PRs for those items; this keeps the legacy representation intact
+  /// so they can rebase onto it.
   Future<void> _syncLegacyQuestFlag(
     String today,
     String legacyId,
     bool done,
   ) async {
     try {
+      // `today` is a zero-padded ISO dateKey; re-emit it unpadded, the way
+      // the legacy ledger keys days. Inside the try so a malformed date
+      // degrades to "legacy sync skipped", never to a failed completion.
+      final day = DateTime.parse(today);
+      final legacyToday = '${day.year}-${day.month}-${day.day}';
       final prefs = await _safePrefs();
       if (prefs != null) {
         await prefs.setString(
           _keyLegacyQuest,
           jsonEncode({
-            'date': today,
+            'date': legacyToday,
             'id': legacyId,
             'done': done,
           }),

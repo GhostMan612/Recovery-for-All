@@ -60,9 +60,17 @@ void main() {
       expect(v2RulesContent.contains("reactionId == request.auth.uid + '_' + request.resource.data.kind"), isTrue,
           reason: 'Reaction docId must be bound to actorUid + kind');
 
-      // Reports cannot be read by clients
-      expect(v2RulesContent.contains("match /reports/{reporterUid} {\n        allow read: if false;"), isTrue,
-          reason: 'Client enumeration of reports must be denied');
+      // Reports are moderator-only (D0-03, main 41fc2a7): ordinary clients
+      // cannot enumerate them, and the server-issued `moderator` claim is
+      // what grants the read — see the emulator matrix cases 'D0-03
+      // non-moderator cannot read reports' / 'D0-03 moderator claim can
+      // read reports and hide a post'. This assertion previously expected
+      // `allow read: if false;`, which D0-03 replaced; the rule below is
+      // the current intended behaviour, not the test.
+      expect(v2RulesContent.contains("match /reports/{reporterUid} {\n        allow read: if isModerator();"), isTrue,
+          reason: 'Reports must be readable only by moderators (D0-03 claim)');
+      expect(v2RulesContent.contains("match /reports/{reporterUid} {\n        allow read: if request.auth != null;"), isFalse,
+          reason: 'Reports must not be readable by any authenticated client');
 
       // Reports are bound to reporterUid
       expect(v2RulesContent.contains("reporterUid == request.auth.uid"), isTrue);
