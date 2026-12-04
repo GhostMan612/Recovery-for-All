@@ -37,6 +37,54 @@ class _WorksheetsScreenState extends State<WorksheetsScreen> {
   Map<String, List<String>> _saved = {};
   bool _loaded = false;
 
+  /// M15 — one controller list per worksheet entry, created once and kept
+  /// across rebuilds so typed-but-unsaved answers survive rotation, theme
+  /// changes and ancestor setState calls. Keyed by entry id; disposed in
+  /// [dispose] (and dropped when an entry disappears from the registry).
+  final Map<String, List<TextEditingController>> _controllers = {};
+
+  List<TextEditingController> _controllersFor(WorksheetEntry entry) {
+    // Drop controllers for entries that no longer exist; never leak them.
+    final knownIds = WorksheetsRegistry.all.map((e) => e.id).toSet();
+    final staleIds =
+        _controllers.keys.where((id) => !knownIds.contains(id)).toList();
+    for (final id in staleIds) {
+      for (final c in _controllers.remove(id)!) {
+        c.dispose();
+      }
+    }
+    final existing = _controllers[entry.id];
+    if (existing != null && existing.length == entry.prompts.length) {
+      return existing;
+    }
+    // First open, or the prompt count changed: (re)build from the last
+    // saved answers, disposing whatever was cached.
+    if (existing != null) {
+      for (final c in existing) {
+        c.dispose();
+      }
+    }
+    final answers = _saved[entry.id] ??
+        List<String>.filled(entry.prompts.length, '');
+    final created = [
+      for (var i = 0; i < entry.prompts.length; i++)
+        TextEditingController(text: answers.length > i ? answers[i] : ''),
+    ];
+    _controllers[entry.id] = created;
+    return created;
+  }
+
+  @override
+  void dispose() {
+    for (final controllers in _controllers.values) {
+      for (final c in controllers) {
+        c.dispose();
+      }
+    }
+    _controllers.clear();
+    super.dispose();
+  }
+
   RecoveryDatabase? _resolveDb() {
     if (widget.database != null) return widget.database;
     try {
@@ -224,12 +272,9 @@ class _WorksheetsScreenState extends State<WorksheetsScreen> {
   }
 
   Widget _buildEditor(WorksheetEntry entry) {
-    final answers = _saved[entry.id] ??
-        List<String>.filled(entry.prompts.length, '');
-    final controllers = [
-      for (var i = 0; i < entry.prompts.length; i++)
-        TextEditingController(text: answers.length > i ? answers[i] : ''),
-    ];
+    // M15: cached per entry — a rebuild must NOT recreate these from _saved
+    // or it silently discards whatever the user typed but has not saved yet.
+    final controllers = _controllersFor(entry);
     return ListView(
       padding: const EdgeInsets.all(16),
       children: [
