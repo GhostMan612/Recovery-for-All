@@ -118,6 +118,16 @@ class _SobrietyCounterScreenState extends State<SobrietyCounterScreen> {
   }
 
   Timer? _tick;
+  // Tick clock: the 1 Hz timer only notifies this notifier, so only the
+  // elapsed-time text nodes rebuild — never the whole screen (was M17:
+  // `setState(() {})` every second rebuilt the entire list + chips).
+  final ValueNotifier<int> _tickMs =
+      ValueNotifier<int>(DateTime.now().millisecondsSinceEpoch);
+  // Cached per-counter lapse futures: the FutureBuilder in _showDetails used
+  // to create a fresh `getCounterLapses` Future on every sheet rebuild,
+  // re-firing a Drift query each time. Refresh only on explicit events
+  // (a lapse is recorded in _resetCounter).
+  final Map<String, Future<List<CounterLapseRow>>> _lapsesByCounter = {};
 
   @override
   void initState() {
@@ -127,18 +137,28 @@ class _SobrietyCounterScreenState extends State<SobrietyCounterScreen> {
       await _awardNewMilestones(snapshot);
     });
     _tick = Timer.periodic(const Duration(seconds: 1), (_) {
-      if (mounted) setState(() {});
+      if (mounted) _tickMs.value = DateTime.now().millisecondsSinceEpoch;
     });
   }
 
   @override
   void dispose() {
     _tick?.cancel();
+    _tickMs.dispose();
     super.dispose();
   }
 
-  static String _formatElapsed(DateTime start) {
-    final d = DateTime.now().difference(start);
+  /// Cached lapse future for one counter; invalidated in [_resetCounter]
+  /// after a lapse is recorded, so the next details sheet re-fetches.
+  Future<List<CounterLapseRow>> _lapsesFor(String counterId) =>
+      _lapsesByCounter.putIfAbsent(
+          counterId, () => widget.database.getCounterLapses(counterId));
+
+  static String _formatElapsed(DateTime start) =>
+      _formatElapsedAt(start, DateTime.now());
+
+  static String _formatElapsedAt(DateTime start, DateTime now) {
+    final d = now.difference(start);
     if (d.isNegative) return 'Not started';
     final days = d.inDays;
     final hours = d.inHours % 24;
@@ -389,6 +409,9 @@ class _SobrietyCounterScreenState extends State<SobrietyCounterScreen> {
         haltFlagsJson: jsonEncode(selectedHalts.toList()),
         noteEncrypted: encryptedNote,
       ));
+      // A new lapse was recorded: drop the cached future so the next
+      // details sheet re-fetches instead of showing the stale list.
+      _lapsesByCounter.remove(counter.id);
       try {
         final prefs = await SharedPreferences.getInstance();
         await prefs.remove('counter_chips_${counter.id}');
@@ -478,7 +501,7 @@ class _SobrietyCounterScreenState extends State<SobrietyCounterScreen> {
               }),
               const SizedBox(height: 12),
               FutureBuilder<List<CounterLapseRow>>(
-                future: widget.database.getCounterLapses(counter.id),
+                future: _lapsesFor(counter.id),
                 builder: (context, lapseSnap) {
                   final lapses = lapseSnap.data ?? const <CounterLapseRow>[];
                   if (lapses.isEmpty) return const SizedBox.shrink();
@@ -608,12 +631,19 @@ class _SobrietyCounterScreenState extends State<SobrietyCounterScreen> {
                           ],
                         ),
                         const SizedBox(height: 6),
-                        Text(_formatElapsed(start),
-                            style: TextStyle(
-                                color: Theme.of(context).colorScheme.primary,
-                                fontSize: 22,
-                                fontWeight: FontWeight.bold,
-                                fontFeatures: const [FontFeature.tabularFigures()])),
+                        // Only this text node rebuilds on the 1 Hz tick.
+                        ValueListenableBuilder<int>(
+                          valueListenable: _tickMs,
+                          builder: (context, tickMs, _) => Text(
+                              _formatElapsedAt(
+                                  start,
+                                  DateTime.fromMillisecondsSinceEpoch(tickMs)),
+                              style: TextStyle(
+                                  color: Theme.of(context).colorScheme.primary,
+                                  fontSize: 22,
+                                  fontWeight: FontWeight.bold,
+                                  fontFeatures: const [FontFeature.tabularFigures()])),
+                        ),
                         const SizedBox(height: 12),
                         Wrap(
                           spacing: 6,
