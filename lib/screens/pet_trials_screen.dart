@@ -394,6 +394,7 @@ class _PetTrialsScreenState extends ConsumerState<PetTrialsScreen>
     }
 
     if (didImpact) await _runHitstop(6);
+    if (!mounted) return;
 
     // Pure reducer evaluates turn and monster reaction
     final nextState = BattleSessionService.dispatch(battle, ability);
@@ -415,6 +416,7 @@ class _PetTrialsScreenState extends ConsumerState<PetTrialsScreen>
       } else if (nextState.phase == BattlePhase.learnedDefeat) {
         await FeedbackService.battleDefeat();
       }
+      if (!mounted) return;
       _busy = false;
       setState(() {});
       return;
@@ -432,6 +434,7 @@ class _PetTrialsScreenState extends ConsumerState<PetTrialsScreen>
         _doFlash();
       }
     }
+    if (!mounted) return;
     _busy = false;
     setState(() {});
   }

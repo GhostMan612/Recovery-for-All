@@ -117,6 +117,7 @@ class _JournalScreenState extends State<JournalScreen> with WidgetsBindingObserv
         final status = await JournalCryptoService.checkPinStatus(
           hasExistingEntries: entries.isNotEmpty,
         );
+        if (!mounted) return;
         if (status == JournalPinStatus.corruptedOrInaccessible ||
             status == JournalPinStatus.configured) {
           await _bootstrap();
@@ -145,6 +146,7 @@ class _JournalScreenState extends State<JournalScreen> with WidgetsBindingObserv
         return;
       case _JournalGate.unlock:
         final ok = await JournalCryptoService.verifyPin(pin);
+        if (!mounted) return;
         if (!ok) {
           setState(() {
             _pinError = true;
@@ -263,6 +265,7 @@ class _JournalScreenState extends State<JournalScreen> with WidgetsBindingObserv
         origin: ActionOrigin.localUi,
       );
       final result = await coordinator.processAction(action);
+      if (!mounted) return;
       _contentController.clear();
       setState(() {
         _selectedMood = 3;

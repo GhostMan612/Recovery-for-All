@@ -485,6 +485,7 @@ class _MeetingMapScreenState extends ConsumerState<MeetingMapScreen> {
   Future<void> _recenter() async {
     // Explicit recenter = fresh GPS fix, never the stale cache.
     final pos = await _resolveLocation(forceFresh: true);
+    if (!mounted) return;
     if (pos != null) {
       setState(() {
         _currentPosition = pos;

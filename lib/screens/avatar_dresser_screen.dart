@@ -68,6 +68,7 @@ class _AvatarDresserScreenState extends State<AvatarDresserScreen>
       setState(() => _busy = true);
       try {
         pet = await RecoveryPetService.equipCosmetic(item.id);
+        if (!mounted) return;
         setState(() {
           _pet = pet;
           _busy = false;
@@ -75,7 +76,7 @@ class _AvatarDresserScreenState extends State<AvatarDresserScreen>
         FeedbackService.dresserEquip();
         widget.onChanged?.call(pet);
       } catch (_) {
-        setState(() => _busy = false);
+        if (mounted) setState(() => _busy = false);
       }
       return;
     }
@@ -111,9 +112,11 @@ class _AvatarDresserScreenState extends State<AvatarDresserScreen>
       ),
     );
     if (confirmed != true) return;
+    if (!mounted) return;
     setState(() => _busy = true);
     try {
       final result = await RecoveryPetService.tryUnlockCosmetic(item.id, item.cost);
+      if (!mounted) return;
       if (!result.unlocked) {
         if (mounted) _toast(_statusMessage(result.status));
         setState(() => _busy = false);
@@ -121,6 +124,7 @@ class _AvatarDresserScreenState extends State<AvatarDresserScreen>
       }
       pet = result.pet;
       pet = await RecoveryPetService.equipCosmetic(item.id);
+      if (!mounted) return;
       setState(() {
         _pet = pet;
         _busy = false;
@@ -144,7 +148,7 @@ class _AvatarDresserScreenState extends State<AvatarDresserScreen>
         );
       }
     } catch (_) {
-      setState(() => _busy = false);
+      if (mounted) setState(() => _busy = false);
     }
   }
 

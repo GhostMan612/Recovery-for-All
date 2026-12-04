@@ -347,6 +347,7 @@ class _StepsViewerScreenState extends State<StepsViewerScreen> {
       contentHashB64: confirmation.contentHashB64,
       signatureB64: confirmation.signatureB64,
     );
+    if (!mounted) return;
     setState(() => _signoffs.add(number));
     await _persistVault();
     final db = widget.database;

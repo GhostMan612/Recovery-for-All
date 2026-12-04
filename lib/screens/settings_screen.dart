@@ -262,6 +262,7 @@ class SettingsScreenState extends ConsumerState<SettingsScreen> {
     );
     if (picked == null) return;
     final minutes = picked.hour * 60 + picked.minute;
+    if (!mounted) return;
     setState(() => _reminderMinutes = minutes);
     if (_reminderEnabled) {
       await GentleReminderService.setSchedule(enabled: true, minutesOfDay: minutes);
@@ -706,12 +707,14 @@ class SettingsScreenState extends ConsumerState<SettingsScreen> {
     }
     final updated = [..._meetingSources, url];
     await _meetingFinder.setSources(updated);
+    if (!mounted) return;
     setState(() => _meetingSources = updated);
   }
 
   Future<void> _removeSource(String url) async {
     final updated = [..._meetingSources]..remove(url);
     await _meetingFinder.setSources(updated);
+    if (!mounted) return;
     setState(() => _meetingSources = updated);
   }
 
@@ -1262,6 +1265,7 @@ class SettingsScreenState extends ConsumerState<SettingsScreen> {
                 activeThumbColor: Theme.of(context).colorScheme.primary,
                 onChanged: (value) async {
                   await FeedbackService.setSound(value);
+                  if (!mounted) return;
                   setState(() => _soundEnabled = value);
                 },
               ),
@@ -1275,6 +1279,7 @@ class SettingsScreenState extends ConsumerState<SettingsScreen> {
                 activeThumbColor: Theme.of(context).colorScheme.primary,
                 onChanged: (value) async {
                   await FeedbackService.setHaptics(value);
+                  if (!mounted) return;
                   setState(() => _hapticsEnabled = value);
                   if (value) await FeedbackService.selection();
                 },
