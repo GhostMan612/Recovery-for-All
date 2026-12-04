@@ -26,6 +26,12 @@ import 'package:shared_preferences/shared_preferences.dart';
 const _pubKeyB64 =
     'C2Vzc2F0ZWRSZWFsS2V5Rm9yVGVzdGluZ1B1cnBvc2VzT25seQ==';
 
+/// A valid pairing code, in the normalized form `registerSponsor` stores:
+/// the service uppercases codes on registration, while
+/// `pairingCodeFromPublicKey` returns mixed-case base64url.
+String _validCode() =>
+    SponsorLinkService.pairingCodeFromPublicKey(_pubKeyB64).toUpperCase();
+
 const _secure = FlutterSecureStorage();
 
 Future<String?> _secureSponsorRaw() =>
@@ -48,8 +54,7 @@ void main() {
   group('registerSponsor stores the pairing code in secure storage', () {
     test('pairing code lands in secure storage, never in SharedPreferences',
         () async {
-      final code =
-          SponsorLinkService.pairingCodeFromPublicKey(_pubKeyB64);
+      final code = _validCode();
 
       final identity =
           await SponsorLinkService.registerSponsor('Ada', code);
@@ -77,8 +82,7 @@ void main() {
     });
 
     test('writer and reader agree on the publicKey shape', () async {
-      final code =
-          SponsorLinkService.pairingCodeFromPublicKey(_pubKeyB64);
+      final code = _validCode();
       await SponsorLinkService.registerSponsor('Ada', code);
 
       // The writer used to omit `publicKey` entirely while the reader read
@@ -101,8 +105,7 @@ void main() {
 
   group('legacy plaintext prefs entry migrates once, then is deleted', () {
     test('a legacy entry moves to secure storage on first read', () async {
-      final code =
-          SponsorLinkService.pairingCodeFromPublicKey(_pubKeyB64);
+      final code = _validCode();
       SharedPreferences.setMockInitialValues({
         'sponsor_registered_v1': jsonEncode({
           'alias': 'Ada',
@@ -129,8 +132,7 @@ void main() {
     });
 
     test('a legacy entry that carries a publicKey keeps it', () async {
-      final code =
-          SponsorLinkService.pairingCodeFromPublicKey(_pubKeyB64);
+      final code = _validCode();
       SharedPreferences.setMockInitialValues({
         'sponsor_registered_v1': jsonEncode({
           'alias': 'Ada',
@@ -161,7 +163,7 @@ void main() {
   });
 
   test('unregisterSponsor clears both secure storage and prefs', () async {
-    final code = SponsorLinkService.pairingCodeFromPublicKey(_pubKeyB64);
+    final code = _validCode();
     await SponsorLinkService.registerSponsor('Ada', code);
     expect(await SponsorLinkService.registeredSponsor(), isNotNull);
 
