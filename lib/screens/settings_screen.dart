@@ -712,6 +712,39 @@ class SettingsScreenState extends ConsumerState<SettingsScreen> {
   }
 
   Future<void> _removeSource(String url) async {
+    // Confirm first: removing a feed stops its meetings refreshing, and
+    // the URL would have to be re-typed by hand to get it back.
+    final confirmed = await showDialog<bool>(
+      context: context,
+      builder: (dialogContext) => AlertDialog(
+        backgroundColor: Theme.of(context).colorScheme.surfaceContainer,
+        title: Text('Remove this feed?',
+            style: TextStyle(color: Theme.of(context).colorScheme.onSurface)),
+        content: Text(
+          'Meetings from ${_shortenUrl(url)} will stop refreshing.',
+          style: TextStyle(
+              color: Theme.of(context).colorScheme.onSurfaceVariant),
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(dialogContext, false),
+            child: Text('Cancel',
+                style: TextStyle(
+                    color:
+                        Theme.of(context).colorScheme.onSurfaceVariant)),
+          ),
+          ElevatedButton(
+            style: ElevatedButton.styleFrom(
+                backgroundColor: Theme.of(context).colorScheme.error),
+            onPressed: () => Navigator.pop(dialogContext, true),
+            child: Text('Remove',
+                style: TextStyle(
+                    color: Theme.of(context).colorScheme.onError)),
+          ),
+        ],
+      ),
+    );
+    if (confirmed != true) return;
     final updated = [..._meetingSources]..remove(url);
     await _meetingFinder.setSources(updated);
     if (!mounted) return;
@@ -1352,6 +1385,57 @@ class SettingsScreenState extends ConsumerState<SettingsScreen> {
                                     icon: Icon(Icons.delete_outline,
                                         color: Theme.of(context).colorScheme.error, size: 20),
                                     onPressed: () async {
+                                      // Confirm first: deleting a model
+                                      // removes a 350 MB–2.7 GB download
+                                      // that can only come back via a
+                                      // full re-download on metered data.
+                                      final confirmed = await showDialog<bool>(
+                                        context: context,
+                                        builder: (dialogContext) => AlertDialog(
+                                          backgroundColor: Theme.of(context)
+                                              .colorScheme
+                                              .surfaceContainer,
+                                          title: Text(
+                                              'Delete ${model.name}?',
+                                              style: TextStyle(
+                                                  color: Theme.of(context)
+                                                      .colorScheme
+                                                      .onSurface)),
+                                          content: Text(
+                                            'This deletes the downloaded model file (${model.fileSizeMb}). You will need to download it again to use it.',
+                                            style: TextStyle(
+                                                color: Theme.of(context)
+                                                    .colorScheme
+                                                    .onSurfaceVariant),
+                                          ),
+                                          actions: [
+                                            TextButton(
+                                              onPressed: () => Navigator.pop(
+                                                  dialogContext, false),
+                                              child: Text('Cancel',
+                                                  style: TextStyle(
+                                                      color: Theme.of(context)
+                                                          .colorScheme
+                                                          .onSurfaceVariant)),
+                                            ),
+                                            ElevatedButton(
+                                              style: ElevatedButton.styleFrom(
+                                                  backgroundColor:
+                                                      Theme.of(context)
+                                                          .colorScheme
+                                                          .error),
+                                              onPressed: () => Navigator.pop(
+                                                  dialogContext, true),
+                                              child: Text('Delete',
+                                                  style: TextStyle(
+                                                      color: Theme.of(context)
+                                                          .colorScheme
+                                                          .onError)),
+                                            ),
+                                          ],
+                                        ),
+                                      );
+                                      if (confirmed != true) return;
                                       await GgufModelService().deleteModel(model.id);
                                       final downloaded =
                                           await GgufModelService().getDownloadedModels();

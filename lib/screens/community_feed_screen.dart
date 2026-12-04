@@ -925,6 +925,52 @@ class _CommunityFeedScreenState extends ConsumerState<CommunityFeedScreen> {
                           .onSurface
                           .withValues(alpha: 0.38)),
                   onPressed: () async {
+                    // Confirm first: a deleted post cannot be restored —
+                    // there is no remote copy to re-fetch (local-only by
+                    // design) and no undo path for authored text.
+                    final confirmed = await showDialog<bool>(
+                      context: context,
+                      builder: (dialogContext) => AlertDialog(
+                        backgroundColor:
+                            Theme.of(context).colorScheme.surfaceContainer,
+                        title: Text('Delete this post?',
+                            style: TextStyle(
+                                color: Theme.of(context)
+                                    .colorScheme
+                                    .onSurface)),
+                        content: Text(
+                          'This removes the post from your device. It cannot be undone.',
+                          style: TextStyle(
+                              color: Theme.of(context)
+                                  .colorScheme
+                                  .onSurfaceVariant),
+                        ),
+                        actions: [
+                          TextButton(
+                            onPressed: () =>
+                                Navigator.pop(dialogContext, false),
+                            child: Text('Cancel',
+                                style: TextStyle(
+                                    color: Theme.of(context)
+                                        .colorScheme
+                                        .onSurfaceVariant)),
+                          ),
+                          ElevatedButton(
+                            style: ElevatedButton.styleFrom(
+                                backgroundColor:
+                                    Theme.of(context).colorScheme.error),
+                            onPressed: () =>
+                                Navigator.pop(dialogContext, true),
+                            child: Text('Delete',
+                                style: TextStyle(
+                                    color: Theme.of(context)
+                                        .colorScheme
+                                        .onError)),
+                          ),
+                        ],
+                      ),
+                    );
+                    if (confirmed != true) return;
                     await widget.database.deleteFeedPost(post.id);
                     if (mounted) {
                       ScaffoldMessenger.of(context).showSnackBar(
