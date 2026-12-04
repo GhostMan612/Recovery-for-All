@@ -97,6 +97,12 @@ class _DashboardScreenState extends ConsumerState<DashboardScreen> {
 
   final MeetingFinderService _meetingFinder = MeetingFinderService();
 
+  /// Meeting spotlight future, created once in initState (Track 4 minor:
+  /// `FutureBuilder` in build re-created it — a fresh file read + JSON parse
+  /// of the cached directory — on every dashboard rebuild). Re-created only
+  /// on explicit events via [_refreshMeetings]; rebuilds never re-fire it.
+  late Future<List<RecoveryMeeting>> _meetingsFuture;
+
   // Written by build() from `ref.watch(...)` subscriptions. Event handlers
   // outside build (hide badge, restore, radius toggle) read these; build()
   // itself must use the local captures so the subscription is registered.
@@ -109,6 +115,7 @@ class _DashboardScreenState extends ConsumerState<DashboardScreen> {
     _tutorialChatbot = TutorialChatbotService.instance;
     // dashboardDataProvider loads profile + pet + raid on first read.
     ref.read(dashboardDataProvider);
+    _meetingsFuture = _meetingFinder.cachedMeetings();
     _loadSky();
     unawaited(_primeLocationForRadius());
     if (widget.isFirstLaunch) {
@@ -119,6 +126,13 @@ class _DashboardScreenState extends ConsumerState<DashboardScreen> {
       // so listen here instead and gate on the pet actually existing.
       _showFirstRunTutorial = true;
     }
+  }
+
+  /// Re-reads the cached meeting directory. The only refresh points are the
+  /// spotlight Retry button and returning from the meeting map, where the
+  /// cache itself may have been refreshed. Rebuilds alone never re-fire it.
+  void _refreshMeetings() {
+    setState(() => _meetingsFuture = _meetingFinder.cachedMeetings());
   }
 
   /// Acquires one location fix on dashboard load so the radius filter can run.
@@ -639,22 +653,29 @@ Future<void> _handleWalk() async {
     // path; its seeded fast path still exists for callers that actually
     // have a position and meetings (see the Atlas cancellation test).
     // Going through _push also gives the instant haptic tick and the
-    // 600 ms double-tap guard.
-    _push(MeetingMapScreen(initialMeetings: const [], database: widget.database));
+    // 600 ms double-tap guard. Refresh the cached spotlight meetings on
+    // return: the map is where the directory cache itself gets refreshed,
+    // and the spotlight future is otherwise created once in initState.
+    unawaited(_push(MeetingMapScreen(initialMeetings: const [], database: widget.database))
+        .then((_) {
+      if (mounted) _refreshMeetings();
+    }));
   }
 
   /// Route push with tap acknowledgment + double-tap guard: a haptic tick
   /// fires instantly (the tap *felt* heard), and repeat taps inside 600 ms
   /// are swallowed so impatient taps never stack duplicate screens.
   DateTime _lastPushAt = DateTime.fromMillisecondsSinceEpoch(0);
-  void _push(Widget screen) {
+  Future<void> _push(Widget screen) {
     final now = DateTime.now();
     if (now.difference(_lastPushAt) < const Duration(milliseconds: 600)) {
-      return;
+      return Future.value();
     }
     _lastPushAt = now;
     FeedbackService.selection();
-    Navigator.push(context, AppMotion.pageRoute(context, builder: (context) => screen));
+    return Navigator.push(
+            context, AppMotion.pageRoute(context, builder: (context) => screen))
+        .then((_) {});
   }
 
   // ------------------------------------------------------------------
@@ -975,7 +996,7 @@ Future<void> _handleWalk() async {
             // Slice 3: the waiting/error/empty presentation now lives in
             // MeetingSpotlight instead of collapsing into a bare card.
             FutureBuilder<List<RecoveryMeeting>>(
-              future: _meetingFinder.cachedMeetings(),
+              future: _meetingsFuture,
               builder: (context, snapshot) {
                 final meetings = snapshot.data ?? const <RecoveryMeeting>[];
                 var filtered = meetings;
@@ -1044,7 +1065,7 @@ Future<void> _handleWalk() async {
                     // card as soon as the fix lands.
                     onRetry: () {
                       unawaited(_primeLocationForRadius());
-                      setState(() {});
+                      _refreshMeetings();
                     },
                   ),
                 );
@@ -1190,8 +1211,12 @@ Future<void> _handleWalk() async {
   void _openMeetingMap() {
     // Instant navigation, same fix as _openMeetings. This route also used
     // to bypass _push entirely, so it had neither the haptic tick nor the
-    // double-tap guard.
-    _push(MeetingMapScreen(initialMeetings: const [], database: widget.database));
+    // double-tap guard. Refresh the cached spotlight meetings on return,
+    // as in _openMeetings above.
+    unawaited(_push(MeetingMapScreen(initialMeetings: const [], database: widget.database))
+        .then((_) {
+      if (mounted) _refreshMeetings();
+    }));
   }
 
   /// Resource cards live in Library, never in the Path toolbox.

@@ -21,7 +21,13 @@ import '../services/sos_notification_service.dart';
 ///
 /// NOTE: Named `SosHubSheet` deliberately so Invariant 2 (single `SosTile` &
 /// single `_showSosSheet(` owner) remains strictly satisfied.
-class SosHubSheet extends StatelessWidget {
+///
+/// A `StatefulWidget` on purpose: the contacts future is created once in
+/// `initState` (Track 4 minor: as a `StatelessWidget` the `FutureBuilder`
+/// invoked an async closure — `SharedPreferences.getInstance()` plus three
+/// reads — on every rebuild). Rebuilds never re-fire it; the sheet is
+/// short-lived, so no refresh event is needed — reopening re-reads.
+class SosHubSheet extends StatefulWidget {
   final RecoveryDatabase database;
   final VoidCallback? onActivateCareAlert;
 
@@ -52,20 +58,39 @@ class SosHubSheet extends StatelessWidget {
   }
 
   @override
+  State<SosHubSheet> createState() => _SosHubSheetState();
+}
+
+class _SosHubSheetState extends State<SosHubSheet> {
+  /// SOS contacts, read once in initState — including the
+  /// `SharedPreferences.getInstance()` call, which previously ran per rebuild.
+  late final Future<({String sponsor, String custom, String plan})>
+      _contactsFuture;
+
+  @override
+  void initState() {
+    super.initState();
+    _contactsFuture = _loadContacts();
+  }
+
+  Future<({String sponsor, String custom, String plan})>
+      _loadContacts() async {
+    final prefs = await SharedPreferences.getInstance();
+    return (
+      sponsor:
+          (prefs.getString(SosNotificationService.prefSponsor) ?? '').trim(),
+      custom:
+          (prefs.getString(SosNotificationService.prefCustom) ?? '').trim(),
+      plan: (prefs.getString(SosNotificationService.prefSafetyPlan) ?? '')
+          .trim(),
+    );
+  }
+
+  @override
   Widget build(BuildContext context) {
     final scheme = Theme.of(context).colorScheme;
     return FutureBuilder<({String sponsor, String custom, String plan})>(
-      future: () async {
-        final prefs = await SharedPreferences.getInstance();
-        return (
-          sponsor:
-              (prefs.getString(SosNotificationService.prefSponsor) ?? '').trim(),
-          custom:
-              (prefs.getString(SosNotificationService.prefCustom) ?? '').trim(),
-          plan: (prefs.getString(SosNotificationService.prefSafetyPlan) ?? '')
-              .trim(),
-        );
-      }(),
+      future: _contactsFuture,
       builder: (context, snapshot) {
         final data = snapshot.data ?? (sponsor: '', custom: '', plan: '');
         return SingleChildScrollView(
@@ -158,7 +183,7 @@ class SosHubSheet extends StatelessWidget {
                 title: 'Call 988 Suicide & Crisis Lifeline',
                 subtitle: 'Free, confidential 24/7 crisis support (US/Canada)',
                 onTap: () {
-                  onActivateCareAlert?.call();
+                  widget.onActivateCareAlert?.call();
                   SosNotificationService.startPersistentSos();
                   ExternalLaunchHelper.dialNumber(context, '988');
                 },
@@ -191,7 +216,7 @@ class SosHubSheet extends StatelessWidget {
                   title: 'Call Sponsor / Peer Support',
                   subtitle: data.sponsor,
                   onTap: () {
-                    onActivateCareAlert?.call();
+                    widget.onActivateCareAlert?.call();
                     ExternalLaunchHelper.dialNumber(context, data.sponsor);
                   },
                 ),
@@ -215,7 +240,7 @@ class SosHubSheet extends StatelessWidget {
                       Navigator.push(
                         context,
                         MaterialPageRoute(
-                          builder: (_) => CravingUrgeScreen(database: database),
+                          builder: (_) => CravingUrgeScreen(database: widget.database),
                         ),
                       );
                     },
@@ -228,7 +253,7 @@ class SosHubSheet extends StatelessWidget {
                       Navigator.push(
                         context,
                         MaterialPageRoute(
-                          builder: (_) => RelapsePlanScreen(database: database),
+                          builder: (_) => RelapsePlanScreen(database: widget.database),
                         ),
                       );
                     },
@@ -242,7 +267,7 @@ class SosHubSheet extends StatelessWidget {
                         context,
                         MaterialPageRoute(
                           builder: (_) =>
-                              TacticalPlaybookScreen(database: database),
+                              TacticalPlaybookScreen(database: widget.database),
                         ),
                       );
                     },
@@ -270,7 +295,7 @@ class SosHubSheet extends StatelessWidget {
                         MaterialPageRoute(
                           builder: (_) => MeetingMapScreen(
                             initialMeetings: const [],
-                            database: database,
+                            database: widget.database,
                           ),
                         ),
                       );
