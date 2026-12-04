@@ -230,6 +230,16 @@ class AppColors {
         AppTheme.oledPitch => oledPitch,
       };
 
+  /// Light-mode lift: keep a palette colour's hue and saturation and raise
+  /// only its lightness, so each palette's light surfaces carry its own tint.
+  /// `fromSeed` alone cannot do this: midnight Slate and OLED Pitch share
+  /// one accent seed, so the seed-generated light scheme was identical for
+  /// both. A plain white-lerp cannot do it either: lightening the near-black
+  /// `bgDeep` values by ~96% compresses their differences below one 8-bit
+  /// step, so two palettes still round to the same surface.
+  static Color _lighten(Color base, double lightness) =>
+      HSLColor.fromColor(base).withLightness(lightness).toColor();
+
   static ColorScheme schemeFor(AppPalette p, Brightness brightness) {
     if (brightness == Brightness.dark) {
       return ColorScheme.fromSeed(
@@ -258,6 +268,17 @@ class AppColors {
       primary: p.accent,
       tertiary: p.success,
       error: p.danger,
+      // Light surfaces derived from this palette (not the seed): the
+      // container ladder steps down in lightness from the palette's own
+      // bgDeep/bgCard/border, and onSurface is the palette's bgDeep, so
+      // each palette reads as itself in light mode at ~14:1 contrast.
+      surface: _lighten(p.bgDeep, 0.92),
+      surfaceContainerLowest: _lighten(p.bgDeep, 0.96),
+      surfaceContainerLow: _lighten(p.bgDeep, 0.94),
+      surfaceContainer: _lighten(p.bgCard, 0.89),
+      surfaceContainerHigh: _lighten(p.bgCard, 0.85),
+      surfaceContainerHighest: _lighten(p.border, 0.80),
+      onSurface: p.bgDeep,
     );
   }
 

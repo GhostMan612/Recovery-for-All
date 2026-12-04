@@ -183,18 +183,17 @@ void main() {
       expect(accents[AppTheme.deepForest], isNot(accents[AppTheme.oledPitch]));
     });
 
-    // Documented limitation, asserted so it cannot regress silently: light
-    // mode is generated from the seed accent, and midnightSlate and oledPitch
-    // share one, so those two are indistinguishable while light. This is a
-    // property of the palettes as designed, not a bug, but it was only
-    // discoverable by running the matrix.
-    test('KNOWN: midnightSlate and oledPitch are identical in light mode', () {
-      final a = AppColors.schemeFor(
-          AppColors.paletteFor(AppTheme.midnightSlate), Brightness.light);
-      final b = AppColors.schemeFor(
-          AppColors.paletteFor(AppTheme.oledPitch), Brightness.light);
-      expect(a.surface, b.surface);
-      expect(a.primary, b.primary);
+    // Light mode used to be generated from the seed accent alone, and
+    // midnightSlate and oledPitch share one, so those two were
+    // indistinguishable while light. `schemeFor` now derives the light
+    // surface family from each palette, so all three differ in light too.
+    test('all three palettes are genuinely distinct in light mode', () {
+      final surfaces = AppTheme.values
+          .map((p) => AppColors.schemeFor(
+              AppColors.paletteFor(p), Brightness.light).surface)
+          .toList();
+      expect(surfaces.toSet().length, AppTheme.values.length,
+          reason: 'light surfaces: $surfaces');
     });
 
     test('system mode follows the platform brightness in both directions', () {
