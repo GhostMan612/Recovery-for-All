@@ -404,7 +404,8 @@ class _PetTrialsScreenState extends ConsumerState<PetTrialsScreen>
 
     if (nextState.isTerminal) {
       final db = ref.read(databaseProvider);
-      await BattleSessionService.completeSession(db, nextState);
+      final reward =
+          await BattleSessionService.completeSession(db, nextState);
       await _loadMetaprogression();
       if (!mounted) return;
 
@@ -414,6 +415,14 @@ class _PetTrialsScreenState extends ConsumerState<PetTrialsScreen>
         await FeedbackService.milestone();
       } else if (nextState.phase == BattlePhase.learnedDefeat) {
         await FeedbackService.battleDefeat();
+      } else if (nextState.phase == BattlePhase.escaped) {
+        _spawnPop('Safe retreat', Theme.of(context).colorScheme.outline);
+      }
+      final rewardMessage = reward?.message;
+      if (rewardMessage != null && rewardMessage.isNotEmpty) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(content: Text(rewardMessage)),
+        );
       }
       _busy = false;
       setState(() {});
