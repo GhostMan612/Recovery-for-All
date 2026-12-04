@@ -97,19 +97,23 @@ class _FootprintTrailState extends State<FootprintTrail>
               for (var i = 0; i < widget.count; i++)
                 Padding(
                   padding: const EdgeInsets.symmetric(horizontal: 3),
-                  child: Opacity(
-                    key: ValueKey('footprint-opacity-$i'),
-                    opacity:
-                        reduceMotion ? 1.0 : _opacityFor(i, _controller.value),
-                    child: Transform.translate(
-                      // Alternating rise/fall: left foot, right foot.
-                      offset: Offset(0, i.isEven ? -5 : 5),
-                      child: Transform.rotate(
-                        angle: i.isEven ? -0.18 : 0.18,
-                        child: CustomPaint(
-                          key: ValueKey('footprint-$i'),
-                          size: const Size(26, 42),
-                          painter: _FootprintPainter(color),
+                  child: Transform.translate(
+                    // Alternating rise/fall: left foot, right foot.
+                    offset: Offset(0, i.isEven ? -5 : 5),
+                    child: Transform.rotate(
+                      angle: i.isEven ? -0.18 : 0.18,
+                      child: CustomPaint(
+                        key: ValueKey('footprint-$i'),
+                        size: const Size(26, 42),
+                        // Opacity lives in the paint alpha, not an Opacity
+                        // widget: Opacity forces a saveLayer per footprint
+                        // per frame inside this repeating AnimatedBuilder.
+                        painter: FootprintPainter(
+                          color.withValues(
+                            alpha: reduceMotion
+                                ? 1.0
+                                : _opacityFor(i, _controller.value),
+                          ),
                         ),
                       ),
                     ),
@@ -125,8 +129,11 @@ class _FootprintTrailState extends State<FootprintTrail>
 
 /// One footprint: forefoot ellipse, heel circle, four toe dots.
 /// Drawn in a 26 x 42 box, toe-first (pointing up).
-class _FootprintPainter extends CustomPainter {
-  _FootprintPainter(this.color);
+///
+/// Public (not private) so tests can read the effective paint colour —
+/// including the pulse alpha — off the [CustomPaint]'s painter.
+class FootprintPainter extends CustomPainter {
+  FootprintPainter(this.color);
 
   final Color color;
 
@@ -155,6 +162,6 @@ class _FootprintPainter extends CustomPainter {
   }
 
   @override
-  bool shouldRepaint(_FootprintPainter oldDelegate) =>
+  bool shouldRepaint(FootprintPainter oldDelegate) =>
       oldDelegate.color != color;
 }
