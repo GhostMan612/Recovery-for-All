@@ -57,6 +57,10 @@ class _ChatbotScreenState extends State<ChatbotScreen> {
   bool _isDownloading = false;
   double _downloadProgress = 0;
   String? _downloadError;
+  // M16: set by the Cancel button (and by dispose) and read by
+  // [GgufModelService.downloadModel] before each chunk, so a tap stops the
+  // transfer and the service deletes the partial `.tmp` file.
+  bool _downloadCancelled = false;
 
   @override
   void initState() {
@@ -89,6 +93,7 @@ class _ChatbotScreenState extends State<ChatbotScreen> {
       _isDownloading = true;
       _downloadProgress = 0;
       _downloadError = null;
+      _downloadCancelled = false;
     });
     final ok = await svc.downloadModel(
       model,
@@ -96,6 +101,7 @@ class _ChatbotScreenState extends State<ChatbotScreen> {
         if (!mounted) return;
         setState(() => _downloadProgress = total > 0 ? done / total : 0);
       },
+      isCancelled: () => _downloadCancelled,
     );
     if (!mounted) return;
     if (ok) {
@@ -117,13 +123,27 @@ class _ChatbotScreenState extends State<ChatbotScreen> {
     } else {
       setState(() {
         _isDownloading = false;
-        _downloadError = GgufModelService.lastDownloadError ?? 'Download failed';
+        _downloadError = _downloadCancelled
+            ? 'Download cancelled'
+            : GgufModelService.lastDownloadError ?? 'Download failed';
       });
     }
   }
 
+  /// M16: stop an in-flight model download. The service checks its
+  /// `isCancelled` callback before writing each chunk and deletes the
+  /// partial `.tmp` file, so setting this flag is enough — the failure
+  /// branch above then reports the cancellation through the normal path.
+  void _cancelGgufDownload() {
+    if (!_isDownloading || _downloadCancelled) return;
+    setState(() => _downloadCancelled = true);
+  }
+
   @override
   void dispose() {
+    // M16: leaving the screen stops an in-flight download instead of
+    // letting a 350 MB–2.7 GB transfer run on with nowhere to report to.
+    _downloadCancelled = true;
     _messageController.dispose();
     super.dispose();
   }
@@ -615,6 +635,12 @@ $text
                         const SizedBox(height: 6),
                         Text('${(_downloadProgress * 100).toStringAsFixed(0)}% — keep app open',
                             style: TextStyle(color: Theme.of(context).colorScheme.onSurfaceVariant, fontSize: 11), textAlign: TextAlign.center),
+                        const SizedBox(height: 4),
+                        TextButton.icon(
+                          onPressed: _downloadCancelled ? null : _cancelGgufDownload,
+                          icon: const Icon(Icons.close, size: 18),
+                          label: Text(_downloadCancelled ? 'Cancelling…' : 'Cancel download'),
+                        ),
                       ] else ...[
                         Row(
                           children: [

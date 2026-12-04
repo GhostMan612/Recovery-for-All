@@ -69,6 +69,10 @@ class SettingsScreenState extends ConsumerState<SettingsScreen> {
   Set<String> _ggufDownloaded = {};
   bool _ggufDownloading = false;
   double _ggufProgress = 0;
+  // M16: set by the Cancel button (and by dispose) and read by
+  // [GgufModelService.downloadModel] before each chunk, so a tap stops the
+  // transfer and the service deletes the partial `.tmp` file.
+  bool _ggufDownloadCancelled = false;
   final TextEditingController _sponsorAliasController = TextEditingController();
   final TextEditingController _sponsorCodeController = TextEditingController();
   SponsorIdentity? _registeredSponsor;
@@ -104,6 +108,9 @@ class SettingsScreenState extends ConsumerState<SettingsScreen> {
 
   @override
   void dispose() {
+    // M16: leaving the screen stops an in-flight download instead of
+    // letting a 350 MB–2.7 GB transfer run on with nowhere to report to.
+    _ggufDownloadCancelled = true;
     if (_ambientPlaying) AmbientAudioService.stop();
     _sponsorController.dispose();
     _customHelpController.dispose();
@@ -180,10 +187,18 @@ class SettingsScreenState extends ConsumerState<SettingsScreen> {
 
   Future<void> _downloadGgufModel(GgufModelInfo model) async {
     final service = GgufModelService();
-    setState(() => _ggufDownloading = true);
-    final ok = await service.downloadModel(model, onProgress: (d, tot) {
-      if (mounted) setState(() => _ggufProgress = tot > 0 ? d / tot : 0);
+    setState(() {
+      _ggufDownloading = true;
+      _ggufProgress = 0;
+      _ggufDownloadCancelled = false;
     });
+    final ok = await service.downloadModel(
+      model,
+      onProgress: (d, tot) {
+        if (mounted) setState(() => _ggufProgress = tot > 0 ? d / tot : 0);
+      },
+      isCancelled: () => _ggufDownloadCancelled,
+    );
     if (!mounted) return;
     setState(() => _ggufDownloading = false);
     if (ok) {
@@ -202,8 +217,19 @@ class SettingsScreenState extends ConsumerState<SettingsScreen> {
       SnackBar(
           content: Text(ok
               ? '${model.name} ready for offline use.'
-              : 'Download failed: ${GgufModelService.lastDownloadError ?? 'unknown error'}')),
+              : _ggufDownloadCancelled
+                  ? 'Download cancelled.'
+                  : 'Download failed: ${GgufModelService.lastDownloadError ?? 'unknown error'}')),
     );
+  }
+
+  /// M16: stop an in-flight model download. The service checks its
+  /// `isCancelled` callback before writing each chunk and deletes the
+  /// partial `.tmp` file, so setting this flag is enough — the failure
+  /// branch above then reports the cancellation through the normal path.
+  void _cancelGgufDownload() {
+    if (!_ggufDownloading || _ggufDownloadCancelled) return;
+    setState(() => _ggufDownloadCancelled = true);
   }
 
   Future<void> _toggleReminder(bool value) async {
@@ -1343,10 +1369,24 @@ class SettingsScreenState extends ConsumerState<SettingsScreen> {
                 if (_ggufDownloading)
                   Padding(
                     padding: const EdgeInsets.only(top: 8),
-                    child: LinearProgressIndicator(
-                      value: _ggufProgress,
-                      backgroundColor: Theme.of(context).colorScheme.outlineVariant,
-                      color: Theme.of(context).colorScheme.primary,
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.stretch,
+                      children: [
+                        LinearProgressIndicator(
+                          value: _ggufProgress,
+                          backgroundColor: Theme.of(context).colorScheme.outlineVariant,
+                          color: Theme.of(context).colorScheme.primary,
+                        ),
+                        const SizedBox(height: 4),
+                        Align(
+                          alignment: Alignment.centerRight,
+                          child: TextButton.icon(
+                            onPressed: _ggufDownloadCancelled ? null : _cancelGgufDownload,
+                            icon: const Icon(Icons.close, size: 18),
+                            label: Text(_ggufDownloadCancelled ? 'Cancelling…' : 'Cancel download'),
+                          ),
+                        ),
+                      ],
                     ),
                   ),
                 const SizedBox(height: 24),
