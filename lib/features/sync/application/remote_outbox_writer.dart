@@ -29,6 +29,26 @@ class RemoteOutboxWriter {
   @visibleForTesting
   static Future<void> Function(String uid, SyncOutboxEntry row)? writeOverride;
 
+  @visibleForTesting
+  static Future<int?> Function(String uid)? remoteCountOverride;
+
+  /// Number of delta docs under `syncOutboxes/{uid}/deltas`, or null when
+  /// the count cannot be fetched. Null means "unknown", never zero.
+  static Future<int?> remoteCount({required String uid}) async {
+    if (remoteCountOverride != null) return remoteCountOverride!(uid);
+    try {
+      final snap = await FirebaseFirestore.instance
+          .collection(collection)
+          .doc(uid)
+          .collection(deltas)
+          .count()
+          .get();
+      return snap.count;
+    } catch (_) {
+      return null;
+    }
+  }
+
   /// Ciphertext-only payload. Field names match the v2 rules `hasOnly` list.
   static Map<String, Object> payload(SyncOutboxEntry row) => <String, Object>{
         'ownerKeyHash': row.ownerKeyHash,
@@ -38,10 +58,13 @@ class RemoteOutboxWriter {
         'createdAtMs': row.createdAtMs,
       };
 
-  /// Flushes unsynced local deltas. Returns the number written. Local rows are
-  /// the source of truth: a failed write leaves them unsynced for retry.
+  /// Flushes this owner's unsynced local deltas. Returns the number written.
+  /// Local rows are the source of truth: a failed write leaves them unsynced
+  /// for retry. Rows stamped with another owner's key are never touched —
+  /// owner scoping is real, not just a column on the row.
   static Future<int> flush({
     required RecoveryDatabase db,
+    required String ownerKeyHash,
     bool? consentOverride,
     bool? authenticatedOverride,
     String? uidOverride,
@@ -63,7 +86,9 @@ class RemoteOutboxWriter {
     );
 
     final pending = await (db.select(db.syncOutboxEntries)
-          ..where((t) => t.synced.equals(false))
+          ..where((t) =>
+              t.synced.equals(false) &
+              t.ownerKeyHash.equals(ownerKeyHash))
           ..orderBy([
             (t) => OrderingTerm.asc(t.sequence),
           ]))
