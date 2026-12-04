@@ -219,6 +219,57 @@ void main() {
     );
   });
 
+  group('pink as text: WCAG contrast gate', () {
+    // WCAG contrast ratio from relative luminance, per WCAG 2.1 §1.4.3.
+    // `Color.computeLuminance()` already returns the relative luminance.
+    double contrast(Color a, Color b) {
+      final l1 = a.computeLuminance();
+      final l2 = b.computeLuminance();
+      final light = l1 > l2 ? l1 : l2;
+      final dark = l1 > l2 ? l2 : l1;
+      return (light + 0.05) / (dark + 0.05);
+    }
+
+    test('pink as text meets WCAG AA (4.5:1) on every dark surface', () {
+      // `pink` is used as text in the skill tree ('Lv $level'), the meeting
+      // map, onboarding, and settings — on dark surfaces it must clear the
+      // normal-text floor. Worst case is midnightSlate's card surface at
+      // 5.52:1; oledPitch black is 7.93:1.
+      for (final theme in AppTheme.values) {
+        final scheme = AppColors.schemeFor(
+            AppColors.paletteFor(theme), Brightness.dark);
+        for (final surface in [scheme.surface, scheme.surfaceContainer]) {
+          expect(contrast(AppColors.pink, surface), greaterThanOrEqualTo(4.5),
+              reason: 'pink on ${theme.name} dark $surface');
+        }
+      }
+    });
+
+    test('onDomainAccent on pink meets WCAG AA (4.5:1)', () {
+      // The documented pairing for text drawn ON a pink fill (see
+      // app_colors.dart): 7.2:1. This pins it so a future token change
+      // cannot silently put white text back onto light pink.
+      expect(
+        contrast(AppColors.onDomainAccent, AppColors.pink),
+        greaterThanOrEqualTo(4.5),
+      );
+      expect(
+        AppColors.onDomainAccent.computeLuminance(),
+        lessThan(AppColors.pink.computeLuminance()),
+      );
+    });
+
+    test('KNOWN: pink as text is below WCAG AA on light surfaces', () {
+      // Even against pure white — the lightest any light surface can be —
+      // pink is 2.65:1, below the 4.5:1 floor, so no light surface can pass.
+      // Asserted (not fixed) so the gap stays visible: a light-mode use of
+      // pink-as-text needs a darker pink or the onDomainAccent pairing,
+      // it cannot be waved through by the dark-mode gate above.
+      expect(contrast(AppColors.pink, const Color(0xFFFFFFFF)),
+          lessThan(4.5));
+    });
+  });
+
   test('palette preview swatches resolve per palette', () {
     for (final theme in AppTheme.values) {
       final swatch = AppColors.paletteFor(theme).bgDeep;

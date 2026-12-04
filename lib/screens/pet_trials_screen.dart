@@ -786,6 +786,11 @@ class _PetTrialsScreenState extends ConsumerState<PetTrialsScreen>
     // M14: the shake offset is computed inside an AnimatedBuilder whose
     // child is the whole battle column, so each shake frame rebuilds only
     // the Transform — never the screen (no per-frame setState).
+    // The battle column is scrollable on purpose: at 2.0x text scale the
+    // monster card + 200px stage + status card + ability Wrap exceed a
+    // 731dp-tall phone, and a bare Column RenderFlex-overflows instead of
+    // scrolling. Pinned by test/game/battle_accessibility_test.dart, which
+    // pumps this real screen at 2.0x.
     return AnimatedBuilder(
       animation: _shake,
       builder: (context, child) {
@@ -796,7 +801,7 @@ class _PetTrialsScreenState extends ConsumerState<PetTrialsScreen>
           child: child,
         );
       },
-      child: Padding(
+      child: SingleChildScrollView(
         padding: const EdgeInsets.all(16),
         child: Column(
           children: [
@@ -837,7 +842,11 @@ class _PetTrialsScreenState extends ConsumerState<PetTrialsScreen>
             const SizedBox(height: 12),
             _buildMonsterStage(battle, monsterColor),
             const SizedBox(height: 12),
-            Expanded(
+            // Fixed height, not Expanded: an Expanded child is illegal
+            // inside the SingleChildScrollView above, and 180dp still shows
+            // several log lines at 2.0x.
+            SizedBox(
+              height: 180,
               child: Container(
                 width: double.infinity,
                 padding: const EdgeInsets.all(12),

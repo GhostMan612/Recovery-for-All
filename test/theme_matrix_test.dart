@@ -21,14 +21,28 @@
 // reported as a FlutterError, which the test binding records and rethrows, so
 // `tester.takeException()` being null IS the overflow assertion.
 
+import 'dart:convert';
+import 'dart:typed_data';
+
+import 'package:drift/native.dart';
 import 'package:flutter/material.dart';
+import 'package:flutter_secure_storage/flutter_secure_storage.dart';
+import 'package:flutter_secure_storage/test/test_flutter_secure_storage_platform.dart';
+import 'package:flutter_secure_storage_platform_interface/flutter_secure_storage_platform_interface.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 import 'package:recovery_for_all/core/theme/app_colors.dart';
+import 'package:recovery_for_all/database/recovery_database.dart';
 import 'package:recovery_for_all/screens/constellation_canvas_3d.dart';
+import 'package:recovery_for_all/screens/daily_reflection_screen.dart';
+import 'package:recovery_for_all/screens/gratitude_entry_screen.dart';
+import 'package:recovery_for_all/screens/sobriety_counter_screen.dart';
+import 'package:recovery_for_all/screens/wellness_check_in_screen.dart';
+import 'package:recovery_for_all/services/journal_crypto_service.dart';
 import 'package:recovery_for_all/services/recovery_pet_service.dart';
 import 'package:recovery_for_all/widgets/dashboard_cards.dart';
 import 'package:recovery_for_all/widgets/dashboard_sections.dart';
+import 'package:shared_preferences/shared_preferences.dart';
 
 /// The overflow-prone half of the dashboard: the fixed-aspect grid, the pinned
 /// SOS rows, and the two full-width link rows.
@@ -234,6 +248,120 @@ void main() {
         });
       }
     }
+  });
+
+  // The matrix above only ever pumps the dashboard subset (PledgeCard,
+  // ToolGrid, SosTile, SupportLinkRow, CompanionSection, SkyCrown). The
+  // audit's UI/UX item 13 names the gap: dashboard/meeting-map/journal/
+  // settings/onboarding at 1.5x/2.0x had no matrix coverage. These four are
+  // the next real screens — journal, gratitude, wellness, and a populated
+  // sobriety counter — pumped at the narrowest phone width and the largest
+  // text scale, where a fixed-size layout breaks first.
+  group('real screens beyond the dashboard subset', () {
+    late RecoveryDatabase db;
+
+    setUp(() async {
+      TestWidgetsFlutterBinding.ensureInitialized();
+      SharedPreferences.setMockInitialValues({});
+      // DailyReflectionScreen loads journal entries through the crypto
+      // service; mirror its own test's secure-storage setup.
+      FlutterSecureStoragePlatform.instance =
+          TestFlutterSecureStoragePlatform({});
+      JournalCryptoService.lockSession();
+      const storage = FlutterSecureStorage();
+      await storage.write(
+        key: 'journal_master_key_v1',
+        value: base64Encode(
+            Uint8List.fromList(List<int>.generate(32, (i) => i + 10))),
+      );
+      db = RecoveryDatabase.forTesting(NativeDatabase.memory());
+      // Seed one active counter so the populated card (elapsed time,
+      // milestone chips) is exercised, not just the empty state.
+      await db.addCounter(Counter(
+        id: 'c1',
+        label: 'Alcohol',
+        startDateTime: DateTime.now()
+            .subtract(const Duration(days: 40))
+            .millisecondsSinceEpoch,
+        isActive: true,
+        dailyCost: 0,
+      ));
+    });
+
+    tearDown(() async {
+      JournalCryptoService.lockSession();
+      await db.close();
+    });
+
+    /// Pumps a real screen at [scale] on a phone-sized surface. Bounded
+    /// pumps only: SobrietyCounterScreen ticks every second and
+    /// DailyReflectionScreen loads async, so `pumpAndSettle` never settles.
+    Future<void> pumpScreen(
+      WidgetTester tester,
+      Widget screen, {
+      required Size size,
+      required double scale,
+    }) async {
+      tester.view.physicalSize = size * 3.0;
+      tester.view.devicePixelRatio = 3.0;
+      addTearDown(tester.view.resetPhysicalSize);
+      addTearDown(tester.view.resetDevicePixelRatio);
+
+      await tester.pumpWidget(
+        MaterialApp(
+          theme: AppColors.themeDataFor(
+              const ThemePreference(), Brightness.dark),
+          home: MediaQuery(
+            data: MediaQueryData(textScaler: TextScaler.linear(scale)),
+            child: screen,
+          ),
+        ),
+      );
+      for (var i = 0; i < 8; i++) {
+        await tester.pump(const Duration(milliseconds: 100));
+      }
+    }
+
+    final cases = <(Widget Function(RecoveryDatabase), String, String)>[
+      ((db) => DailyReflectionScreen(database: db), 'DailyReflection',
+          'Daily Reflections'),
+      ((db) => GratitudeEntryScreen(database: db), 'GratitudeEntry',
+          'Daily Gratitude'),
+      ((db) => WellnessCheckInScreen(database: db), 'WellnessCheckIn',
+          'Wellness Check-In'),
+      ((db) => SobrietyCounterScreen(database: db), 'SobrietyCounter',
+          'Counters'),
+    ];
+
+    for (final entry in cases) {
+      final (build, name, title) = entry;
+      for (final scale in const [1.5, 2.0]) {
+        testWidgets('$name at 320x568 / ${scale}x text', (tester) async {
+          await pumpScreen(tester, build(db),
+              size: const Size(320, 568), scale: scale);
+          expect(find.text(title), findsOneWidget,
+              reason: '$name must render, not silently drop, at ${scale}x');
+          expect(tester.takeException(), isNull,
+              reason: 'overflow in $name at 320dp / ${scale}x');
+        });
+      }
+      testWidgets('$name at 411x731 / 2.0x text', (tester) async {
+        await pumpScreen(tester, build(db),
+            size: const Size(411, 731), scale: 2.0);
+        expect(find.text(title), findsOneWidget);
+        expect(tester.takeException(), isNull,
+            reason: 'overflow in $name at 411dp / 2.0x');
+      });
+    }
+
+    testWidgets('SobrietyCounter renders the seeded counter card at 2.0x',
+        (tester) async {
+      await pumpScreen(tester, SobrietyCounterScreen(database: db),
+          size: const Size(320, 568), scale: 2.0);
+      expect(find.text('Alcohol'), findsOneWidget,
+          reason: 'the populated card, not the empty state, is under test');
+      expect(tester.takeException(), isNull);
+    });
   });
 
   // Found on a real B160V (2.75 GB, 411dp) at 2.0x system text scale, after
