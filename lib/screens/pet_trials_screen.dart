@@ -418,6 +418,9 @@ class _PetTrialsScreenState extends ConsumerState<PetTrialsScreen>
       } else if (nextState.phase == BattlePhase.escaped) {
         _spawnPop('Safe retreat', Theme.of(context).colorScheme.outline);
       }
+      // The branches above await feedback sounds; re-check mounted before
+      // touching BuildContext again (use_build_context_synchronously).
+      if (!mounted) return;
       final rewardMessage = reward?.message;
       if (rewardMessage != null && rewardMessage.isNotEmpty) {
         ScaffoldMessenger.of(context).showSnackBar(
