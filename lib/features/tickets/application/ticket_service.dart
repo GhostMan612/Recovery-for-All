@@ -31,7 +31,16 @@ class TicketService {
       throw ArgumentError.value(note.length, 'note.length',
           'local ticket notes are capped at $maxNoteLength characters');
     }
-    final key = overrideKey ?? await JournalCryptoService.loadMasterKey();
+    final key = overrideKey ??
+        await JournalCryptoService.loadMasterKey(
+          // Any stored ticket means a key was minted before: a missing key
+          // must throw rather than mint a replacement that would orphan old
+          // notes. A fresh install has no rows, so the first ticket still
+          // mints its key.
+          hasExistingEntries:
+              (await (db.select(db.supportTickets)..limit(1)).get())
+                  .isNotEmpty,
+        );
     final encrypted = note.isEmpty ? '' : await JournalCryptoService.encrypt(note, key);
     await db.into(db.supportTickets).insert(SupportTicketsCompanion.insert(
           id: id,
@@ -91,7 +100,10 @@ class TicketService {
     Uint8List? overrideKey,
   }) async {
     if (ticket.noteEncrypted.isEmpty) return '';
-    final key = overrideKey ?? await JournalCryptoService.loadMasterKey();
+    // The ticket carries ciphertext, so history exists by construction: a
+    // missing key must throw rather than mint a replacement.
+    final key = overrideKey ??
+        await JournalCryptoService.loadMasterKey(hasExistingEntries: true);
     return (await JournalCryptoService.decrypt(ticket.noteEncrypted, key)) ?? '';
   }
 
