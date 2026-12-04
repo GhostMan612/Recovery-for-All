@@ -251,6 +251,10 @@ class _SkillTreeModalState extends ConsumerState<SkillTreeModal> {
                               child: Semantics(
                                 label: '${perk.title}, level ${perk.level}, '
                                     '${achieved ? 'earned' : 'locked'}',
+                                // UI/UX 6: the row below repeats the level,
+                                // the title and the subtitle, so without this
+                                // the label is read twice.
+                                excludeSemantics: true,
                                 child: Row(
                                 children: [
                                   Expanded(

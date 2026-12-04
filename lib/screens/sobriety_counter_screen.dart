@@ -472,6 +472,9 @@ class _SobrietyCounterScreenState extends State<SobrietyCounterScreen> {
                 return Semantics(
                   label: '${milestone.$1} day milestone, ${milestone.$2}, '
                       '${reached ? 'reached' : 'not yet reached'}',
+                  // UI/UX 6: the row below repeats the day count and the
+                  // milestone text, so without this the label is read twice.
+                  excludeSemantics: true,
                   child: Padding(
                     padding: const EdgeInsets.only(bottom: 4),
                     child: Row(

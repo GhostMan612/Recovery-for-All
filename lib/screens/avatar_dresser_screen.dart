@@ -386,6 +386,12 @@ class _AvatarDresserScreenState extends State<AvatarDresserScreen>
                           button: true,
                           enabled: !_busy,
                           label: '${item.label}, ${item.cost} Sparks',
+                          // UI/UX 6, ToolCard pattern: the cell below repeats
+                          // the label and the cost, so without this the label
+                          // is read twice. `onTap` is repeated because
+                          // excluding the InkWell also drops its action.
+                          excludeSemantics: true,
+                          onTap: _busy ? null : () => _swap(item),
                           child: InkWell(
                           onTap: _busy ? null : () => _swap(item),
                           borderRadius: BorderRadius.circular(14),

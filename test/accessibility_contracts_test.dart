@@ -24,16 +24,37 @@
 // an accessibility service would, and it is what caught the double-announcement
 // defect below. See `_allNodes` for which owner to read and why.
 
+import 'dart:convert';
+import 'dart:typed_data';
 import 'dart:ui' show Tristate;
 
+import 'package:drift/drift.dart' show QueryExecutor;
+import 'package:drift/native.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/semantics.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:flutter_secure_storage/flutter_secure_storage.dart';
+import 'package:flutter_secure_storage/test/test_flutter_secure_storage_platform.dart';
+import 'package:flutter_secure_storage_platform_interface/flutter_secure_storage_platform_interface.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:shared_preferences/shared_preferences.dart';
 
+import 'package:recovery_for_all/core/privacy/privacy_capability.dart';
+import 'package:recovery_for_all/core/providers.dart' show databaseProvider;
 import 'package:recovery_for_all/core/theme/app_colors.dart';
+import 'package:recovery_for_all/database/recovery_database.dart';
+import 'package:recovery_for_all/screens/avatar_dresser_screen.dart';
+import 'package:recovery_for_all/screens/community_feed_screen.dart';
+import 'package:recovery_for_all/screens/daily_reflection_screen.dart';
+import 'package:recovery_for_all/screens/literature_library_screen.dart';
+import 'package:recovery_for_all/screens/pet_trials_screen.dart';
+import 'package:recovery_for_all/screens/sobriety_counter_screen.dart';
+import 'package:recovery_for_all/services/community_feed_service.dart';
+import 'package:recovery_for_all/services/journal_crypto_service.dart';
 import 'package:recovery_for_all/services/recovery_pet_service.dart';
 import 'package:recovery_for_all/widgets/dashboard_cards.dart';
 import 'package:recovery_for_all/widgets/dashboard_sections.dart';
+import 'package:recovery_for_all/widgets/skill_tree_modal.dart';
 import 'package:recovery_for_all/widgets/wellness_wheel_widget.dart';
 
 Widget _host(Widget child) {
@@ -109,6 +130,45 @@ Future<void> _withSemantics(
   } finally {
     handle.dispose();
   }
+}
+
+/// Nodes whose label fully matches [pattern] (callers anchor with ^...$).
+List<SemanticsNode> _nodesMatching(WidgetTester tester, RegExp pattern) {
+  return _allNodes(tester).where((n) => pattern.hasMatch(n.label)).toList();
+}
+
+/// Bounded pump loop: pumps until [condition] holds, never `pumpAndSettle`
+/// (several of these screens run repeating animations or a 1 Hz ticker).
+Future<void> _pumpUntil(
+  WidgetTester tester,
+  bool Function() condition, {
+  int maxPumps = 60,
+}) async {
+  for (var i = 0; i < maxPumps; i++) {
+    await tester.pump(const Duration(milliseconds: 100));
+    if (condition()) return;
+  }
+}
+
+/// A level-1 pet row, the way the service writes one.
+Future<void> _seedPet(RecoveryDatabase db) async {
+  final now = DateTime.now().millisecondsSinceEpoch;
+  await db.upsertPet(RecoveryPetRow(
+    id: RecoveryPetService.defaultPetId,
+    name: 'Ash',
+    speciesOrStyle: 'wolf',
+    energy: 80,
+    bond: 40,
+    mood: 'content',
+    sparks: 120,
+    unlockedItems: '[]',
+    equippedOutfit: '[]',
+    lastFedAt: now,
+    createdAt: now,
+    equippedSlotsJson: '[]',
+    pathLevel: 1,
+    pathXp: 0,
+  ));
 }
 
 void main() {
@@ -409,6 +469,307 @@ void main() {
           reason: 'changing the wheel must report the new scores upward');
       expect(captured!.length, 6,
           reason: 'all six dimensions are always reported together');
+    });
+  });
+
+  // UI/UX 6 — semantics doubling sweep. One real-semantics-tree test per
+  // LIVE widget touched by the sweep. The two dead-widget sites
+  // (QuestProgressCard, CooperativeQuestCard) are intentionally NOT covered:
+  // no production code renders them, and the parallel dead-code-sweep PR
+  // deletes them — a contract test on a widget nothing mounts would pin a
+  // corpse, not a behaviour.
+  group('semantics doubling sweep (UI/UX 6)', () {
+    testWidgets('trials battle announces Resolve, Focus and abilities once',
+        (tester) async {
+      TestWidgetsFlutterBinding.ensureInitialized();
+      FlutterSecureStoragePlatform.instance =
+          TestFlutterSecureStoragePlatform({});
+      SharedPreferences.setMockInitialValues({'seen_trials_tutorial': true});
+      final db = RecoveryDatabase.forTesting(
+          NativeDatabase.memory() as QueryExecutor);
+      final previousDb = RecoveryPetService.database;
+      RecoveryPetService.bindDatabase(db);
+      try {
+        await _seedPet(db);
+        await _withSemantics(tester, () async {
+          await tester.pumpWidget(ProviderScope(
+            overrides: [databaseProvider.overrideWithValue(db)],
+            child: MaterialApp(
+              theme: AppColors.themeDataFor(
+                  const ThemePreference(), Brightness.dark),
+              home: const PetTrialsScreen(),
+            ),
+          ));
+          await _pumpUntil(
+              tester, () => find.text('Begin Trial').evaluate().isNotEmpty);
+          await tester.ensureVisible(find.text('Begin Trial'));
+          await tester.tap(find.text('Begin Trial'));
+          await _pumpUntil(
+              tester, () => find.text('Resolve').evaluate().isNotEmpty);
+
+          // Before the fix each of these labels was concatenated with its
+          // own children ("Resolve 20 of 20. Resolve. 20 / 20"), so the
+          // exact-match assertions below matched nothing.
+          expect(_nodesMatching(tester, RegExp(r'^Resolve \d+ of \d+$')),
+              hasLength(1),
+              reason:
+                  'the Resolve row must announce once, not label + text');
+          expect(_nodesMatching(tester, RegExp(r'^Focus \d+ of 5$')),
+              hasLength(1),
+              reason: 'the Focus row must announce once, not label + text');
+          final abilities =
+              _nodesMatching(tester, RegExp(r'^.+, \d+ Focus$'));
+          expect(abilities, isNotEmpty,
+              reason: 'at least one ability button must render');
+          for (final node in abilities) {
+            expect(node.getSemanticsData().hasAction(SemanticsAction.tap),
+                isTrue,
+                reason: 'excluding an ability button must not cost it its '
+                    'tap action');
+          }
+        });
+      } finally {
+        RecoveryPetService.bindDatabase(previousDb);
+        try {
+          await db.close();
+        } catch (_) {}
+      }
+    });
+
+    testWidgets('skill tree perk announces its curated name once',
+        (tester) async {
+      TestWidgetsFlutterBinding.ensureInitialized();
+      SharedPreferences.setMockInitialValues({});
+      final db = RecoveryDatabase.forTesting(
+          NativeDatabase.memory() as QueryExecutor);
+      final previousDb = RecoveryPetService.database;
+      RecoveryPetService.bindDatabase(db);
+      try {
+        await _seedPet(db);
+        await _withSemantics(tester, () async {
+          await tester.pumpWidget(ProviderScope(
+            overrides: [databaseProvider.overrideWithValue(db)],
+            child: MaterialApp(
+              theme: AppColors.themeDataFor(
+                  const ThemePreference(), Brightness.dark),
+              home: Scaffold(body: SkillTreeModal(database: db)),
+            ),
+          ));
+          await _pumpUntil(tester,
+              () => find.textContaining('First Light').evaluate().isNotEmpty);
+
+          // Level-1 pet, so the level-1 perk is earned. Before the fix the
+          // node read "First Light, level 1, earned. Lv 1 • First Light.
+          // Ember Seeker • Path begins (4 Trial slots)".
+          _nodeWithLabel(tester, 'First Light, level 1, earned');
+        });
+      } finally {
+        RecoveryPetService.bindDatabase(previousDb);
+        try {
+          await db.close();
+        } catch (_) {}
+      }
+    });
+
+    testWidgets('feed reaction buttons announce name and count once',
+        (tester) async {
+      TestWidgetsFlutterBinding.ensureInitialized();
+      SharedPreferences.setMockInitialValues({});
+      PrivacyCapabilityService.resetForTesting();
+      CommunityFeedService.resetTestingOverrides();
+      final db = RecoveryDatabase.forTesting(
+          NativeDatabase.memory() as QueryExecutor);
+      final feed = CommunityFeedService(db);
+      try {
+        await db.addFeedPost(FeedPost(
+          id: 'p1',
+          authorAlias: 'Anon',
+          kind: 'story',
+          body: 'hello',
+          needsSupport: false,
+          status: 'visible',
+          flagCount: 0,
+          strengthCount: 0,
+          proudCount: 0,
+          respectCount: 0,
+          createdAt: 1,
+          isMine: true,
+        ));
+        await _withSemantics(tester, () async {
+          await tester.pumpWidget(ProviderScope(
+            child: MaterialApp(
+              theme: ThemeData.dark(),
+              home: CommunityFeedScreen(database: db, feedService: feed),
+            ),
+          ));
+          await _pumpUntil(
+              tester, () => find.text('hello').evaluate().isNotEmpty);
+
+          // Remote writes are fail-closed in tests, so reactions are paused
+          // and the label carries that state. Before the fix the node read
+          // "strength, 0 (reactions paused)\n0\nstrength".
+          final node =
+              _nodeWithLabel(tester, 'strength, 0 (reactions paused)');
+          expect(node.flagsCollection.isButton, isFalse,
+              reason: 'a paused reaction must not announce as an available '
+                  'button');
+        });
+      } finally {
+        feed.dispose();
+        try {
+          await db.close();
+        } catch (_) {}
+        CommunityFeedService.resetTestingOverrides();
+        PrivacyCapabilityService.resetForTesting();
+      }
+    });
+
+    testWidgets('dresser cells announce label and cost once, still tappable',
+        (tester) async {
+      TestWidgetsFlutterBinding.ensureInitialized();
+      SharedPreferences.setMockInitialValues({});
+      final db = RecoveryDatabase.forTesting(
+          NativeDatabase.memory() as QueryExecutor);
+      final previousDb = RecoveryPetService.database;
+      RecoveryPetService.bindDatabase(db);
+      try {
+        await _withSemantics(tester, () async {
+          await tester.pumpWidget(MaterialApp(
+            theme: AppColors.themeDataFor(
+                const ThemePreference(), Brightness.dark),
+            home: AvatarDresserScreen(initialPet: _pet()),
+          ));
+          await _pumpUntil(tester,
+              () => find.text('Soft Glow').evaluate().isNotEmpty);
+
+          // First body-category cell. Before the fix the node read
+          // "Soft Glow, 0 Sparks\nSoft Glow\nFree".
+          final node = _nodeWithLabel(tester, 'Soft Glow, 0 Sparks');
+          expect(node.flagsCollection.isButton, isTrue);
+          expect(node.getSemanticsData().hasAction(SemanticsAction.tap),
+              isTrue,
+              reason: 'excluding a dresser cell must not cost it its tap '
+                  'action');
+        });
+      } finally {
+        RecoveryPetService.bindDatabase(previousDb);
+        try {
+          await db.close();
+        } catch (_) {}
+      }
+    });
+
+    testWidgets('sobriety milestone announces state once', (tester) async {
+      TestWidgetsFlutterBinding.ensureInitialized();
+      SharedPreferences.setMockInitialValues({});
+      final db = RecoveryDatabase.forTesting(
+          NativeDatabase.memory() as QueryExecutor);
+      final previousDb = RecoveryPetService.database;
+      RecoveryPetService.bindDatabase(db);
+      try {
+        await db.addCounter(Counter(
+          id: 'c1',
+          label: 'Alcohol',
+          startDateTime: DateTime.now()
+              .subtract(const Duration(days: 40))
+              .millisecondsSinceEpoch,
+          isActive: true,
+          dailyCost: 0,
+        ));
+        await _withSemantics(tester, () async {
+          await tester.pumpWidget(MaterialApp(
+            theme: AppColors.themeDataFor(
+                const ThemePreference(), Brightness.dark),
+            home: SobrietyCounterScreen(database: db),
+          ));
+          await _pumpUntil(
+              tester, () => find.text('Alcohol').evaluate().isNotEmpty);
+          await tester.tap(find.text('Alcohol'));
+          await _pumpUntil(
+              tester,
+              () => find.text('Your Body & Brain Are Healing')
+                  .evaluate()
+                  .isNotEmpty);
+
+          // 40 days in, the 30-day alcohol milestone is reached. Before the
+          // fix the node read "30 day milestone, Liver fat drops measurably;
+          // clearer mood regulation, reached. 30d • Liver fat drops
+          // measurably; clearer mood regulation".
+          _nodeWithLabel(tester,
+              '30 day milestone, Liver fat drops measurably; clearer mood regulation, reached');
+        });
+      } finally {
+        RecoveryPetService.bindDatabase(previousDb);
+        try {
+          await db.close();
+        } catch (_) {}
+      }
+    });
+
+    testWidgets('reflection mood buttons announce each mood once',
+        (tester) async {
+      TestWidgetsFlutterBinding.ensureInitialized();
+      FlutterSecureStoragePlatform.instance =
+          TestFlutterSecureStoragePlatform({});
+      JournalCryptoService.lockSession();
+      final masterKey =
+          Uint8List.fromList(List<int>.generate(32, (i) => i + 10));
+      const storage = FlutterSecureStorage();
+      await storage.write(
+          key: 'journal_master_key_v1', value: base64Encode(masterKey));
+      final db = RecoveryDatabase.forTesting(NativeDatabase.memory());
+      try {
+        await _withSemantics(tester, () async {
+          await tester.pumpWidget(MaterialApp(
+            theme: AppColors.themeDataFor(
+                const ThemePreference(), Brightness.dark),
+            home: DailyReflectionScreen(database: db),
+          ));
+          await _pumpUntil(
+              tester, () => find.text('Okay').evaluate().isNotEmpty);
+
+          // Before the fix the node read "Okay\nOkay".
+          final node = _nodeWithLabel(tester, 'Okay');
+          expect(node.flagsCollection.isButton, isTrue);
+          expect(node.getSemanticsData().hasAction(SemanticsAction.tap),
+              isTrue,
+              reason: 'excluding a mood button must not cost it its tap '
+                  'action');
+        });
+      } finally {
+        JournalCryptoService.lockSession();
+        await db.close();
+      }
+    });
+
+    testWidgets('library links announce title and subtitle once',
+        (tester) async {
+      TestWidgetsFlutterBinding.ensureInitialized();
+      SharedPreferences.setMockInitialValues({});
+      await _withSemantics(tester, () async {
+        await tester.pumpWidget(MaterialApp(
+          theme:
+              AppColors.themeDataFor(const ThemePreference(), Brightness.dark),
+          home: const LiteratureLibraryScreen(),
+        ));
+        await _pumpUntil(tester,
+            () => find.text('MN Resource Directory').evaluate().isNotEmpty);
+
+        // Healthy link: no curated label, so the ListTile announces its own
+        // title + subtitle — once. The merged label joins them with a
+        // newline, the same shape the ToolCard tree dump showed.
+        final node = _nodeWithLabel(
+            tester, 'MN Resource Directory\nState-wide recovery resources');
+        expect(node.flagsCollection.isButton, isTrue);
+        expect(node.getSemanticsData().hasAction(SemanticsAction.tap), isTrue);
+
+        // The adapted fix matters here: the 988 row carries a nested call
+        // button, and excluding the whole link subtree would have dropped it
+        // from the tree. It must stay reachable.
+        final call = _nodeContaining(tester, 'Call 988');
+        expect(call.getSemanticsData().hasAction(SemanticsAction.tap), isTrue,
+            reason: 'the nested call button must survive the doubling fix');
+      });
     });
   });
 }

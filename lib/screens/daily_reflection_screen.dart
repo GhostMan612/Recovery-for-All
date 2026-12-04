@@ -369,6 +369,14 @@ class _DailyReflectionScreenState extends State<DailyReflectionScreen> with Widg
                   mainAxisAlignment: MainAxisAlignment.spaceBetween,
                   children: List.generate(5, (index) {
                     final isSelected = _selectedMood == index;
+                    // UI/UX 6, ToolCard pattern: the Semantics below repeats
+                    // this closure, because excluding the InkWell drops its
+                    // tap action. One named closure so the two cannot drift.
+                    void selectMood() {
+                      setState(() {
+                        _selectedMood = index;
+                      });
+                    }
                     return Expanded(
                       child: Padding(
                         padding: const EdgeInsets.symmetric(horizontal: 3),
@@ -376,13 +384,13 @@ class _DailyReflectionScreenState extends State<DailyReflectionScreen> with Widg
                           button: true,
                           selected: isSelected,
                           label: _moodLabels[index],
+                          // The cell below repeats the mood label, so without
+                          // this the label is read twice.
+                          excludeSemantics: true,
+                          onTap: selectMood,
                           child: InkWell(
                             borderRadius: BorderRadius.circular(12),
-                            onTap: () {
-                              setState(() {
-                                _selectedMood = index;
-                              });
-                            },
+                            onTap: selectMood,
                             child: Container(
                               constraints: const BoxConstraints(minHeight: 56),
                               padding: const EdgeInsets.symmetric(
