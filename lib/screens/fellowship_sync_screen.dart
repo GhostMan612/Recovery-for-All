@@ -262,10 +262,29 @@ class _FellowshipSyncScreenState extends State<FellowshipSyncScreen> {
       // not carry a valid signature over BOTH nonces never reaches the reward
       // path. `tools/verify_invariants.py` invariant 13 fails the build if the
       // grant is ever hoisted above this line.
+      //
+      // In `offering` BOTH legs are reachable. Both devices start in
+      // `offering`, so the first scan of any pairing is an `offer` — the
+      // device that scans first becomes the invitee. An offer carries
+      // `echo: ''`: there is nothing to echo yet, so it is verified with
+      // `expectedNonce: null`. Verifying it as an `answer` against our own
+      // nonce could never succeed, which is why no device could ever produce
+      // an `answer` and no handshake could ever complete. The role peek only
+      // ROUTES the check; the signature is still verified below, before
+      // anything is rewarded.
+      var roleToAccept = expected;
+      String? nonceToExpect = _myNonce;
+      if (_stage == ExchangeStage.offering) {
+        final peeked = AttestationPayload.tryDecode(raw);
+        if (peeked?.role == AttestationRole.offer) {
+          roleToAccept = AttestationRole.offer;
+          nonceToExpect = null;
+        }
+      }
       final result = await FellowshipAttestationService.verify(
         raw,
-        requiredRole: expected,
-        expectedNonce: _myNonce,
+        requiredRole: roleToAccept,
+        expectedNonce: nonceToExpect,
       );
 
       if (!result.verified) {
@@ -283,6 +302,34 @@ class _FellowshipSyncScreenState extends State<FellowshipSyncScreen> {
       }
 
       _lastPeerNonce = peer.nonce;
+
+      if (roleToAccept == AttestationRole.offer) {
+        // We are the INVITEE. The peer's offer is genuine, so we answer it:
+        // sign our own nonce echoing theirs, show the answer, and wait for
+        // their confirmation. No reward is granted here — that waits until we
+        // scan their `confirm`, in the branch below. `_refreshPayload` /
+        // `_resignCurrent` already re-sign this same answer on refresh, and
+        // `_instruction` already says what to do next.
+        final answer = await _sign(
+          AttestationRole.answer,
+          _myNonce,
+          echo: peer.nonce,
+        );
+        if (!mounted) return;
+        setState(() {
+          _peerAlias = safeAlias;
+          _peerFingerprint =
+              FellowshipAttestationService.shortFingerprint(peer.publicKeyB64);
+          _payload = answer;
+          _payloadTime = DateTime.now();
+          _stage = ExchangeStage.answered;
+        });
+        // The camera was stopped at the top of this handler. Restart it: the
+        // exchange is not over, and the confirmation on the peer's screen
+        // still needs scanning.
+        unawaited(_scannerController?.start());
+        return;
+      }
 
       if (expected == AttestationRole.answer) {
         // We are the INVITER. The peer signed a nonce that only a scan of our
@@ -764,6 +811,13 @@ class _FellowshipSyncScreenState extends State<FellowshipSyncScreen> {
 
   Widget _buildScanTab() {
     final expected = _expectedRole;
+    // In `offering` the next scan may be either leg: an `answer` to our own
+    // offer (we are the inviter) or an `offer` (we become the invitee).
+    final scanningFor = _stage == ExchangeStage.offering
+        ? 'an offer or answer'
+        : expected == null
+            ? null
+            : 'a ${expected.wire}';
     return Stack(
       children: [
         MobileScanner(
@@ -809,9 +863,9 @@ class _FellowshipSyncScreenState extends State<FellowshipSyncScreen> {
                 const SizedBox(width: 10),
                 Expanded(
                   child: Text(
-                    expected == null
+                    scanningFor == null
                         ? 'This pairing is complete. Switch to My Code and tap refresh to begin another.'
-                        : 'Scanning for a ${expected.wire} code. '
+                        : 'Scanning for $scanningFor code. '
                             'Awards +50 XP once both signatures check out · '
                             '24h cooldown per peer key.',
                     style: TextStyle(
