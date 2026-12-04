@@ -11,8 +11,9 @@
 // the real service cancel path (isCancelled checked per chunk, partial
 // `.tmp` deleted, client closed) is exercised end to end without a
 // network round-trip. `package:http` builds its client from `HttpClient()`,
-// which consults [HttpOverrides.global], so the fake below is the seam the
-// service already has — no service change was needed for the test either.
+// which consults `HttpOverrides.current` (zone override, falling back to
+// the process-wide global), so the fake below is the seam the service
+// already has — no service change was needed for the test either.
 
 import 'dart:async';
 import 'dart:io';
@@ -230,7 +231,9 @@ void main() {
   /// test. The download is 3 chunks of [chunkSize]; the test releases them
   /// one at a time around the Cancel tap.
   void installFakeDownload({required int chunkSize}) {
-    final previous = HttpOverrides.global;
+    // `global` is write-only; `current` is the read side (zone override,
+    // falling back to the process-wide global).
+    final previous = HttpOverrides.current;
     HttpOverrides.global = _FakeHttpOverrides(
       _FakeHttpClient(
         _FakeHttpClientResponse(chunks, totalBytes: chunkSize * 3),
