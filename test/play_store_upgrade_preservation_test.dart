@@ -19,7 +19,7 @@ import 'package:recovery_for_all/services/community_feed_service.dart';
 import 'package:recovery_for_all/services/journal_crypto_service.dart';
 import 'package:recovery_for_all/services/recovery_pet_service.dart';
 
-/// Prepares a database populated with realistic user data at schema version [fromVersion] (12 or 13).
+/// Prepares a database populated with realistic user data at schema version [fromVersion] (12, 13, 14, 15, or 16).
 ///
 /// This models the exact state of an active Play Store user prior to the update:
 /// - Real encrypted journal entries (AES-256-GCM under Master Key, and legacy Base64)
@@ -37,7 +37,7 @@ Future<File> _seedPopulatedPlayStoreDb({
   required String journalPlaintextAes,
   required String journalPlaintextLegacy,
 }) async {
-  assert(fromVersion == 12 || fromVersion == 13);
+  assert(fromVersion >= 12 && fromVersion <= 16);
   final dir = await Directory.systemTemp.createTemp('rf_playstore_upgrade_');
   final file = File('${dir.path}${Platform.pathSeparator}recovery_companion_secure.db');
 
@@ -60,6 +60,8 @@ Future<File> _seedPopulatedPlayStoreDb({
   await seed.customStatement('SELECT 1');
 
   // --- Roll back to fromVersion ---
+  // Each version's additions are dropped only when the source predates them,
+  // so a v14/v15/v16 install keeps exactly the tables it shipped with.
   // Drop v17 additions:
   await seed.customStatement('DROP INDEX IF EXISTS idx_sync_outbox_owner_seq');
   await seed.customStatement('DROP TABLE IF EXISTS sync_outbox_entries');
@@ -67,23 +69,29 @@ Future<File> _seedPopulatedPlayStoreDb({
   await seed
       .customStatement('ALTER TABLE journal_entries DROP COLUMN labels_encrypted');
 
-  // Drop v16 additions:
-  await seed.customStatement('DROP INDEX IF EXISTS idx_lapse_counter_ts');
-  await seed.customStatement('DROP INDEX IF EXISTS idx_craving_ts');
-  await seed.customStatement('DROP TABLE IF EXISTS metaprogression_states');
-  await seed.customStatement('DROP TABLE IF EXISTS encrypted_worksheets');
-  await seed.customStatement('DROP TABLE IF EXISTS counter_lapses');
-  await seed.customStatement('DROP TABLE IF EXISTS craving_logs');
+  if (fromVersion < 16) {
+    // Drop v16 additions:
+    await seed.customStatement('DROP INDEX IF EXISTS idx_lapse_counter_ts');
+    await seed.customStatement('DROP INDEX IF EXISTS idx_craving_ts');
+    await seed.customStatement('DROP TABLE IF EXISTS metaprogression_states');
+    await seed.customStatement('DROP TABLE IF EXISTS encrypted_worksheets');
+    await seed.customStatement('DROP TABLE IF EXISTS counter_lapses');
+    await seed.customStatement('DROP TABLE IF EXISTS craving_logs');
+  }
 
-  // Drop v15 additions:
-  await seed.customStatement('DROP INDEX IF EXISTS idx_circle_outbox_status');
-  await seed.customStatement('DROP TABLE IF EXISTS circle_outbox_entries');
+  if (fromVersion < 15) {
+    // Drop v15 additions:
+    await seed.customStatement('DROP INDEX IF EXISTS idx_circle_outbox_status');
+    await seed.customStatement('DROP TABLE IF EXISTS circle_outbox_entries');
+  }
 
-  // Drop v14 additions:
-  await seed.customStatement('DROP TABLE IF EXISTS raid_victory_receipts');
-  await seed.customStatement('DROP TABLE IF EXISTS raid_damage_receipts');
-  await seed.customStatement('DROP TABLE IF EXISTS reward_receipts');
-  await seed.customStatement('DROP TABLE IF EXISTS recovery_actions');
+  if (fromVersion < 14) {
+    // Drop v14 additions:
+    await seed.customStatement('DROP TABLE IF EXISTS raid_victory_receipts');
+    await seed.customStatement('DROP TABLE IF EXISTS raid_damage_receipts');
+    await seed.customStatement('DROP TABLE IF EXISTS reward_receipts');
+    await seed.customStatement('DROP TABLE IF EXISTS recovery_actions');
+  }
 
   if (fromVersion == 12) {
     // Drop v13 additions:
@@ -170,7 +178,55 @@ Future<File> _seedPopulatedPlayStoreDb({
     );
   }
 
-  // 8. Constellation Points
+  // 8. Rows in the source version's own new tables. A v14 install already
+  // has a reward ledger, a v15 install already has a queued circle outbox
+  // entry, and a v16 install already has craving logs, lapses, worksheets
+  // and metaprogression state — the upgrade must carry them across, not
+  // recreate their tables empty.
+  if (fromVersion >= 14) {
+    await seed.customStatement(
+      "INSERT INTO recovery_actions (event_id, action_type, created_at_utc_ms, origin, proof_tier) "
+      "VALUES ('act-ps-1', 'journal', 1700000000000, 'journal_screen', 'verified')",
+    );
+    await seed.customStatement(
+      "INSERT INTO reward_receipts (event_id, xp, sparks, status, awarded_at) "
+      "VALUES ('act-ps-1', 10, 5, 'granted', 1700000001000)",
+    );
+    await seed.customStatement(
+      "INSERT INTO raid_damage_receipts (raid_id, event_id, damage, applied_at) "
+      "VALUES ('raid-ps-1', 'act-ps-1', 25, 1700000002000)",
+    );
+    await seed.customStatement(
+      "INSERT INTO raid_victory_receipts (raid_id, victory_xp, awarded_at) "
+      "VALUES ('raid-ps-1', 100, 1700000003000)",
+    );
+  }
+  if (fromVersion >= 15) {
+    await seed.customStatement(
+      "INSERT INTO circle_outbox_entries (outbox_id, event_type, payload_json, status, created_at_utc_ms) "
+      "VALUES ('ob-ps-1', 'feed_post', '{\"id\":\"post-1\"}', 'pending', 1700000004000)",
+    );
+  }
+  if (fromVersion >= 16) {
+    await seed.customStatement(
+      "INSERT INTO craving_logs (id, created_at_utc_ms, substance, intensity_before, intensity_after, halt_flags_json, coping_tool, surf_seconds, note_encrypted) "
+      "VALUES ('crave-ps-1', 1700000005000, 'Alcohol', 7, 3, '[\"Tired\"]', 'Urge Surfing', 180, 'ENC2_test')",
+    );
+    await seed.customStatement(
+      "INSERT INTO counter_lapses (id, counter_id, label, prior_start_ms, lapse_ms, prior_days) "
+      "VALUES ('lapse-ps-1', 'c-alcohol', 'Alcohol Sobriety', 1680000000000, 1690000000000, 115)",
+    );
+    await seed.customStatement(
+      "INSERT INTO encrypted_worksheets (id, category, completed, updated_at_ms, payload_encrypted) "
+      "VALUES ('ws-ps-1', 'coping', 0, 1700000006000, 'ENC2_ws')",
+    );
+    await seed.customStatement(
+      "INSERT INTO metaprogression_states (id, unlocked_relics_json, active_loadout_json, quest_states_json, weekly_arc_json, stats_json, updated_at_ms) "
+      "VALUES ('meta-ps-1', '[\"relic-1\"]', '[]', '{}', '{}', '{}', 1700000007000)",
+    );
+  }
+
+  // 9. Constellation Points
   await seed.customStatement(
     "INSERT INTO constellation_points (id, title, category, timestamp, position_x, position_y) "
     "VALUES ('cp-1', 'Accepted Step 1', 'step', 1690000005000, 0.42, 0.78)",
@@ -199,7 +255,7 @@ void main() {
     await JournalCryptoService.setPin(pinCode);
   });
 
-  for (final sourceVersion in [13, 12]) {
+  for (final sourceVersion in [12, 13, 14, 15, 16]) {
     group('Play Store Upgrade: v$sourceVersion -> v17 Production User Data Preservation', () {
       late File dbFile;
       late RecoveryDatabase db;
@@ -235,19 +291,27 @@ void main() {
       });
 
       test('v14, v15, v16, and v17 tables and indexes are created without error', () async {
-        for (final table in const [
-          'recovery_actions',
-          'reward_receipts',
-          'raid_damage_receipts',
-          'raid_victory_receipts',
-          'circle_outbox_entries',
-          'craving_logs',
-          'counter_lapses',
-          'encrypted_worksheets',
-          'metaprogression_states',
-        ]) {
-          final countRow = await db.customSelect('SELECT COUNT(*) AS c FROM $table').getSingle();
-          expect(countRow.read<int>('c'), 0, reason: '$table should be present and initialized');
+        // Tables the source version already shipped with hold the one seeded
+        // row each; tables the migration creates hold none. Expecting 0
+        // everywhere would fail the v14/v15/v16 sources for the wrong reason.
+        final expectedCounts = <String, int>{
+          'recovery_actions': sourceVersion >= 14 ? 1 : 0,
+          'reward_receipts': sourceVersion >= 14 ? 1 : 0,
+          'raid_damage_receipts': sourceVersion >= 14 ? 1 : 0,
+          'raid_victory_receipts': sourceVersion >= 14 ? 1 : 0,
+          'circle_outbox_entries': sourceVersion >= 15 ? 1 : 0,
+          'craving_logs': sourceVersion >= 16 ? 1 : 0,
+          'counter_lapses': sourceVersion >= 16 ? 1 : 0,
+          'encrypted_worksheets': sourceVersion >= 16 ? 1 : 0,
+          'metaprogression_states': sourceVersion >= 16 ? 1 : 0,
+          // v17 objects are always created by the migration, never seeded.
+          'sync_outbox_entries': 0,
+          'support_tickets': 0,
+        };
+        for (final entry in expectedCounts.entries) {
+          final countRow = await db.customSelect('SELECT COUNT(*) AS c FROM ${entry.key}').getSingle();
+          expect(countRow.read<int>('c'), entry.value,
+              reason: '${entry.key} should hold ${entry.value} row(s) after a v$sourceVersion -> v17 upgrade');
         }
 
         final indexes = await db.customSelect("SELECT name FROM sqlite_master WHERE type='index'").get();
@@ -256,6 +320,67 @@ void main() {
         expect(indexNames, contains('idx_sync_peer_ts'));
         expect(indexNames, contains('idx_craving_ts'));
         expect(indexNames, contains('idx_lapse_counter_ts'));
+        expect(indexNames, contains('idx_sync_outbox_owner_seq'));
+
+        final journalCols = await db
+            .customSelect("SELECT name FROM pragma_table_info('journal_entries')")
+            .get();
+        expect(journalCols.map((r) => r.read<String>('name')).toSet(),
+            contains('labels_encrypted'));
+      });
+
+      test('DATA PRESERVATION: rows seeded in the source version\'s own new tables survive the upgrade', () async {
+        Future<int> countRows(String table) async {
+          final r = await db
+              .customSelect('SELECT COUNT(*) AS n FROM $table')
+              .getSingle();
+          return r.read<int>('n');
+        }
+
+        if (sourceVersion >= 14) {
+          expect(await countRows('recovery_actions'), 1);
+          expect(await countRows('reward_receipts'), 1);
+          expect(await countRows('raid_damage_receipts'), 1);
+          expect(await countRows('raid_victory_receipts'), 1);
+          final receipt = await db
+              .customSelect(
+                'SELECT xp, sparks, status FROM reward_receipts WHERE event_id = "act-ps-1"',
+              )
+              .getSingle();
+          expect(receipt.read<int>('xp'), 10);
+          expect(receipt.read<int>('sparks'), 5);
+          expect(receipt.read<String>('status'), 'granted');
+        }
+        if (sourceVersion >= 15) {
+          expect(await countRows('circle_outbox_entries'), 1);
+          final outbox = await db
+              .customSelect(
+                'SELECT event_type, status FROM circle_outbox_entries WHERE outbox_id = "ob-ps-1"',
+              )
+              .getSingle();
+          expect(outbox.read<String>('event_type'), 'feed_post');
+          expect(outbox.read<String>('status'), 'pending');
+        }
+        if (sourceVersion >= 16) {
+          expect(await countRows('craving_logs'), 1);
+          expect(await countRows('counter_lapses'), 1);
+          expect(await countRows('encrypted_worksheets'), 1);
+          expect(await countRows('metaprogression_states'), 1);
+          final craving = await db
+              .customSelect(
+                'SELECT substance, intensity_before FROM craving_logs WHERE id = "crave-ps-1"',
+              )
+              .getSingle();
+          expect(craving.read<String>('substance'), 'Alcohol');
+          expect(craving.read<int>('intensity_before'), 7);
+          final lapse = await db
+              .customSelect(
+                'SELECT label, prior_days FROM counter_lapses WHERE id = "lapse-ps-1"',
+              )
+              .getSingle();
+          expect(lapse.read<String>('label'), 'Alcohol Sobriety');
+          expect(lapse.read<int>('prior_days'), 115);
+        }
       });
 
       test('DATA PRESERVATION: encrypted journals survive and decrypt accurately', () async {
@@ -379,12 +504,22 @@ void main() {
       });
 
       test('SAFETY: no historical reward reissuance during upgrade', () async {
-        // RecoveryActions and RewardReceipts must start clean — no backfill fabrication
+        // RecoveryActions and RewardReceipts must start clean — no backfill fabrication.
+        // From a v14+ source they already hold the user's own seeded rows, so
+        // "clean" there means exactly those rows and nothing fabricated
+        // alongside them.
         final actions = await (db.select(db.recoveryActions)).get();
-        expect(actions, isEmpty);
+        expect(actions, hasLength(sourceVersion >= 14 ? 1 : 0));
+        if (sourceVersion >= 14) {
+          expect(actions.single.eventId, 'act-ps-1');
+        }
 
         final receipts = await (db.select(db.rewardReceipts)).get();
-        expect(receipts, isEmpty);
+        expect(receipts, hasLength(sourceVersion >= 14 ? 1 : 0));
+        if (sourceVersion >= 14) {
+          expect(receipts.single.eventId, 'act-ps-1');
+          expect(receipts.single.sparks, 5);
+        }
 
         // Pet progression balance is authoritative and unchanged
         final pet = await db.getPet('active_pet');

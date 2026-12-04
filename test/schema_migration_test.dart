@@ -26,8 +26,11 @@
 // the v13 block, these DROPs stop matching and the test fails loudly rather
 // than passing against a fiction.
 //
-// This also means v12 is the correct thing to test. v13 is the version that just
-// shipped, so v12 is what essentially every real install is sitting on right now.
+// This also means v12 is the correct thing to test alongside the newer
+// sources below: v17 is the version that just shipped, and v12 is what a
+// large share of real installs are still sitting on, so the v12 group is the
+// path most users take. The v14, v15 and v16 groups cover the installs that
+// shipped after v12, one source version each.
 
 import 'dart:io';
 
@@ -136,7 +139,7 @@ Future<File> _seedPopulatedV12() async {
 
 /// Builds a database that is byte-for-byte **v1** with realistic rows in it.
 ///
-/// This is the exact inverse of all twelve `if (from < N)` blocks, applied in
+/// This is the exact inverse of all sixteen `if (from < N)` blocks, applied in
 /// reverse dependency order:
 ///
 ///   DROP INDEX  every one of the eight (v12 adds seven, v13 adds one)
@@ -151,7 +154,7 @@ Future<File> _seedPopulatedV12() async {
 ///                 counters.daily_cost       (v8)
 ///
 /// What is left is the v1 schema: profiles, counters, journal_entries and
-/// constellation_points. If a thirteenth block is added without updating this
+/// constellation_points. If a seventeenth block is added without updating this
 /// function, the test stops exercising v1 and the DROPs stop being an inverse —
 /// which is the same "second source of truth" trap the v12 seeder avoids, one
 /// level up.
@@ -265,6 +268,163 @@ Future<File> _seedPopulatedV1() async {
   return file;
 }
 
+/// Builds a database that is byte-for-byte **v14** with realistic rows in the
+/// tables the v14 block created, and hands back the file.
+///
+/// Exact inverse of the v17, v16 and v15 blocks in recovery_database.dart:
+/// the v14 tables (`recovery_actions`, `reward_receipts`,
+/// `raid_damage_receipts`, `raid_victory_receipts`) stay, everything newer is
+/// dropped. The caller reopens it with [RecoveryDatabase], which runs the
+/// real `onUpgrade(14 -> 17)`.
+Future<File> seedPopulatedV14() async {
+  final dir = await Directory.systemTemp.createTemp('rf_migration_v14_');
+  final file = File('${dir.path}${Platform.pathSeparator}recovery.db');
+  final seed = RecoveryDatabase.forTesting(
+      NativeDatabase(file) as QueryExecutor);
+  var seedClosed = false;
+  addTearDown(() async {
+    if (!seedClosed) {
+      try {
+        await seed.close();
+      } on Object {
+        // Already failing; a close error must not mask the real one.
+      }
+    }
+    if (dir.existsSync()) {
+      try {
+        dir.deleteSync(recursive: true);
+      } on FileSystemException {
+        // Windows can hold a handle briefly; a leaked temp dir is not a test
+        // failure and must never turn a green test red.
+      }
+    }
+  });
+
+  await seed.customStatement('SELECT 1');
+  // Inverse of the v17 block.
+  await seed.customStatement('DROP INDEX IF EXISTS idx_sync_outbox_owner_seq');
+  await seed.customStatement('DROP TABLE IF EXISTS sync_outbox_entries');
+  await seed.customStatement('DROP TABLE IF EXISTS support_tickets');
+  await seed
+      .customStatement('ALTER TABLE journal_entries DROP COLUMN labels_encrypted');
+  // Inverse of the v16 block.
+  await seed.customStatement('DROP INDEX IF EXISTS idx_craving_ts');
+  await seed.customStatement('DROP INDEX IF EXISTS idx_lapse_counter_ts');
+  await seed.customStatement('DROP TABLE IF EXISTS craving_logs');
+  await seed.customStatement('DROP TABLE IF EXISTS counter_lapses');
+  await seed.customStatement('DROP TABLE IF EXISTS encrypted_worksheets');
+  await seed.customStatement('DROP TABLE IF EXISTS metaprogression_states');
+  // Inverse of the v15 block.
+  await seed.customStatement('DROP INDEX IF EXISTS idx_circle_outbox_status');
+  await seed.customStatement('DROP TABLE IF EXISTS circle_outbox_entries');
+
+  // One row in each v14 table: a committed action, its reward receipt, and
+  // the raid receipts that reference it. If the v15/v16/v17 hops dropped or
+  // rewrote any of these, the reward ledger would silently re-issue.
+  await seed.customStatement(
+    "INSERT INTO recovery_actions (event_id, action_type, created_at_utc_ms, origin, proof_tier) "
+    "VALUES ('act-1', 'journal', 1700000000000, 'journal_screen', 'verified')",
+  );
+  await seed.customStatement(
+    "INSERT INTO reward_receipts (event_id, xp, sparks, status, awarded_at) "
+    "VALUES ('act-1', 10, 5, 'granted', 1700000001000)",
+  );
+  await seed.customStatement(
+    "INSERT INTO raid_damage_receipts (raid_id, event_id, damage, applied_at) "
+    "VALUES ('raid-1', 'act-1', 25, 1700000002000)",
+  );
+  await seed.customStatement(
+    "INSERT INTO raid_victory_receipts (raid_id, victory_xp, awarded_at) "
+    "VALUES ('raid-1', 100, 1700000003000)",
+  );
+  await seed.customStatement(
+    "INSERT INTO journal_entries (id, timestamp, mood_rating, content_encrypted) "
+    "VALUES ('j-1', 1690000001000, 3, 'CIPHER-TEXT-THAT-MUST-NOT-BE-TOUCHED')",
+  );
+  await seed.customStatement('PRAGMA user_version = 14');
+  seedClosed = true;
+  await seed.close();
+  return file;
+}
+
+/// Builds a database that is byte-for-byte **v15** with realistic rows in the
+/// tables the v14 and v15 blocks created.
+///
+/// Exact inverse of the v17 and v16 blocks; the v14 rows are seeded exactly
+/// as in [seedPopulatedV14] plus one `circle_outbox_entries` row, so the v15
+/// group proves the v14 rows survive the v16/v17 hops AND the v15 row survives
+/// the v16/v17 hops.
+Future<File> seedPopulatedV15() async {
+  final dir = await Directory.systemTemp.createTemp('rf_migration_v15_');
+  final file = File('${dir.path}${Platform.pathSeparator}recovery.db');
+  final seed = RecoveryDatabase.forTesting(
+      NativeDatabase(file) as QueryExecutor);
+  var seedClosed = false;
+  addTearDown(() async {
+    if (!seedClosed) {
+      try {
+        await seed.close();
+      } on Object {
+        // Already failing; a close error must not mask the real one.
+      }
+    }
+    if (dir.existsSync()) {
+      try {
+        dir.deleteSync(recursive: true);
+      } on FileSystemException {
+        // Windows can hold a handle briefly; a leaked temp dir is not a test
+        // failure and must never turn a green test red.
+      }
+    }
+  });
+
+  await seed.customStatement('SELECT 1');
+  // Inverse of the v17 block.
+  await seed.customStatement('DROP INDEX IF EXISTS idx_sync_outbox_owner_seq');
+  await seed.customStatement('DROP TABLE IF EXISTS sync_outbox_entries');
+  await seed.customStatement('DROP TABLE IF EXISTS support_tickets');
+  await seed
+      .customStatement('ALTER TABLE journal_entries DROP COLUMN labels_encrypted');
+  // Inverse of the v16 block.
+  await seed.customStatement('DROP INDEX IF EXISTS idx_craving_ts');
+  await seed.customStatement('DROP INDEX IF EXISTS idx_lapse_counter_ts');
+  await seed.customStatement('DROP TABLE IF EXISTS craving_logs');
+  await seed.customStatement('DROP TABLE IF EXISTS counter_lapses');
+  await seed.customStatement('DROP TABLE IF EXISTS encrypted_worksheets');
+  await seed.customStatement('DROP TABLE IF EXISTS metaprogression_states');
+
+  await seed.customStatement(
+    "INSERT INTO recovery_actions (event_id, action_type, created_at_utc_ms, origin, proof_tier) "
+    "VALUES ('act-1', 'journal', 1700000000000, 'journal_screen', 'verified')",
+  );
+  await seed.customStatement(
+    "INSERT INTO reward_receipts (event_id, xp, sparks, status, awarded_at) "
+    "VALUES ('act-1', 10, 5, 'granted', 1700000001000)",
+  );
+  await seed.customStatement(
+    "INSERT INTO raid_damage_receipts (raid_id, event_id, damage, applied_at) "
+    "VALUES ('raid-1', 'act-1', 25, 1700000002000)",
+  );
+  await seed.customStatement(
+    "INSERT INTO raid_victory_receipts (raid_id, victory_xp, awarded_at) "
+    "VALUES ('raid-1', 100, 1700000003000)",
+  );
+  // One pending circle outbox entry: a feed post queued for sync. If the
+  // v16/v17 hops dropped it, a user's queued share would vanish silently.
+  await seed.customStatement(
+    "INSERT INTO circle_outbox_entries (outbox_id, event_type, payload_json, status, created_at_utc_ms) "
+    "VALUES ('ob-1', 'feed_post', '{\"id\":\"post-1\"}', 'pending', 1700000004000)",
+  );
+  await seed.customStatement(
+    "INSERT INTO journal_entries (id, timestamp, mood_rating, content_encrypted) "
+    "VALUES ('j-1', 1690000001000, 3, 'CIPHER-TEXT-THAT-MUST-NOT-BE-TOUCHED')",
+  );
+  await seed.customStatement('PRAGMA user_version = 15');
+  seedClosed = true;
+  await seed.close();
+  return file;
+}
+
 Future<Set<String>> _indexesOn(RecoveryDatabase db, String table) async {
   final rows = await db
       .customSelect(
@@ -314,12 +474,273 @@ Future<File> seedPopulatedV16() async {
     "INSERT INTO journal_entries (id, timestamp, mood_rating, content_encrypted) "
     "VALUES ('j-1', 1690000001000, 3, 'CIPHER-TEXT-THAT-MUST-NOT-BE-TOUCHED')",
   );
+  // One row in each v16 table. A craving log, a counter lapse, an encrypted
+  // worksheet and a metaprogression state are all user history the v17 hop
+  // must carry across untouched; before this, the v16 group seeded only the
+  // journal row, so a v17 block that dropped any of these four tables would
+  // still have passed.
+  await seed.customStatement(
+    "INSERT INTO craving_logs (id, created_at_utc_ms, substance, intensity_before, intensity_after, halt_flags_json, coping_tool, surf_seconds, note_encrypted) "
+    "VALUES ('crave-1', 1700000000000, 'Alcohol', 7, 3, '[\"Tired\"]', 'Urge Surfing', 180, 'ENC2_test')",
+  );
+  await seed.customStatement(
+    "INSERT INTO counter_lapses (id, counter_id, label, prior_start_ms, lapse_ms, prior_days) "
+    "VALUES ('lapse-1', 'c-1', 'Clean Time', 1680000000000, 1690000000000, 115)",
+  );
+  await seed.customStatement(
+    "INSERT INTO encrypted_worksheets (id, category, completed, updated_at_ms, payload_encrypted) "
+    "VALUES ('ws-1', 'coping', 0, 1700000003000, 'ENC2_ws')",
+  );
+  await seed.customStatement(
+    "INSERT INTO metaprogression_states (id, unlocked_relics_json, active_loadout_json, quest_states_json, weekly_arc_json, stats_json, updated_at_ms) "
+    "VALUES ('meta-1', '[\"relic-1\"]', '[]', '{}', '{}', '{}', 1700000004000)",
+  );
   await seed.customStatement('PRAGMA user_version = 16');
   seedClosed = true;
   await seed.close();
   return file;
 }
 
+group('v14 -> v17 migration on a populated database', () {
+  late File file;
+  late RecoveryDatabase db;
+
+  setUp(() async {
+    file = await seedPopulatedV14();
+    db = RecoveryDatabase.forTesting(NativeDatabase(file) as QueryExecutor);
+    await db.customStatement('SELECT 1');
+  });
+
+  tearDown(() async {
+    await db.close();
+  });
+
+  Future<int> countRows(String table) async {
+    final r = await db
+        .customSelect('SELECT COUNT(*) AS n FROM $table')
+        .getSingle();
+    return r.read<int>('n');
+  }
+
+  test('lands on schema version 17', () async {
+    final v = await db.customSelect('PRAGMA user_version').getSingle();
+    expect(v.data['user_version'], 17);
+  });
+
+  test('seeded v14 rows survive the v15, v16 and v17 hops', () async {
+    expect(await countRows('recovery_actions'), 1);
+    expect(await countRows('reward_receipts'), 1);
+    expect(await countRows('raid_damage_receipts'), 1);
+    expect(await countRows('raid_victory_receipts'), 1);
+
+    final action = await db
+        .customSelect(
+          'SELECT action_type, origin, proof_tier FROM recovery_actions WHERE event_id = "act-1"',
+        )
+        .getSingle();
+    expect(action.read<String>('action_type'), 'journal');
+    expect(action.read<String>('origin'), 'journal_screen');
+    expect(action.read<String>('proof_tier'), 'verified');
+
+    final receipt = await db
+        .customSelect(
+          'SELECT xp, sparks, status FROM reward_receipts WHERE event_id = "act-1"',
+        )
+        .getSingle();
+    expect(receipt.read<int>('xp'), 10);
+    expect(receipt.read<int>('sparks'), 5);
+    expect(receipt.read<String>('status'), 'granted');
+
+    final damage = await db
+        .customSelect(
+          'SELECT damage FROM raid_damage_receipts WHERE raid_id = "raid-1"',
+        )
+        .getSingle();
+    expect(damage.read<int>('damage'), 25);
+
+    final victory = await db
+        .customSelect(
+          'SELECT victory_xp FROM raid_victory_receipts WHERE raid_id = "raid-1"',
+        )
+        .getSingle();
+    expect(victory.read<int>('victory_xp'), 100);
+  });
+
+  test('journal ciphertext is byte-identical and labels come back null',
+      () async {
+    final row = await db.customSelect(
+      'SELECT content_encrypted, labels_encrypted FROM journal_entries WHERE id = "j-1"',
+    ).getSingle();
+    expect(row.data['content_encrypted'],
+        'CIPHER-TEXT-THAT-MUST-NOT-BE-TOUCHED');
+    expect(row.data['labels_encrypted'], isNull);
+  });
+
+  test('v17 tables exist and are writable afterwards', () async {
+    await db.into(db.supportTickets).insert(SupportTicketsCompanion.insert(
+          id: 't-1',
+          category: 'safety',
+          status: 'faq',
+          createdAtMs: 1,
+          updatedAtMs: 1,
+        ));
+    await db.into(db.syncOutboxEntries).insert(SyncOutboxEntriesCompanion.insert(
+          id: 'o-1',
+          ownerKeyHash: 'owner-1',
+          entityType: 'counter',
+          entityId: 'c-1',
+          deltaEncrypted: 'ENC2_test',
+          sequence: 1,
+          createdAtMs: 1,
+        ));
+    expect((await db.select(db.supportTickets).get()).single.id, 't-1');
+    expect((await db.select(db.syncOutboxEntries).get()).single.id, 'o-1');
+    expect(await _indexesOn(db, 'sync_outbox_entries'),
+        contains('idx_sync_outbox_owner_seq'));
+  });
+
+  test('re-opening an already-migrated database is a no-op', () async {
+    await db.close();
+    final reopened =
+        RecoveryDatabase.forTesting(NativeDatabase(file) as QueryExecutor);
+    addTearDown(() async {
+      await reopened.close();
+    });
+    await reopened.customStatement('SELECT 1');
+    final v = await reopened.customSelect('PRAGMA user_version').getSingle();
+    expect(v.data['user_version'], 17);
+    expect(
+        (await reopened
+                .customSelect('SELECT COUNT(*) AS n FROM recovery_actions')
+                .getSingle())
+            .read<int>('n'),
+        1,
+        reason: 'the v14 rows must still be there on the next cold start');
+  });
+});
+
+group('v15 -> v17 migration on a populated database', () {
+  late File file;
+  late RecoveryDatabase db;
+
+  setUp(() async {
+    file = await seedPopulatedV15();
+    db = RecoveryDatabase.forTesting(NativeDatabase(file) as QueryExecutor);
+    await db.customStatement('SELECT 1');
+  });
+
+  tearDown(() async {
+    await db.close();
+  });
+
+  Future<int> countRows(String table) async {
+    final r = await db
+        .customSelect('SELECT COUNT(*) AS n FROM $table')
+        .getSingle();
+    return r.read<int>('n');
+  }
+
+  test('lands on schema version 17', () async {
+    final v = await db.customSelect('PRAGMA user_version').getSingle();
+    expect(v.data['user_version'], 17);
+  });
+
+  test('seeded v14 rows survive the v16 and v17 hops', () async {
+    expect(await countRows('recovery_actions'), 1);
+    expect(await countRows('reward_receipts'), 1);
+    expect(await countRows('raid_damage_receipts'), 1);
+    expect(await countRows('raid_victory_receipts'), 1);
+    final receipt = await db
+        .customSelect(
+          'SELECT xp, sparks, status FROM reward_receipts WHERE event_id = "act-1"',
+        )
+        .getSingle();
+    expect(receipt.read<int>('xp'), 10);
+    expect(receipt.read<int>('sparks'), 5);
+    expect(receipt.read<String>('status'), 'granted');
+  });
+
+  test('seeded v15 circle outbox row survives the v16 and v17 hops',
+      () async {
+    expect(await countRows('circle_outbox_entries'), 1);
+    final row = await db
+        .customSelect(
+          'SELECT event_type, payload_json, status FROM circle_outbox_entries WHERE outbox_id = "ob-1"',
+        )
+        .getSingle();
+    expect(row.read<String>('event_type'), 'feed_post');
+    expect(row.read<String>('payload_json'), '{"id":"post-1"}');
+    expect(row.read<String>('status'), 'pending');
+    expect(await _indexesOn(db, 'circle_outbox_entries'),
+        contains('idx_circle_outbox_status'));
+  });
+
+  test('journal ciphertext is byte-identical and labels come back null',
+      () async {
+    final row = await db.customSelect(
+      'SELECT content_encrypted, labels_encrypted FROM journal_entries WHERE id = "j-1"',
+    ).getSingle();
+    expect(row.data['content_encrypted'],
+        'CIPHER-TEXT-THAT-MUST-NOT-BE-TOUCHED');
+    expect(row.data['labels_encrypted'], isNull);
+  });
+
+  test('v17 tables exist and are writable afterwards', () async {
+    await db.into(db.supportTickets).insert(SupportTicketsCompanion.insert(
+          id: 't-1',
+          category: 'safety',
+          status: 'faq',
+          createdAtMs: 1,
+          updatedAtMs: 1,
+        ));
+    await db.into(db.syncOutboxEntries).insert(SyncOutboxEntriesCompanion.insert(
+          id: 'o-1',
+          ownerKeyHash: 'owner-1',
+          entityType: 'counter',
+          entityId: 'c-1',
+          deltaEncrypted: 'ENC2_test',
+          sequence: 1,
+          createdAtMs: 1,
+        ));
+    expect((await db.select(db.supportTickets).get()).single.id, 't-1');
+    expect((await db.select(db.syncOutboxEntries).get()).single.id, 'o-1');
+    expect(await _indexesOn(db, 'sync_outbox_entries'),
+        contains('idx_sync_outbox_owner_seq'));
+  });
+
+  test('re-opening an already-migrated database is a no-op', () async {
+    await db.close();
+    final reopened =
+        RecoveryDatabase.forTesting(NativeDatabase(file) as QueryExecutor);
+    addTearDown(() async {
+      await reopened.close();
+    });
+    await reopened.customStatement('SELECT 1');
+    final v = await reopened.customSelect('PRAGMA user_version').getSingle();
+    expect(v.data['user_version'], 17);
+    expect(
+        (await reopened
+                .customSelect(
+                    'SELECT COUNT(*) AS n FROM circle_outbox_entries')
+                .getSingle())
+            .read<int>('n'),
+        1,
+        reason: 'the v15 outbox row must still be there on the next cold start');
+  });
+});
+
+// V17 RED-PROOF (recorded in code, not just in prose).
+//
+// SESSION_HANDOFF.md, 2026-11-29 entry: the v16 -> v17 migration test was
+// proven red by removing `createTable(supportTickets)` from the v17 block in
+// `lib/database/recovery_database.dart` — the test failed with
+// `no such table: support_tickets` — and the line was then restored. The same
+// law as the v13 red-proof in AGENTS.md (removing
+// `addColumn(peerKeyB64)` + `createIndex(idxSyncKeyTs)` turns the v12 group
+// red in 3 places): a migration test that has never been observed failing is
+// not evidence of anything. If the v17 block is ever edited, re-prove it the
+// same way — delete one v17 statement at a time and confirm a test in the
+// v14/v15/v16 groups above goes red before restoring it.
 group('v16 -> v17 migration on a populated database', () {
   late File file;
   late RecoveryDatabase db;
@@ -337,6 +758,57 @@ group('v16 -> v17 migration on a populated database', () {
   test('lands on schema version 17', () async {
     final v = await db.customSelect('PRAGMA user_version').getSingle();
     expect(v.data['user_version'], 17);
+  });
+
+  test('seeded v16 rows survive the v17 hop', () async {
+    Future<int> countRows(String table) async {
+      final r = await db
+          .customSelect('SELECT COUNT(*) AS n FROM $table')
+          .getSingle();
+      return r.read<int>('n');
+    }
+
+    expect(await countRows('craving_logs'), 1);
+    expect(await countRows('counter_lapses'), 1);
+    expect(await countRows('encrypted_worksheets'), 1);
+    expect(await countRows('metaprogression_states'), 1);
+
+    final craving = await db
+        .customSelect(
+          'SELECT substance, intensity_before, intensity_after, surf_seconds FROM craving_logs WHERE id = "crave-1"',
+        )
+        .getSingle();
+    expect(craving.read<String>('substance'), 'Alcohol');
+    expect(craving.read<int>('intensity_before'), 7);
+    expect(craving.read<int>('intensity_after'), 3);
+    expect(craving.read<int>('surf_seconds'), 180);
+
+    final lapse = await db
+        .customSelect(
+          'SELECT counter_id, prior_days FROM counter_lapses WHERE id = "lapse-1"',
+        )
+        .getSingle();
+    expect(lapse.read<String>('counter_id'), 'c-1');
+    expect(lapse.read<int>('prior_days'), 115);
+
+    final worksheet = await db
+        .customSelect(
+          'SELECT category, payload_encrypted FROM encrypted_worksheets WHERE id = "ws-1"',
+        )
+        .getSingle();
+    expect(worksheet.read<String>('category'), 'coping');
+    expect(worksheet.read<String>('payload_encrypted'), 'ENC2_ws');
+
+    final meta = await db
+        .customSelect(
+          'SELECT unlocked_relics_json FROM metaprogression_states WHERE id = "meta-1"',
+        )
+        .getSingle();
+    expect(meta.read<String>('unlocked_relics_json'), '["relic-1"]');
+
+    expect(await _indexesOn(db, 'craving_logs'), contains('idx_craving_ts'));
+    expect(await _indexesOn(db, 'counter_lapses'),
+        contains('idx_lapse_counter_ts'));
   });
 
   test('journal ciphertext is byte-identical and labels come back null',
@@ -437,6 +909,49 @@ group('v12 -> v17 migration on a populated database', () {
       expect(await countRows('counter_lapses'), 0);
       expect(await countRows('encrypted_worksheets'), 0);
       expect(await countRows('metaprogression_states'), 0);
+      // v17 objects: only the v16 -> v17 group asserted these before, so a
+      // v17 block that silently no-ops for `from < 16` upgrades would have
+      // passed this group. They are pinned here too.
+      expect(await countRows('sync_outbox_entries'), 0);
+      expect(await countRows('support_tickets'), 0);
+      expect(await _indexesOn(db, 'sync_outbox_entries'),
+          contains('idx_sync_outbox_owner_seq'));
+
+      final journalCols = await db
+          .customSelect("SELECT name FROM pragma_table_info('journal_entries')")
+          .get();
+      final journalNames =
+          journalCols.map((r) => r.read<String>('name')).toSet();
+      expect(journalNames, contains('labels_encrypted'),
+          reason: 'the v17 block adds labels_encrypted to journal_entries');
+      final journalRow = await db
+          .customSelect(
+            'SELECT labels_encrypted FROM journal_entries WHERE id = "j-1"',
+          )
+          .getSingle();
+      expect(journalRow.data['labels_encrypted'], isNull,
+          reason: 'a pre-v17 journal row has no labels; the column must '
+              'backfill NULL, not an empty string');
+
+      await db.into(db.supportTickets).insert(SupportTicketsCompanion.insert(
+            id: 't-1',
+            category: 'safety',
+            status: 'faq',
+            createdAtMs: 1,
+            updatedAtMs: 1,
+          ));
+      await db.into(db.syncOutboxEntries).insert(
+          SyncOutboxEntriesCompanion.insert(
+            id: 'o-1',
+            ownerKeyHash: 'owner-1',
+            entityType: 'counter',
+            entityId: 'c-1',
+            deltaEncrypted: 'ENC2_test',
+            sequence: 1,
+            createdAtMs: 1,
+          ));
+      expect((await db.select(db.supportTickets).get()).single.id, 't-1');
+      expect((await db.select(db.syncOutboxEntries).get()).single.id, 'o-1');
 
       await db.addCravingLog(CravingLogRow(
         id: 'mig_crave_1',
@@ -589,11 +1104,11 @@ group('v12 -> v17 migration on a populated database', () {
   // ---------------------------------------------------------------------------
   // The v12 group above is the path almost every current install takes. This
   // group is the OTHER end of it: a v1 database, which is a first-release
-  // install, upgraded all the way to v13 in one launch.
+  // install, upgraded all the way to v17 in one launch.
   //
   // Why this matters even though v12 is more common: `onUpgrade` is ONE function
-  // containing TWELVE `if (from < N)` blocks. The v12 test proves the last one.
-  // A defect in any of the other eleven — a wrong column name, a table that is
+  // containing SIXTEEN `if (from < N)` blocks. The v12 test proves the last one.
+  // A defect in any of the other fifteen — a wrong column name, a table that is
   // created in the wrong order relative to something that reads it, a
   // non-nullable column added without a default onto a table that already has
   // rows — is invisible to every other test in this repo, because every other
@@ -641,7 +1156,7 @@ group('v12 -> v17 migration on a populated database', () {
     test('runs every block and lands on schema version 17', () async {
       final v = await db.customSelect('PRAGMA user_version').getSingle();
       expect(v.data['user_version'], 17,
-          reason: 'a v1 install must traverse all fifteen `if (from < N)` blocks');
+          reason: 'a v1 install must traverse all sixteen `if (from < N)` blocks');
     });
 
     test('the four tables that existed at v1 survive with their rows', () async {
@@ -660,7 +1175,7 @@ group('v12 -> v17 migration on a populated database', () {
       expect(profile['active_paths'], '["aa"]');
     });
 
-    test('journal ciphertext is byte-identical after eleven migrations',
+    test('journal ciphertext is byte-identical after sixteen migrations',
         () async {
       final entry = (await rowsOf('journal_entries')).single;
       expect(entry['content_encrypted'], 'CIPHER-TEXT-THAT-MUST-NOT-BE-TOUCHED');
@@ -669,7 +1184,7 @@ group('v12 -> v17 migration on a populated database', () {
     });
 
     test('every table the migration creates exists afterwards', () async {
-      // created by v2, v3, v5 (x2), v7, v10, v11
+      // created by v2, v3, v5 (x2), v7, v10, v11, v14 (x4), v15, v16 (x4), v17 (x2)
       for (final t in const [
         'weekly_goals',
         'wellness_check_ins',
@@ -687,17 +1202,24 @@ group('v12 -> v17 migration on a populated database', () {
         'counter_lapses',
         'encrypted_worksheets',
         'metaprogression_states',
+        'sync_outbox_entries',
+        'support_tickets',
       ]) {
         expect(await countRows(t), 0,
             reason: '$t did not exist at v1; the migration must create it');
       }
     });
 
-    test('every index is created — v12\'s seven AND v13\'s one', () async {
+    test('every index is created — v12\'s seven, v13\'s one, v15/v16/v17\'s four',
+        () async {
       // The v12 block is the one that adds indexes; reaching it from v1 means
       // also creating fellowship_syncs first (v10). If a block were reordered or
       // an index referenced a table that did not exist yet, this is where it
-      // would fail.
+      // would fail. The v15, v16 and v17 blocks add one index each
+      // (idx_circle_outbox_status, idx_craving_ts, idx_lapse_counter_ts,
+      // idx_sync_outbox_owner_seq); only the v16 group asserted the last one
+      // before, so a v17 block that no-ops for `from < 16` would have passed
+      // this group.
       for (final i in const [
         'idx_journal_ts',
         'idx_checkin_ts',
@@ -710,6 +1232,7 @@ group('v12 -> v17 migration on a populated database', () {
         'idx_circle_outbox_status',
         'idx_craving_ts',
         'idx_lapse_counter_ts',
+        'idx_sync_outbox_owner_seq',
       ]) {
         final rows = await db
             .customSelect(
@@ -732,6 +1255,13 @@ group('v12 -> v17 migration on a populated database', () {
       expect(profile['sponsor_phone'], isNull);
       expect(profile['custom_help_phone'], isNull);
       expect(profile['personality_json'], isNull);
+
+      // The v17 column on a table that existed at v1: a first-release journal
+      // row has no labels, so it must read null — the same shape as the
+      // profile columns above.
+      final entry = (await rowsOf('journal_entries')).single;
+      expect(entry.containsKey('labels_encrypted'), isTrue);
+      expect(entry['labels_encrypted'], isNull);
     });
 
     test('the one column added WITH a default is backfilled, not null', () async {
@@ -758,7 +1288,7 @@ group('v12 -> v17 migration on a populated database', () {
     });
 
     test('the migrated pet table is WRITABLE, not merely present', () async {
-      // The end-to-end point of the whole exercise: after eleven migrations the
+      // The end-to-end point of the whole exercise: after sixteen migrations the
       // tables are not just present, they accept what the real code writes.
       // recovery_pets did not exist at v1 (v5 creates it) and gained three
       // columns at v9, so it is the table most exposed to a create-then-alter
@@ -790,7 +1320,7 @@ group('v12 -> v17 migration on a populated database', () {
       expect(await countRows('recovery_pets'), 1);
     });
 
-    test('re-opening after the eleven-block migration is a no-op', () async {
+    test('re-opening after the sixteen-block migration is a no-op', () async {
       await db.close();
       dbClosed = true;
       final reopened = RecoveryDatabase.forTesting(
