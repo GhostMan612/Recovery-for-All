@@ -49,6 +49,15 @@ void main() {
     expect(find.byType(TextField), findsOneWidget);
   }
 
+  /// Settles the tree, first moving focus away from any text field: a
+  /// focused field's blinking cursor schedules frames forever, so a bare
+  /// pumpAndSettle never returns while the editor holds focus.
+  Future<void> settle(WidgetTester tester) async {
+    FocusManager.instance.primaryFocus?.unfocus();
+    await tester.pump();
+    await tester.pumpAndSettle();
+  }
+
   Future<void> saveEntry(
     WidgetTester tester,
     String text, {
@@ -60,8 +69,12 @@ void main() {
       await tester.pump();
     }
     await tester.tap(find.byTooltip('Save reflection'));
-    await tester.pumpAndSettle();
+    await settle(tester);
     expect(find.text(text), findsOneWidget);
+    // The success snackbar sits over the write pane for 4s; pump past it
+    // so the next save tap actually lands on the button.
+    await tester.pump(const Duration(seconds: 5));
+    await settle(tester);
   }
 
   testWidgets('picker saves labels, list shows chips, filter narrows',
@@ -80,13 +93,13 @@ void main() {
 
     // Filter to Trauma: only the labelled entry remains.
     await tester.tap(find.widgetWithText(ChoiceChip, 'Trauma'));
-    await tester.pumpAndSettle();
+    await settle(tester);
     expect(find.text('First reflection about a meeting'), findsOneWidget);
     expect(find.text('Second reflection, unlabelled'), findsNothing);
 
     // Back to All: both entries return.
     await tester.tap(find.widgetWithText(ChoiceChip, 'All'));
-    await tester.pumpAndSettle();
+    await settle(tester);
     expect(find.text('First reflection about a meeting'), findsOneWidget);
     expect(find.text('Second reflection, unlabelled'), findsOneWidget);
   });
@@ -99,7 +112,7 @@ void main() {
         labels: const <String>['Family']);
 
     await tester.tap(find.byTooltip('Edit reflection'));
-    await tester.pumpAndSettle();
+    await settle(tester);
 
     // Exactly one Family chip is selected: the editor's. The write-pane
     // picker was cleared on save, so it must not be selected.
@@ -121,7 +134,7 @@ void main() {
         of: sheet, matching: find.widgetWithText(FilterChip, 'Work')));
     await tester.pump();
     await tester.tap(find.text('Save changes'));
-    await tester.pumpAndSettle();
+    await settle(tester);
 
     expect(find.text('Edited reflection'), findsOneWidget);
     expect(find.text('Editable reflection'), findsNothing);
