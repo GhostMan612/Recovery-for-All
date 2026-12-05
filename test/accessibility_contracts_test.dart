@@ -724,8 +724,9 @@ void main() {
               '30 day milestone, Liver fat drops measurably; clearer mood regulation, reached';
           for (var i = 0; i < 30; i++) {
             await tester.pump();
-            if (_allNodes(tester)
-                .any((n) => n.label == milestoneLabel)) break;
+            if (_allNodes(tester).any((n) => n.label == milestoneLabel)) {
+              break;
+            }
           }
 
           // 40 days in, the 30-day alcohol milestone is reached. Before the
