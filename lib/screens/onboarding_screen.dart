@@ -251,6 +251,7 @@ class _OnboardingScreenState extends State<OnboardingScreen> {
       // 3. Complete and Route to Dashboard
       widget.onOnboardingComplete();
     } catch (e) {
+      if (!mounted) return;
       setState(() => _isFinalizing = false);
       if (mounted) {
         ScaffoldMessenger.of(context).showSnackBar(
@@ -1002,6 +1003,7 @@ class _OnboardingScreenState extends State<OnboardingScreen> {
                       name: _usernameController.text.isNotEmpty ? _usernameController.text.trim() : null,
                     );
                     pet = await RecoveryPetService.applyStarterPreset(id);
+                    if (!mounted) return;
                     setState(() => _draftPet = pet);
                   },
                   borderRadius: BorderRadius.circular(16),

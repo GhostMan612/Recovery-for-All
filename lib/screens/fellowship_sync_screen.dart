@@ -241,6 +241,7 @@ class _FellowshipSyncScreenState extends State<FellowshipSyncScreen> {
     // camera halts. Safe on a null controller: the field is only null before
     // `initState` finishes assigning it.
     await _scannerController?.stop();
+    if (!mounted) return;
 
     setState(() => _isProcessing = true);
     try {
@@ -470,6 +471,7 @@ class _FellowshipSyncScreenState extends State<FellowshipSyncScreen> {
 
   void _toast(String msg) {
     if (msg.isEmpty) return;
+    if (!mounted) return;
     ScaffoldMessenger.of(context).showSnackBar(
       SnackBar(
         content: Text(msg),

@@ -57,6 +57,7 @@ class ResourceRouter {
     final override = scope?.onOpen;
     if (override != null) {
       await override(context, request);
+      if (!context.mounted) return;
       return;
     }
 

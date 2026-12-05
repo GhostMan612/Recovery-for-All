@@ -103,6 +103,7 @@ class _DailyScenarioScreenState extends ConsumerState<DailyScenarioScreen> {
     final card = sel.trapRound[_cardIndex];
     final correct = userSaysIsTrap == card.isTrap;
     await FeedbackService.selection();
+    if (!mounted) return;
     setState(() {
       _lastAnsweredCard = card;
       _lastAnswerCorrect = correct;
