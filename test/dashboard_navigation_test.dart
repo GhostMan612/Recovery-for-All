@@ -37,6 +37,7 @@ import 'package:recovery_for_all/database/recovery_database.dart';
 import 'package:recovery_for_all/screens/dashboard_screen.dart';
 import 'package:recovery_for_all/services/recovery_pet_service.dart';
 import 'package:recovery_for_all/services/sos_notification_service.dart';
+import 'package:recovery_for_all/widgets/dashboard_sections.dart';
 
 void main() {
   group('DashboardDestination', () {
@@ -151,10 +152,14 @@ void main() {
     tearDown(() async {
       AppMotion.debugReset();
       RecoveryPetService.bindDatabase(previousDb);
+      // The body closes the database via disposeShell (after unmounting
+      // the shell). This is the backstop for a body that threw before
+      // reaching it; closing an already-closed database throws, hence the
+      // guard.
       try {
         await db.close();
       } on Object {
-        // Already closed by a test body.
+        // Already closed by the test body.
       }
     });
 
@@ -188,6 +193,30 @@ void main() {
     int selectedIndex(WidgetTester tester) =>
         tester.widget<NavigationBar>(find.byType(NavigationBar)).selectedIndex;
 
+    /// Unmounts the shell and only then closes the database, at the end of
+    /// each test body.
+    ///
+    /// WHY THE ORDER MATTERS. `dashboardDataProvider` holds a LIVE Drift
+    /// watch subscription (`_petSub`, `dashboard_providers.dart:395-399`).
+    /// Closing the database while that subscription is still mounted stalls
+    /// the close in fake async, and cancelling the subscription at unmount
+    /// schedules a zero-duration Drift timer (`StreamQueryStore.markAsClosed`)
+    /// that the framework then reports as still pending after the tree is
+    /// disposed. Unmounting first cancels the subscription; the extra pump
+    /// fires the timer; the close then has nothing left to wait on. The
+    /// timeout is a backstop so a recurrence fails fast instead of burning
+    /// the 10-minute test timeout (CI run 47447015879: the first version of
+    /// these tests hung exactly that way, 3 × 10 min).
+    Future<void> disposeShell(WidgetTester tester) async {
+      await tester.pumpWidget(const SizedBox.shrink());
+      await tester.pump();
+      try {
+        await db.close().timeout(const Duration(seconds: 10));
+      } on Object catch (e) {
+        debugPrint('[dashboard-shell-test] db.close() stalled: $e');
+      }
+    }
+
     Future<void> tapDestination(WidgetTester tester, String label) async {
       await tester.tap(find.descendant(
         of: find.byType(NavigationBar),
@@ -203,16 +232,12 @@ void main() {
 
       // The shell opens on Path, the back target.
       expect(selectedIndex(tester), DashboardDestination.path.index);
-      expect(
-        find
-            .descendant(
-              of: find.byType(IndexedStack),
-              matching: find.text('Your Toolbox'),
-            )
-            .hitTestable(),
-        findsOneWidget,
-        reason: 'the Path body must be the visible one on open',
-      );
+      // SkyCrown sits at the TOP of the Path tab, so it is in the viewport
+      // when Path is selected and offstage when it is not. (The 'Your
+      // Toolbox' grid is below the fold in the Path scroll view, so
+      // hit-testing it proves nothing about which tab is showing.)
+      expect(find.byType(SkyCrown).hitTestable(), findsOneWidget,
+          reason: 'the Path body must be the visible one on open');
 
       for (final d in DashboardDestination.values) {
         expect(
@@ -224,6 +249,7 @@ void main() {
           reason: '${d.label} is missing from the real shell navigation bar',
         );
       }
+      await disposeShell(tester);
       expect(tester.takeException(), isNull);
     });
 
@@ -232,6 +258,8 @@ void main() {
 
       await tapDestination(tester, 'Library');
       expect(selectedIndex(tester), DashboardDestination.library.index);
+      expect(find.byType(SkyCrown).hitTestable(), findsNothing,
+          reason: 'the Path body must be offstage once Library is selected');
       expect(
         find
             .descendant(
@@ -249,16 +277,9 @@ void main() {
 
       expect(selectedIndex(tester), DashboardDestination.path.index,
           reason: 'back must re-select Path, the back target');
-      expect(
-        find
-            .descendant(
-              of: find.byType(IndexedStack),
-              matching: find.text('Your Toolbox'),
-            )
-            .hitTestable(),
-        findsOneWidget,
-        reason: 'the Path body must be the visible one after back',
-      );
+      expect(find.byType(SkyCrown).hitTestable(), findsOneWidget,
+          reason: 'the Path body must be the visible one after back');
+      await disposeShell(tester);
       expect(tester.takeException(), isNull);
     });
 
@@ -291,6 +312,9 @@ void main() {
             'swallow the gesture or re-select a tab',
       );
       expect(selectedIndex(tester), DashboardDestination.path.index);
+      tester.binding.defaultBinaryMessenger
+          .setMockMethodCallHandler(SystemChannels.platform, null);
+      await disposeShell(tester);
       expect(tester.takeException(), isNull);
     });
 
@@ -313,6 +337,7 @@ void main() {
       expect(find.text('612-555-0142'), findsOneWidget,
           reason: 'the gear handler must call refreshState(), so the '
               'Profile tab shows the helpline number written after launch');
+      await disposeShell(tester);
       expect(tester.takeException(), isNull);
     });
 
@@ -339,6 +364,7 @@ void main() {
       expect(find.text('612-555-0142'), findsOneWidget,
           reason: 'selecting the Profile tab must call refreshState(), '
               're-reading the persisted helpline number into the field');
+      await disposeShell(tester);
       expect(tester.takeException(), isNull);
     });
   });
