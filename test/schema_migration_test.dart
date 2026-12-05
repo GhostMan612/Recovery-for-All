@@ -310,6 +310,14 @@ Future<File> seedPopulatedV14() async {
   });
 
   await seed.customStatement('SELECT 1');
+  // Strip the v18 constraints first: `onCreate` built them, and a v14
+  // database must not contain them (see _stripV18ForeignKeys). Without
+  // this the orphan raid receipts below — `raid_id` 'raid-1' with no
+  // `active_raids` parent, exactly what a real v14 database holds, since
+  // v14 declared no foreign keys — trip `PRAGMA foreign_keys = ON` (set by
+  // `beforeOpen`) with SqliteException 787 at seed time, before the
+  // migration under test ever runs.
+  await _stripV18ForeignKeys(seed);
   // Inverse of the v17 block.
   await seed.customStatement('DROP INDEX IF EXISTS idx_sync_outbox_owner_seq');
   await seed.customStatement('DROP TABLE IF EXISTS sync_outbox_entries');
@@ -388,6 +396,14 @@ Future<File> seedPopulatedV15() async {
   });
 
   await seed.customStatement('SELECT 1');
+  // Strip the v18 constraints first: `onCreate` built them, and a v15
+  // database must not contain them (see _stripV18ForeignKeys). Without
+  // this the orphan raid receipts below — `raid_id` 'raid-1' with no
+  // `active_raids` parent, exactly what a real v15 database holds, since
+  // v15 declared no foreign keys — trip `PRAGMA foreign_keys = ON` (set by
+  // `beforeOpen`) with SqliteException 787 at seed time, before the
+  // migration under test ever runs.
+  await _stripV18ForeignKeys(seed);
   // Inverse of the v17 block.
   await seed.customStatement('DROP INDEX IF EXISTS idx_sync_outbox_owner_seq');
   await seed.customStatement('DROP TABLE IF EXISTS sync_outbox_entries');
