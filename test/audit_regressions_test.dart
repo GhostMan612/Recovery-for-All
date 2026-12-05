@@ -317,7 +317,8 @@ void main() {
 
     test('a partially-granted action does not inflate the ledger', () async {
       // Single Drift ledger (M4): seed it at 146 via a pet event — the
-      // retired prefs string `recovery_pet_earn_day_v1` no longer exists.
+      // retired prefs string `recovery_pet_earn_day_v1` is no longer the
+      // live ledger (kept only as a legacy migration key).
       final db = RecoveryDatabase.forTesting(NativeDatabase.memory());
       RecoveryPetService.bindDatabase(db);
       addTearDown(() async {

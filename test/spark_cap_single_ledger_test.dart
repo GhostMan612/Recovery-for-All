@@ -101,4 +101,61 @@ void main() {
         reason: 'a full shared ledger leaves nothing for the coordinator');
     expect(await RecoveryPetService.earnedToday(), 150);
   });
+
+  test('pre-M4 prefs earn-day balance migrates into the Drift ledger',
+      () async {
+    await RecoveryPetService.ensureHatched();
+    // A pre-M4 build left today's total in the retired prefs ledger
+    // with no matching Drift row (e.g. granted while no DB was bound).
+    final now = DateTime.now();
+    final dayKey = '${now.year}-${now.month}-${now.day}';
+    final prefs = await SharedPreferences.getInstance();
+    await prefs.setString('recovery_pet_earn_day_v1', '$dayKey:40');
+
+    expect(await RecoveryPetService.earnedToday(), 40,
+        reason: 'the legacy balance must count toward today\'s cap');
+    expect(prefs.getString('recovery_pet_earn_day_v1'), isNull,
+        reason: 'migration removes the legacy key once carried over');
+    expect(await RecoveryPetService.earnedToday(), 40,
+        reason: 'migration is idempotent — no double-count on re-read');
+
+    // The carried-over balance consumes allowance on the next grant.
+    final pet = await RecoveryPetService.logGrounding(); // asks 8
+    expect(pet.sparks, 8);
+    expect(await RecoveryPetService.earnedToday(), 48);
+  });
+
+  test('legacy balance already in Drift is not double-counted', () async {
+    await RecoveryPetService.ensureHatched();
+    await db.addPetEvent(PetEventRow(
+      id: 'pet_event_seed_legacy_40',
+      petId: RecoveryPetService.defaultPetId,
+      eventType: 'grounding',
+      sparksDelta: 40,
+      timestamp: DateTime.now().millisecondsSinceEpoch,
+    ));
+    final now = DateTime.now();
+    final dayKey = '${now.year}-${now.month}-${now.day}';
+    final prefs = await SharedPreferences.getInstance();
+    await prefs.setString('recovery_pet_earn_day_v1', '$dayKey:40');
+
+    expect(await RecoveryPetService.earnedToday(), 40,
+        reason: 'the balance is already in Drift — no carry-over event');
+    expect(prefs.getString('recovery_pet_earn_day_v1'), isNull,
+        reason: 'migration removes the legacy key once reconciled');
+  });
+
+  test('a stale pre-M4 prefs earn-day value is dropped, not carried over',
+      () async {
+    await RecoveryPetService.ensureHatched();
+    final yesterday = DateTime.now().subtract(const Duration(days: 1));
+    final dayKey = '${yesterday.year}-${yesterday.month}-${yesterday.day}';
+    final prefs = await SharedPreferences.getInstance();
+    await prefs.setString('recovery_pet_earn_day_v1', '$dayKey:140');
+
+    expect(await RecoveryPetService.earnedToday(), 0,
+        reason: 'yesterday\'s allowance must not consume today\'s cap');
+    expect(prefs.getString('recovery_pet_earn_day_v1'), isNull,
+        reason: 'migration removes the stale legacy key');
+  });
 }

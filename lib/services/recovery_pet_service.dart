@@ -272,6 +272,15 @@ class PetSpeciesCatalog {
 class RecoveryPetService {
   static const String _keyPet = 'recovery_pet_v1';
   static const String _keyWalkDay = 'recovery_pet_walk_day_v1';
+  // Legacy daily-earn ledger (M4 migration — NOT the live ledger): before
+  // M4 the cap was tracked in SharedPreferences under this key. The live
+  // ledger is now the Drift `pet_events` sum read by [earnedToday]. The
+  // literal MUST stay in this file: invariant 3 pins it
+  // (tools/verify_invariants.py REQUIRED_KEYS), and
+  // [migrateLegacyEarnDayLedger] reads it once to carry any same-day
+  // balance into Drift, then removes it. Do not delete this constant
+  // until the migration itself is deleted in the same change.
+  static const String _keyEarnDayLegacy = 'recovery_pet_earn_day_v1';
   static const String defaultName = 'Kin';
   static const String defaultPetId = 'active_pet';
 
@@ -746,13 +755,67 @@ class RecoveryPetService {
   /// walks) are excluded by `getPetEventsSparksSince`, matching
   /// [_applyReward]. Returns 0 when no database is bound (no ledger,
   /// no accounting — production always binds one in `main.dart`).
+  /// Runs [migrateLegacyEarnDayLedger] first, so a same-day balance left
+  /// in the retired prefs ledger by a pre-M4 build counts toward the cap
+  /// instead of being silently dropped.
   static Future<int> earnedToday() async {
+    await migrateLegacyEarnDayLedger();
+    return _ledgerEarnedToday();
+  }
+
+  /// Drift-only cap read: today's capped-stream `pet_events` sum.
+  static Future<int> _ledgerEarnedToday() async {
     final db = _db;
     if (db == null) return 0;
     final now = DateTime.now();
     final midnightMs =
         DateTime(now.year, now.month, now.day).millisecondsSinceEpoch;
     return db.getPetEventsSparksSince(defaultPetId, midnightMs);
+  }
+
+  /// One-time migration of the retired prefs earn-day ledger (M4).
+  ///
+  /// Pre-M4 builds tracked the daily cap in SharedPreferences under
+  /// [_keyEarnDayLegacy] (`'<day>:<total>'`). Every grant that raised
+  /// that total also wrote a Drift `pet_events` row for the same Sparks
+  /// (see the pre-M4 `_applyReward`: the prefs write and the
+  /// `addPetEvent` with `totalSparks = grantedSparks + questBonus`
+  /// bracketed the same grant), so in production — where `main.dart`
+  /// always binds a database — the balance is already in Drift and
+  /// this only removes the stale key. The carry-over below is the
+  /// belt-and-braces for the one case where it is not: a grant made
+  /// while no database was bound (no Drift row was written, so
+  /// `_recordEvent` was a no-op). In that case the shortfall between
+  /// the legacy total and today's Drift sum is written back as a
+  /// single `legacy_earn_day_migration` pet event, so the Sparks are
+  /// neither lost nor double-counted: the event is a capped-stream
+  /// type, so it counts toward today's allowance exactly like the
+  /// grants it stands for. A stale (non-today) value is dropped
+  /// without a carry-over — yesterday's allowance is worthless.
+  /// Idempotent: the key is removed, so a second call is a no-op.
+  /// Best-effort: on any failure the key is left in place and the
+  /// next cap read retries; the Drift ledger stays authoritative.
+  static Future<void> migrateLegacyEarnDayLedger() async {
+    try {
+      final prefs = await SharedPreferences.getInstance();
+      final stored = prefs.getString(_keyEarnDayLegacy);
+      if (stored == null) return;
+      // Nothing to carry the balance into yet; leave the key in place
+      // and retry once a database is bound.
+      if (_db == null) return;
+      final dayKey = _todayKey();
+      if (stored.startsWith(dayKey)) {
+        final legacyTotal = int.tryParse(stored.split(':').last) ?? 0;
+        final ledgerTotal = await _ledgerEarnedToday();
+        final shortfall = legacyTotal - ledgerTotal;
+        if (shortfall > 0) {
+          await _recordEvent('legacy_earn_day_migration', shortfall);
+        }
+      }
+      await prefs.remove(_keyEarnDayLegacy);
+    } catch (_) {
+      // Best-effort (see doc comment): leave the key for a retry.
+    }
   }
 
   static String _todayKey() {
