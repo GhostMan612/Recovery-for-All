@@ -231,7 +231,7 @@ python tools/verify_resources.py                            # only if a URL actu
    the "old" schema silently contains the new tables and the test passes for the
    wrong reason.
 - **Every schema bump must come with a migration test, and the test must be
-  shown to go red.** `test/schema_migration_test.dart` covers v12→v13 on a
+  shown to go red.** `test/schema_migration_test.dart` covers v16→v17 (plus v12→v17 and the full v1→v17 chain) on a
   *populated* database. Until it existed, `onUpgrade` had **zero** coverage,
   because every other test opens a fresh in-memory database and therefore only
   ever runs `onCreate` — so the code path every existing user executes on first
@@ -248,11 +248,11 @@ python tools/verify_resources.py                            # only if a URL actu
      turns it red in 3 places. A test that has never been observed failing is
      not evidence of anything — same law as `selftest_invariant7.py`.
   3. **Cover the WHOLE chain, not just the newest hop.** `onUpgrade` is one
-     function holding **twelve** `if (from < N)` blocks. The second group in
-     that file seeds a **v1** database and upgrades it to v13 in one launch,
+     function holding **sixteen** `if (from < N)` blocks. The second group in
+     that file seeds a **v1** database and upgrades it to v17 in one launch,
      which is the path a first-release install takes and the only thing that
-     executes the other eleven blocks. It asserts the four v1 tables keep their
-     rows, the seven migration-created tables appear, all eight indexes are
+     executes the other fifteen blocks. It asserts the four v1 tables keep their
+     rows, the sixteen migration-created tables appear, all eleven indexes are
      built, nullable columns come back `null` (the v3→v6 shape) and
      `counters.daily_cost` comes back `0.0` (added-with-default backfill), and
      that `recovery_pets` is **writable** — a column-presence check cannot tell
