@@ -12,6 +12,7 @@ import '../core/resources/external_launch_helper.dart';
 import '../core/theme/app_colors.dart';
 import '../database/recovery_database.dart';
 import '../services/community_feed_service.dart';
+import '../widgets/app_primitives.dart';
 import '../widgets/sos_hub_sheet.dart';
 import '../widgets/themed_background.dart';
 
@@ -724,6 +725,12 @@ class _CommunityFeedScreenState extends ConsumerState<CommunityFeedScreen> {
                 child: StreamBuilder<List<FeedPost>>(
                   stream: _feedStream,
                   builder: (context, snapshot) {
+                    if (snapshot.connectionState == ConnectionState.waiting) {
+                      return const AppLoadingState(
+                        message: 'Loading the circle…',
+                      );
+                    }
+
                     final posts = snapshot.data ?? const <FeedPost>[];
                     if (posts.isEmpty) {
                       return Center(

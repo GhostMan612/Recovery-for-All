@@ -14,6 +14,7 @@ import 'package:flutter/material.dart';
 
 import '../core/theme/app_colors.dart';
 import '../database/recovery_database.dart';
+import '../widgets/app_primitives.dart';
 
 /// Live sobriety counters with milestone chips. A reset is never shameful —
 /// it is a new day one, kept privately on-device.
@@ -549,6 +550,12 @@ class _SobrietyCounterScreenState extends State<SobrietyCounterScreen> {
       body: StreamBuilder<List<Counter>>(
         stream: widget.database.watchAllCounters(),
         builder: (context, snapshot) {
+          if (snapshot.connectionState == ConnectionState.waiting) {
+            return const AppLoadingState(
+              message: 'Loading your counters…',
+            );
+          }
+
           final counters =
               (snapshot.data ?? const <Counter>[]).where((c) => c.isActive).toList()
                 ..sort((a, b) => a.startDateTime.compareTo(b.startDateTime));
