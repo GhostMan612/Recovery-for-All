@@ -322,6 +322,18 @@ void main() {
       }
     }
 
+    /// Unmount the pumped screen before the test ends. SobrietyCounter
+    /// holds a Drift stream subscription (watchAllCounters) whose disposal
+    /// schedules a zero-duration timer, and tearDown's db.close() can only
+    /// complete once that timer has fired. Ending the test with the tree
+    /// still mounted leaves the stream open, so db.close() deadlocks until
+    /// the 10-minute test timeout. Unmounting is harmless for the other
+    /// screens, so every case does it.
+    Future<void> unmountScreen(WidgetTester tester) async {
+      await tester.pumpWidget(const SizedBox.shrink());
+      await tester.pump();
+    }
+
     final cases = <(Widget Function(RecoveryDatabase), String, String)>[
       ((db) => DailyReflectionScreen(database: db), 'DailyReflection',
           'Daily Reflections'),
@@ -343,6 +355,7 @@ void main() {
               reason: '$name must render, not silently drop, at ${scale}x');
           expect(tester.takeException(), isNull,
               reason: 'overflow in $name at 320dp / ${scale}x');
+          await unmountScreen(tester);
         });
       }
       testWidgets('$name at 411x731 / 2.0x text', (tester) async {
@@ -351,6 +364,7 @@ void main() {
         expect(find.text(title), findsOneWidget);
         expect(tester.takeException(), isNull,
             reason: 'overflow in $name at 411dp / 2.0x');
+        await unmountScreen(tester);
       });
     }
 
@@ -361,6 +375,7 @@ void main() {
       expect(find.text('Alcohol'), findsOneWidget,
           reason: 'the populated card, not the empty state, is under test');
       expect(tester.takeException(), isNull);
+      await unmountScreen(tester);
     });
   });
 

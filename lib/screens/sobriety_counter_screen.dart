@@ -567,11 +567,36 @@ class _SobrietyCounterScreenState extends State<SobrietyCounterScreen> {
         iconTheme: IconThemeData(color: Theme.of(context).colorScheme.onSurface),
         title: Text('Counters', style: TextStyle(color: Theme.of(context).colorScheme.onSurface)),
       ),
-      floatingActionButton: FloatingActionButton.extended(
-        onPressed: _addCounter,
-        backgroundColor: Theme.of(context).colorScheme.primary,
-        icon: Icon(Icons.add, color: Theme.of(context).colorScheme.onPrimary),
-        label: Text('New Counter', style: TextStyle(color: Theme.of(context).colorScheme.onPrimary)),
+      // Extended FAB, hand-rolled: FloatingActionButton.extended pins its
+      // height to 48dp, so at 2.0x text on a 320dp phone its label wraps to
+      // two lines inside the fixed height (17px bottom overflow in the
+      // test font). This button has no fixed height — it grows to fit the
+      // wrapped label instead, keeping the same look at 1.0x.
+      floatingActionButton: Material(
+        color: Theme.of(context).colorScheme.primary,
+        borderRadius: BorderRadius.circular(16),
+        elevation: 6,
+        child: InkWell(
+          onTap: _addCounter,
+          borderRadius: BorderRadius.circular(16),
+          child: Padding(
+            padding:
+                const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
+            child: Row(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                Icon(Icons.add,
+                    color: Theme.of(context).colorScheme.onPrimary),
+                const SizedBox(width: 8),
+                Flexible(
+                  child: Text('New Counter',
+                      style: TextStyle(
+                          color: Theme.of(context).colorScheme.onPrimary)),
+                ),
+              ],
+            ),
+          ),
+        ),
       ),
       body: StreamBuilder<List<Counter>>(
         stream: widget.database.watchAllCounters(),

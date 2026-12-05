@@ -949,78 +949,91 @@ class _PetTrialsScreenState extends ConsumerState<PetTrialsScreen>
                     // hit"), so excluding the whole subtree would silence a
                     // gameplay state. The two duplicative Texts are excluded
                     // individually instead; the dots are already excluded.
-                    child: Row(
+                    child: Wrap(
+                      alignment: WrapAlignment.spaceBetween,
+                      crossAxisAlignment: WrapCrossAlignment.center,
+                      spacing: 8,
+                      runSpacing: 4,
                       children: [
-                        ExcludeSemantics(
-                          child: Text('Focus',
-                              style: TextStyle(
-                                  color: Theme.of(context).colorScheme.onSurfaceVariant, fontSize: 11)),
-                        ),
-                        const SizedBox(width: 8),
-                        for (var i = 0; i < 5; i++)
-                          ExcludeSemantics(
-                            child: Container(
-                              margin: const EdgeInsets.only(right: 4),
-                              width: 14,
-                              height: 14,
-                              decoration: BoxDecoration(
-                                shape: BoxShape.circle,
-                                color: i < battle.focus
-                                    ? Theme.of(context).colorScheme.primary
-                                    : Colors.transparent,
-                                border: Border.all(
+                        Row(
+                          mainAxisSize: MainAxisSize.min,
+                          children: [
+                            ExcludeSemantics(
+                              child: Text('Focus',
+                                  style: TextStyle(
+                                      color: Theme.of(context).colorScheme.onSurfaceVariant, fontSize: 11)),
+                            ),
+                            const SizedBox(width: 8),
+                            for (var i = 0; i < 5; i++)
+                              ExcludeSemantics(
+                                child: Container(
+                                  margin: const EdgeInsets.only(right: 4),
+                                  width: 14,
+                                  height: 14,
+                                  decoration: BoxDecoration(
+                                    shape: BoxShape.circle,
                                     color: i < battle.focus
                                         ? Theme.of(context).colorScheme.primary
-                                        : Theme.of(context).colorScheme.outlineVariant),
-                                boxShadow: i < battle.focus
-                                    ? [
-                                        BoxShadow(
-                                            color: Theme.of(context).colorScheme.primary
-                                                .withValues(alpha: 0.5),
-                                            blurRadius: 4)
-                                      ]
-                                    : null,
-                              ),
-                            ),
-                          ),
-                        const Spacer(),
-                        ExcludeSemantics(
-                          child: Text('+1 / turn',
-                              style: TextStyle(
-                                  color: Theme.of(context).colorScheme.onSurfaceVariant,
-                                  fontSize: 12)),
-                        ),
-                        if (battle.shieldActive) ...[
-                          const SizedBox(width: 10),
-                          Semantics(
-                            label: 'Shield active, blocks the next hit',
-                            // UI/UX 6: the chip below repeats "Shield", so
-                            // without this the label is read twice.
-                            excludeSemantics: true,
-                            child: Container(
-                              padding: const EdgeInsets.symmetric(
-                                  horizontal: 8, vertical: 3),
-                              decoration: BoxDecoration(
-                                color: Theme.of(context).colorScheme.tertiary.withValues(alpha: 0.15),
-                                borderRadius: BorderRadius.circular(20),
-                                border: Border.all(color: Theme.of(context).colorScheme.tertiary),
-                              ),
-                              child: Row(
-                                mainAxisSize: MainAxisSize.min,
-                                children: [
-                                  ExcludeSemantics(
-                                    child: Icon(Icons.shield,
-                                        size: 12, color: Theme.of(context).colorScheme.tertiary),
+                                        : Colors.transparent,
+                                    border: Border.all(
+                                        color: i < battle.focus
+                                            ? Theme.of(context).colorScheme.primary
+                                            : Theme.of(context).colorScheme.outlineVariant),
+                                    boxShadow: i < battle.focus
+                                        ? [
+                                            BoxShadow(
+                                                color: Theme.of(context).colorScheme.primary
+                                                    .withValues(alpha: 0.5),
+                                                blurRadius: 4)
+                                          ]
+                                        : null,
                                   ),
-                                  const SizedBox(width: 4),
-                                  Text('Shield',
-                                      style: TextStyle(
-                                          color: Theme.of(context).colorScheme.tertiary, fontSize: 12)),
-                                ],
+                                ),
                               ),
+                          ],
+                        ),
+                        Wrap(
+                          spacing: 10,
+                          runSpacing: 4,
+                          crossAxisAlignment: WrapCrossAlignment.center,
+                          children: [
+                            ExcludeSemantics(
+                              child: Text('+1 / turn',
+                                  style: TextStyle(
+                                      color: Theme.of(context).colorScheme.onSurfaceVariant,
+                                      fontSize: 12)),
                             ),
-                          ),
-                        ],
+                            if (battle.shieldActive)
+                              Semantics(
+                                label: 'Shield active, blocks the next hit',
+                                // UI/UX 6: the chip below repeats "Shield", so
+                                // without this the label is read twice.
+                                excludeSemantics: true,
+                                child: Container(
+                                  padding: const EdgeInsets.symmetric(
+                                      horizontal: 8, vertical: 3),
+                                  decoration: BoxDecoration(
+                                    color: Theme.of(context).colorScheme.tertiary.withValues(alpha: 0.15),
+                                    borderRadius: BorderRadius.circular(20),
+                                    border: Border.all(color: Theme.of(context).colorScheme.tertiary),
+                                  ),
+                                  child: Row(
+                                    mainAxisSize: MainAxisSize.min,
+                                    children: [
+                                      ExcludeSemantics(
+                                        child: Icon(Icons.shield,
+                                            size: 12, color: Theme.of(context).colorScheme.tertiary),
+                                      ),
+                                      const SizedBox(width: 4),
+                                      Text('Shield',
+                                          style: TextStyle(
+                                              color: Theme.of(context).colorScheme.tertiary, fontSize: 12)),
+                                    ],
+                                  ),
+                                ),
+                              ),
+                          ],
+                        ),
                       ],
                     ),
                   ),
@@ -1269,8 +1282,9 @@ class _AbilityButton extends StatelessWidget {
         ),
         child: Column(
           children: [
-            Row(
-              mainAxisSize: MainAxisSize.min,
+            Wrap(
+              spacing: 6,
+              crossAxisAlignment: WrapCrossAlignment.center,
               children: [
                 Text(ability.name,
                     style: TextStyle(
@@ -1279,7 +1293,6 @@ class _AbilityButton extends StatelessWidget {
                             : Theme.of(context).colorScheme.outline,
                         fontSize: 13,
                         fontWeight: FontWeight.w600)),
-                const SizedBox(width: 6),
                 Container(
                   padding:
                       const EdgeInsets.symmetric(horizontal: 5, vertical: 2),
