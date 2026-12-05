@@ -20,6 +20,7 @@ import 'package:recovery_for_all/features/game/domain/battle_state.dart';
 import 'package:recovery_for_all/features/game/domain/codex_models.dart';
 import 'package:recovery_for_all/screens/recovery_codex_screen.dart';
 import 'package:recovery_for_all/services/feedback_service.dart';
+import 'package:recovery_for_all/widgets/app_primitives.dart';
 import 'package:recovery_for_all/widgets/trial_monster_painter.dart';
 
 BattleState _makeBattle({
@@ -384,19 +385,32 @@ void main() {
         2.0,
         scannedIds: const {'craving_wraith'},
         interact: (tester) async {
-          // At the top only card 2's button is built: card 1 is scanned
-          // (no button) and card 3 is below the fold. After scrolling to
-          // card 3, only card 3's button is built — card 2 has scrolled
-          // beyond the cache extent. So the count is 1 at each stop, never
-          // 2: the two unscanned buttons are never built at the same time
-          // (run 47459896908 proved findsNWidgets(2) wrong after the scroll).
-          expect(find.text('Log Study Scan'), findsOneWidget);
-          await tester.scrollUntilVisible(
-            find.text('Sleep Debt and the 3 a.m. Negotiation'),
-            200,
-          );
-          await tester.pump();
-          expect(find.text('Log Study Scan'), findsOneWidget);
+          // Per-card check, scoped to each card's own AppCard subtree.
+          // Counting bare 'Log Study Scan' texts across the list is
+          // viewport/cache-dependent: run 47459896908 found 2 after
+          // scrolling to the last card, run 47465332592 found 0 at the
+          // top — the count depends on which cards the ListView has
+          // built, not on the code. Scoping to the card settles it.
+          Future<void> expectStudyButton(String title, bool present) async {
+            await tester.scrollUntilVisible(find.text(title), 200);
+            await tester.pump();
+            final card = find.ancestor(
+              of: find.text(title),
+              matching: find.byType(AppCard),
+            );
+            expect(
+              find.descendant(
+                of: card,
+                matching: find.text('Log Study Scan'),
+              ),
+              present ? findsOneWidget : findsNothing,
+            );
+          }
+
+          await expectStudyButton('Craving Wraith', false);
+          await expectStudyButton('Dopamine Drop After the High', true);
+          await expectStudyButton('Sleep Debt and the 3 a.m. Negotiation',
+              true);
         },
       );
       expect(errors, isEmpty,
