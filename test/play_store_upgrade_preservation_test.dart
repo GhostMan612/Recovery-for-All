@@ -633,6 +633,30 @@ void main() {
           : null,
     );
 
+    test(
+      'Malformed SQLCipher key fails closed instead of being interpolated into SQL',
+      () async {
+      // Injection-shaped stored key: a quote that would break out of the
+      // `PRAGMA key = "x'...'"` string literal. The format guard must
+      // reject it before any SQL runs, on every platform, whether or not
+      // SQLCipher is linked.
+      const storage = FlutterSecureStorage();
+      await storage.write(
+        key: 'recovery_db_sqlcipher_key_v1',
+        value: "0123456789abcdef'; DROP TABLE journal_entries; --",
+      );
+
+      final db = RecoveryDatabase.openEncrypted(
+        file: dbFile,
+        storage: storage,
+      );
+
+      expect(
+        () async => await db.customSelect('SELECT 1').get(),
+        throwsA(isA<DatabaseEncryptionException>()),
+      );
+    });
+
     test('Header verification: standard unencrypted SQLite file is detected by hasPlaintextSqliteHeader', () async {
       final rawDb = RecoveryDatabase.forTesting(NativeDatabase(dbFile) as QueryExecutor);
       await rawDb.customStatement('CREATE TABLE test_tab (id INT PRIMARY KEY);');
