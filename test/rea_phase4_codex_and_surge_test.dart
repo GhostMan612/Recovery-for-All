@@ -384,19 +384,25 @@ void main() {
         2.0,
         scannedIds: const {'craving_wraith'},
         interact: (tester) async {
-          // Both remaining buttons sit below the fold at 2.0x.
+          // At the top only card 2's button is built: card 1 is scanned
+          // (no button) and card 3 is below the fold. After scrolling to
+          // card 3, only card 3's button is built — card 2 has scrolled
+          // beyond the cache extent. So the count is 1 at each stop, never
+          // 2: the two unscanned buttons are never built at the same time
+          // (run 47459896908 proved findsNWidgets(2) wrong after the scroll).
+          expect(find.text('Log Study Scan'), findsOneWidget);
           await tester.scrollUntilVisible(
             find.text('Sleep Debt and the 3 a.m. Negotiation'),
             200,
           );
           await tester.pump();
+          expect(find.text('Log Study Scan'), findsOneWidget);
         },
       );
       expect(errors, isEmpty,
           reason: 'a scanned entry clipped at 2.0x on 320dp.\n'
               '${errors.join('\n---\n')}');
       expect(find.text('Recovery Codex (1/3)'), findsOneWidget);
-      expect(find.text('Log Study Scan'), findsNWidgets(2));
     });
   });
 
