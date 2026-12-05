@@ -81,8 +81,6 @@ class _PetTrialsScreenState extends ConsumerState<PetTrialsScreen>
   late AnimationController _breath;
   late AnimationController _shake;
   late AnimationController _flash;
-  double _hitFlash = 0;
-  double _shakeX = 0;
   double _lunge = 0;
   final List<_Pop> _pops = [];
 
@@ -116,12 +114,6 @@ class _PetTrialsScreenState extends ConsumerState<PetTrialsScreen>
         vsync: this, duration: const Duration(milliseconds: 320));
     _flash = AnimationController(
         vsync: this, duration: const Duration(milliseconds: 260));
-    _shake.addListener(() {
-      final t = _shake.value;
-      final decay = 1 - t;
-      setState(() => _shakeX = math.sin(t * math.pi * 6) * 10 * decay);
-    });
-    _flash.addListener(() => setState(() => _hitFlash = 1 - _flash.value));
     _maybeShowTutorial();
     _restoreActiveSession();
     _loadMetaprogression();
@@ -767,8 +759,19 @@ class _PetTrialsScreenState extends ConsumerState<PetTrialsScreen>
       clarityReady: battle.isClarityReady,
     );
 
-    return Transform.translate(
-      offset: Offset(_shakeX, 0),
+    // M14: the shake offset is computed inside an AnimatedBuilder whose
+    // child is the whole battle column, so each shake frame rebuilds only
+    // the Transform — never the screen (no per-frame setState).
+    return AnimatedBuilder(
+      animation: _shake,
+      builder: (context, child) {
+        final t = _shake.value;
+        final decay = 1 - t;
+        return Transform.translate(
+          offset: Offset(math.sin(t * math.pi * 6) * 10 * decay, 0),
+          child: child,
+        );
+      },
       child: Padding(
         padding: const EdgeInsets.all(16),
         child: Column(
@@ -1020,15 +1023,19 @@ class _PetTrialsScreenState extends ConsumerState<PetTrialsScreen>
     );
   }
 
-  Widget _buildMonsterVisual(BattleState battle, Color monsterColor) {
+  Widget _buildMonsterVisual(
+    BattleState battle,
+    Color monsterColor,
+    double hitFlash,
+  ) {
     final kind = _kindFor(battle.monster);
     final fallbackPainter = TrialMonsterPainter(
       kind: kind,
       baseColor: Color.lerp(
-              monsterColor, Colors.white, _hitFlash * 0.55) ??
+              monsterColor, Colors.white, hitFlash * 0.55) ??
           monsterColor,
       t: _breath.value,
-      hitFlash: _hitFlash,
+      hitFlash: hitFlash,
     );
 
     if (kind != TrialMonsterKind.wraith) {
@@ -1038,7 +1045,7 @@ class _PetTrialsScreenState extends ConsumerState<PetTrialsScreen>
     final isResolved = battle.isTerminal &&
         (battle.phase == BattlePhase.victory ||
             battle.phase == BattlePhase.quietComplete);
-    final isHit = _hitFlash > 0.05;
+    final isHit = hitFlash > 0.05;
 
     final int startFrame;
     final int frameCount;
@@ -1071,7 +1078,7 @@ class _PetTrialsScreenState extends ConsumerState<PetTrialsScreen>
       loop: loop,
       staticFrame: CravingWraithSpriteConfig.staticFrame,
       flashColor: isHit ? Colors.white : null,
-      flashAmount: isHit ? (_hitFlash * 0.55).clamp(0.0, 1.0) : 0.0,
+      flashAmount: isHit ? (hitFlash * 0.55).clamp(0.0, 1.0) : 0.0,
       fallback: CustomPaint(painter: fallbackPainter),
     );
   }
@@ -1097,7 +1104,18 @@ class _PetTrialsScreenState extends ConsumerState<PetTrialsScreen>
                 child: SizedBox(
                   width: 160,
                   height: 160,
-                  child: _buildMonsterVisual(battle, monsterColor),
+                  // M14: flash is scoped to the monster visual only — each
+                  // flash frame rebuilds this AnimatedBuilder subtree, never
+                  // the screen (no per-frame setState). Same value as before:
+                  // hitFlash = 1 - _flash.value.
+                  child: AnimatedBuilder(
+                    animation: _flash,
+                    builder: (context, _) => _buildMonsterVisual(
+                      battle,
+                      monsterColor,
+                      1 - _flash.value,
+                    ),
+                  ),
                 ),
               ),
             ),
