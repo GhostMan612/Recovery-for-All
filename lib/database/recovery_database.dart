@@ -1198,6 +1198,22 @@ QueryExecutor openEncryptedDatabaseConnection({
         rawDb.execute('PRAGMA cipher_page_size = 4096');
         rawDb.execute('PRAGMA kdf_iter = 256000');
 
+        // M7: connection pragmas, set explicitly. Drift 2.31's
+        // NativeDatabase does not document setting any of these, and the
+        // pub cache is not available on the build VM to verify its
+        // sources — so the app states its requirements rather than
+        // inheriting them. Stock SQLite defaults would otherwise apply
+        // (DELETE journal, synchronous FULL, busy_timeout 0, ~2 MB
+        // cache): no concurrent readers during writes, and a second
+        // connection fails immediately with "database is locked" instead
+        // of waiting. WAL is persistent per file; synchronous /
+        // busy_timeout / cache_size are per connection and `setup` runs
+        // on every open, so all four are (re)asserted here.
+        rawDb.execute('PRAGMA journal_mode = WAL');
+        rawDb.execute('PRAGMA synchronous = NORMAL');
+        rawDb.execute('PRAGMA busy_timeout = 5000');
+        rawDb.execute('PRAGMA cache_size = -64000');
+
         if (enforceSqlCipher || Platform.isAndroid) {
           final cipherRows = rawDb.select('PRAGMA cipher_version');
           if (cipherRows.isEmpty ||
