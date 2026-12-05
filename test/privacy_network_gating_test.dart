@@ -493,14 +493,5 @@ void main() {
             reason: '${cap.name} must deny network requests in default state');
       }
     });
-
-    test('Verification scope boundary note: Mocked unit tests verify application code boundaries', () {
-      // NOTE (per Requirement 8 and WO-P0-PRIVACY):
-      // Unit-level mock assertions verify that Dart-level service entry points
-      // enforce privacy gates before invoking HttpClient or platform channels.
-      // They do NOT constitute device-wide packet capture, and do not make
-      // unverified claims about native platform libraries that bypass Dart.
-      expect(true, isTrue);
-    });
   });
 }
