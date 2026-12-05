@@ -27,6 +27,39 @@ class CompanionGuideService {
       StreamController<List<CompanionTutorial>>.broadcast();
   Stream<List<CompanionTutorial>> get eligibleTutorials => _eligibleController.stream;
 
+  // Whether the guide bubble may appear at all. Settings flips this; the
+  // overlay listens and hides/shows live. Default on; the key is pinned by
+  // invariant 3 (tools/verify_invariants.py REQUIRED_KEYS).
+  static const String _keyEnabled = 'companion_guide_enabled_v1';
+  final ValueNotifier<bool> enabled = ValueNotifier<bool>(true);
+
+  /// Load the persisted toggle (default on). The overlay calls this on
+  /// mount; Settings reads the notifier directly, so no second load is
+  /// needed there.
+  Future<void> loadEnabled() async {
+    try {
+      final prefs = await SharedPreferences.getInstance();
+      enabled.value = prefs.getBool(_keyEnabled) ?? true;
+    } catch (_) {
+      enabled.value = true;
+    }
+  }
+
+  /// Persist and broadcast the toggle.
+  Future<void> setEnabled(bool value) async {
+    enabled.value = value;
+    try {
+      final prefs = await SharedPreferences.getInstance();
+      await prefs.setBool(_keyEnabled, value);
+    } catch (_) {}
+  }
+
+  /// Test-only reset for [enabled].
+  @visibleForTesting
+  void debugReset() {
+    enabled.value = true;
+  }
+
   // Initialize the eligible tutorials stream based on user pathways
   Future<void> initialize(List<String> userPathways) async {
     final tutorials = CompanionTutorialRegistry.getAll(userPathways: userPathways);
@@ -35,6 +68,14 @@ class CompanionGuideService {
 
   // Get next eligible tutorial that hasn't been completed/dismissed
   Future<CompanionTutorial?> getNextEligibleTutorial(Set<String> userPathways) async {
+    final tutorials = await _eligibleTutorials(userPathways);
+    return tutorials.firstOrNull;
+  }
+
+  /// The eligible list, priority-ordered with 'welcome' pinned first.
+  /// Shared by [getNextEligibleTutorial] and [_emitEligible] so the two
+  /// can never disagree about what "next" means.
+  Future<List<CompanionTutorial>> _eligibleTutorials(Set<String> userPathways) async {
     final completed = (await _getCompletedTutorials()).toSet();
     final dismissed = (await _getDismissedTutorials()).toSet();
 
@@ -50,8 +91,6 @@ class CompanionGuideService {
         .where((t) => !completed.contains(t.id) && !dismissed.contains(t.id))
         .toList();
 
-    if (tutorials.isEmpty) return null;
-
     // `getAll` already returns priority order; this sort threw that away in
     // favour of alphabetical, so lower-priority tutorials were offered first.
     // Keep priority, pin only 'welcome' to the front.
@@ -62,7 +101,17 @@ class CompanionGuideService {
       return byPriority != 0 ? byPriority : a.id.compareTo(b.id);
     });
 
-    return tutorials.firstOrNull;
+    return tutorials;
+  }
+
+  /// Push the current eligible list to the overlay. Completing, dismissing,
+  /// or resetting progress used to write prefs and stop there, so the mounted
+  /// overlay kept showing the finished tutorial until the next app launch —
+  /// the first thing a user meets after wiring the overlay. The stream is
+  /// the overlay's update channel; emit on every mutation.
+  Future<void> _emitEligible() async {
+    if (_eligibleController.isClosed) return;
+    _eligibleController.add(await _eligibleTutorials(const {}));
   }
 
   static List<String> _stringListFrom(String raw) {
@@ -112,6 +161,7 @@ class CompanionGuideService {
       completed.add(tutorialId);
       await prefs.setString('companion_guide_completed_v1', jsonEncode(completed));
     }
+    await _emitEligible();
   }
 
   Future<void> dismissTutorial(String tutorialId) async {
@@ -119,12 +169,14 @@ class CompanionGuideService {
     final dismissed = await _getDismissedTutorials();
     dismissed.add(tutorialId);
     await prefs.setString('companion_guide_dismissed_v1', jsonEncode(dismissed.toList()));
+    await _emitEligible();
   }
 
   Future<void> resetAllProgress() async {
     final prefs = await SharedPreferences.getInstance();
     await prefs.remove('companion_guide_completed_v1');
     await prefs.remove('companion_guide_dismissed_v1');
+    await _emitEligible();
   }
 }
 

@@ -244,7 +244,8 @@ REQUIRED_KEYS = {
     "companion_guide_pos_y": "widgets/companion_guide_overlay.dart",
     "companion_guide_completed_v1": "services/companion_guide_service.dart",
     "companion_guide_dismissed_v1": "services/companion_guide_service.dart",
-    # Read-only in the (currently unmounted) companion guide, from a prefs
+    "companion_guide_enabled_v1": "services/companion_guide_service.dart",
+    # Read-only in the companion guide, from a prefs
     # key that shares its string with the Drift profile id; see the note at
     # the top of this section.
     "active_user_profile": "services/companion_guide_service.dart",

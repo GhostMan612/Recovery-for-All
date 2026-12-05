@@ -25,15 +25,11 @@ import '../services/recovery_pet_service.dart';
 import '../widgets/avatar_visual_layer.dart';
 
 class CompanionGuideOverlay extends StatefulWidget {
-  final RecoveryPetService petService;
   final CompanionGuideService guideService;
-  final VoidCallback? onClose;
 
   const CompanionGuideOverlay({
     super.key,
-    required this.petService,
     required this.guideService,
-    this.onClose,
   });
 
   @override
@@ -65,11 +61,21 @@ class _CompanionGuideOverlayState extends State<CompanionGuideOverlay>
     _auraController = AnimationController(
       vsync: this,
       duration: const Duration(seconds: 2),
-    )..repeat(reverse: true);
+    );
     _bobController = AnimationController(
       vsync: this,
       duration: const Duration(seconds: 3),
-    )..repeat(reverse: true);
+    );
+    // The tickers are the cost, not the offsets: build() already zeroes the
+    // bob/aura offsets under reduce-motion, but the controllers kept ticking
+    // underneath. Start/stop the repeats from the motion setting, and keep
+    // them in sync when the Settings toggle flips mid-session.
+    // `platformReduceMotion` is the initState read (no MediaQuery ancestor
+    // yet) — invariant 6 sanctions exactly this shape; splash_screen.dart:51
+    // is the precedent. Low-end joins it: build() treats low-end as reduced
+    // motion too, so a low-end ticker would be pure waste.
+    _syncMotionRepeat();
+    AppMotion.userReduceMotion.addListener(_syncMotionRepeat);
 
     _eligibleSub = widget.guideService.eligibleTutorials.listen((tutorials) {
       if (mounted) {
@@ -80,15 +86,41 @@ class _CompanionGuideOverlayState extends State<CompanionGuideOverlay>
       }
     });
 
+    unawaited(widget.guideService.loadEnabled());
     _loadPrefs();
     _loadPetAndTutorial();
+  }
+
+  /// Start the aura/bob repeats only when motion is wanted; stop them when
+  /// it is not. A stopped controller holds its value, so build() keeps
+  /// rendering the static frame — and toggling the preference back on
+  /// resumes from there instead of needing a remount.
+  void _syncMotionRepeat() {
+    final reduced =
+        AppMotion.platformReduceMotion || HardwareTierService.isLowEnd;
+    if (reduced) {
+      _auraController.stop();
+      _bobController.stop();
+    } else {
+      if (!_auraController.isAnimating) {
+        _auraController.repeat(reverse: true);
+      }
+      if (!_bobController.isAnimating) {
+        _bobController.repeat(reverse: true);
+      }
+    }
   }
 
   Future<void> _loadPrefs() async {
     final prefs = await SharedPreferences.getInstance();
     if (!mounted) return;
     setState(() {
-      _isExpanded = !(prefs.getBool('companion_guide_collapsed') ?? false);
+      // Collapsed unless the user left it expanded: a fresh mount must
+      // show the bubble only. Expanded-by-default put the full-screen
+      // tutorial panel over the shell on open, which hid the tab bodies
+      // from hit-testing (SkyCrown / Library) and painted a second
+      // AvatarVisualLayer beside the bubble's.
+      _isExpanded = !(prefs.getBool('companion_guide_collapsed') ?? true);
       final posX = prefs.getDouble('companion_guide_pos_x') ?? 16.0;
       final posY = prefs.getDouble('companion_guide_pos_y') ?? 100.0;
       _overlayPosition = Offset(posX, posY);
@@ -130,6 +162,7 @@ class _CompanionGuideOverlayState extends State<CompanionGuideOverlay>
   @override
   void dispose() {
     _eligibleSub?.cancel();
+    AppMotion.userReduceMotion.removeListener(_syncMotionRepeat);
     _expandController.dispose();
     _auraController.dispose();
     _bobController.dispose();
@@ -190,7 +223,17 @@ class _CompanionGuideOverlayState extends State<CompanionGuideOverlay>
 
   @override
   Widget build(BuildContext context) {
-    if (_pet == null || _currentTutorial == null) {
+    // The Settings toggle hides the guide live; the notifier is the single
+    // source, so the overlay rebuilds from it rather than caching the flag.
+    return ValueListenableBuilder<bool>(
+      valueListenable: widget.guideService.enabled,
+      builder: (context, guideEnabled, _) =>
+          _buildGuide(context, guideEnabled),
+    );
+  }
+
+  Widget _buildGuide(BuildContext context, bool guideEnabled) {
+    if (!guideEnabled || _pet == null || _currentTutorial == null) {
       return const SizedBox.shrink();
     }
 
@@ -280,9 +323,17 @@ class _CompanionGuideOverlayState extends State<CompanionGuideOverlay>
                 width: 12,
                 height: 12,
                 decoration: BoxDecoration(
+                  // `onPrimary`, not Colors.black: the dot is a primary fill,
+                  // and primary flips tone with brightness, so a hardcoded
+                  // black ring vanishes against it in dark mode. The ring is
+                  // the dot's outline, so it takes the role designed to pair
+                  // with the primary fill — readable in both modes.
                   color: Theme.of(context).colorScheme.primary,
                   shape: BoxShape.circle,
-                  border: Border.all(color: Colors.black, width: 2),
+                  border: Border.all(
+                    color: Theme.of(context).colorScheme.onPrimary,
+                    width: 2,
+                  ),
                 ),
               ),
 ),

@@ -32,6 +32,7 @@ import 'relapse_plan_screen.dart';
 import 'worksheets_screen.dart';
 import '../widgets/sos_hub_sheet.dart';
 import '../services/community_feed_service.dart';
+import '../services/companion_guide_service.dart';
 import '../services/meeting_finder_service.dart';
 import '../services/feedback_service.dart';
 import '../services/recovery_pet_service.dart';
@@ -74,6 +75,7 @@ import '../widgets/step_counter_card.dart';
 import '../widgets/next_meeting_card.dart';
 import '../widgets/dashboard_cards.dart';
 import '../widgets/dashboard_sections.dart';
+import '../widgets/companion_guide_overlay.dart';
 
 class DashboardScreen extends ConsumerStatefulWidget {
   final RecoveryDatabase database;
@@ -194,6 +196,10 @@ Future<void> _primeLocationForRadius() async {
 
 bool _showFirstRunTutorial = false;
   bool _tutorialShown = false;
+
+  /// Set when the first-run chatbot dialog is dismissed (any path). The
+  /// companion-guide overlay waits for it — see [_guideOverlayReady].
+  bool _chatbotTutorialDismissed = false;
 
   List<ToolCard> _ordered(
       List<ToolCard> cards, List<String> order, Set<String> hidden) {
@@ -751,24 +757,40 @@ Future<void> _handleWalk() async {
 
   late final TutorialChatbotService _tutorialChatbot;
 
+  /// The persistent companion guide mounts only once the first-run chatbot
+  /// tutorial is out of the way: on a first launch the dialog owns the
+  /// user's attention, and the overlay bubble must not prompt alongside it.
+  /// Returning users never see the dialog (`isFirstLaunch` is false), so
+  /// the overlay mounts immediately for them.
+  bool get _guideOverlayReady =>
+      !widget.isFirstLaunch || _chatbotTutorialDismissed;
+
   void _openTutorialChatbot(RecoveryPet? pet) {
     // Read once, from the value the caller already has. `ref.watch` here was
     // being called from an event handler, where the subscription is torn down
     // on the next dashboard build anyway.
     final target = pet ?? ref.read(dashboardDataProvider).pet;
     if (target == null) return;
-    showDialog(
-      context: context,
-      barrierDismissible: true,
-      builder: (dialogContext) => TutorialChatbotDialog(
-        pet: target,
-        chatbotService: _tutorialChatbot,
-        // Wired 2026-09-28. The dialog's close button calls `onClose`, and the
-        // only call site never passed it, so the first-run tutorial's X was a
-        // dead control: barrier-dismissible and system-back were the only ways
-        // out of the very first screen a new user meets.
-        onClose: () => Navigator.of(dialogContext).pop(),
-      ),
+    // The companion-guide overlay is the persistent guide; it must not
+    // prompt alongside this first-run dialog. The showDialog future
+    // completes on EVERY dismissal path (close button, barrier tap, system
+    // back), so the overlay mounts only after the dialog is gone.
+    unawaited(
+      showDialog(
+        context: context,
+        barrierDismissible: true,
+        builder: (dialogContext) => TutorialChatbotDialog(
+          pet: target,
+          chatbotService: _tutorialChatbot,
+          // Wired 2026-09-28. The dialog's close button calls `onClose`, and the
+          // only call site never passed it, so the first-run tutorial's X was a
+          // dead control: barrier-dismissible and system-back were the only ways
+          // out of the very first screen a new user meets.
+          onClose: () => Navigator.of(dialogContext).pop(),
+        ),
+      ).then((_) {
+        if (mounted) setState(() => _chatbotTutorialDismissed = true);
+      }),
     );
   }
 
@@ -851,27 +873,44 @@ Future<void> _handleWalk() async {
       // painter keeps ticking while off-screen. The tree is not built twice
       // (children are lazy) and no state is re-fetched, which is the cost we
       // are paying instead.
-      body: PopScope(
-        // At the back target there is nothing to pop, so let Android exit the
-        // app as it does today rather than swallowing the gesture.
-        canPop: false,
-        onPopInvokedWithResult: (didPop, _) {
-          if (didPop) return;
-          if (_selected != DashboardDestination.backTarget) {
-            setState(() => _selected = DashboardDestination.backTarget);
-          } else {
-            // Back at the default destination: hand the gesture back to the
-            // platform so Android exits, matching the pre-Phase-9 behavior.
-            SystemNavigator.pop();
-          }
-        },
-        child: IndexedStack(
-          index: _selectedIndex,
-          children: [
-            for (final destination in DashboardDestination.values)
-              _bodyFor(destination),
-          ],
-        ),
+      body: Stack(
+        children: [
+          PopScope(
+            // At the back target there is nothing to pop, so let Android exit the
+            // app as it does today rather than swallowing the gesture.
+            canPop: false,
+            onPopInvokedWithResult: (didPop, _) {
+              if (didPop) return;
+              if (_selected != DashboardDestination.backTarget) {
+                setState(() => _selected = DashboardDestination.backTarget);
+              } else {
+                // Back at the default destination: hand the gesture back to the
+                // platform so Android exits, matching the pre-Phase-9 behavior.
+                SystemNavigator.pop();
+              }
+            },
+            child: IndexedStack(
+              index: _selectedIndex,
+              children: [
+                for (final destination in DashboardDestination.values)
+                  _bodyFor(destination),
+              ],
+            ),
+          ),
+          // Shell-level, above the IndexedStack, so the bubble floats across
+          // tabs — the tutorials reference routes app-wide, not just Path.
+          // The overlay renders SizedBox.shrink until a tutorial is eligible,
+          // and its root Stack is hit-test transparent outside the bubble,
+          // so it cannot swallow taps aimed at the tab bodies. The SOS FAB
+          // stays above it (Scaffold slot), and the expanded panel covers
+          // only the body, never the AppBar or navigation bar.
+          if (_guideOverlayReady)
+            Positioned.fill(
+              child: CompanionGuideOverlay(
+                guideService: CompanionGuideService.instance,
+              ),
+            ),
+        ],
       ),
       bottomNavigationBar: NavigationBar(
         backgroundColor: Theme.of(context).colorScheme.surfaceContainer,
