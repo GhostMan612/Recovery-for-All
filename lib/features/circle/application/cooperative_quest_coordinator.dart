@@ -4,7 +4,12 @@
 // The Future Dictates the Past and the Past is Always Present.
 // ============================================================
 
+import 'dart:async';
+import 'dart:convert';
+
 import 'package:flutter/foundation.dart';
+import 'package:shared_preferences/shared_preferences.dart';
+
 import '../domain/cooperative_quest.dart';
 import '../domain/quest_contribution.dart';
 import '../domain/quest_membership.dart';
@@ -13,6 +18,12 @@ class CooperativeQuestCoordinator {
   final Map<String, CooperativeQuest> _quests = {};
   final Map<String, QuestMembership> _memberships = {}; // Key: "$questId:$actorRef"
   final Set<String> _processedContributions = {};
+
+  /// Single SharedPreferences key holding the whole durable slice:
+  /// memberships + per-quest contribution counts + processed contribution
+  /// ids, as one versioned JSON blob. Pinned by invariant 3
+  /// (tools/verify_invariants.py REQUIRED_KEYS).
+  static const String prefsKey = 'coop_quest_state_v1';
 
   final ValueNotifier<List<CooperativeQuest>> questsNotifier =
       ValueNotifier<List<CooperativeQuest>>([]);
@@ -59,6 +70,10 @@ class CooperativeQuestCoordinator {
       isActive: true,
       joinedAtUtcMs: nowMs,
     );
+    // Membership is observed state (the card swaps Join for Leave), so a
+    // join/leave must notify just like a contribution does.
+    _notify();
+    _schedulePersist();
   }
 
   void leaveQuest(String questId, String actorRef) {
@@ -66,6 +81,8 @@ class CooperativeQuestCoordinator {
     final existing = _memberships[key];
     if (existing != null) {
       _memberships[key] = existing.copyWith(isActive: false);
+      _notify();
+      _schedulePersist();
     }
   }
 
@@ -91,11 +108,110 @@ class CooperativeQuestCoordinator {
       currentContributions: quest.currentContributions + 1,
     );
     _notify();
+    _schedulePersist();
     return true;
   }
 
   void _notify() {
     questsNotifier.value = List.unmodifiable(_quests.values.toList());
+  }
+
+  /// Best-effort durable write after every mutation. The in-memory maps
+  /// are the source of truth for this session; a failed write (no prefs
+  /// in a unit test, a platform error) must never break join/contribute,
+  /// so every failure is swallowed here. The screen awaits [persist]
+  /// explicitly where it needs the write to have landed.
+  void _schedulePersist() {
+    unawaited(persist());
+  }
+
+  /// Writes the durable slice (memberships, per-quest counts, processed
+  /// contribution ids) to [prefsKey]. Never throws.
+  Future<void> persist({SharedPreferences? prefs}) async {
+    try {
+      final store = prefs ?? await SharedPreferences.getInstance();
+      await store.setString(prefsKey, jsonEncode(toJson()));
+    } catch (_) {
+      // Persistence is best-effort; see _schedulePersist.
+    }
+  }
+
+  /// Restores the durable slice written by [persist]. Missing, empty, or
+  /// corrupt state keeps the fresh defaults; unknown quest ids are
+  /// ignored, so a stored count can never resurrect a retired quest.
+  /// Never throws.
+  Future<void> restore({SharedPreferences? prefs}) async {
+    try {
+      final store = prefs ?? await SharedPreferences.getInstance();
+      final raw = store.getString(prefsKey);
+      if (raw == null || raw.isEmpty) return;
+      final data = jsonDecode(raw);
+      if (data is! Map<String, dynamic>) return;
+
+      final memberships = data['memberships'];
+      if (memberships is Map<String, dynamic>) {
+        for (final entry in memberships.entries) {
+          final parts = entry.key.split(':');
+          final value = entry.value;
+          if (parts.length != 2 || value is! Map<String, dynamic>) {
+            continue;
+          }
+          _memberships[entry.key] = QuestMembership(
+            actorRef: parts[1],
+            questId: parts[0],
+            isActive: value['isActive'] == true,
+            joinedAtUtcMs: (value['joinedAtUtcMs'] as num?)?.toInt() ?? 0,
+          );
+        }
+      }
+
+      final contributions = data['contributions'];
+      if (contributions is Map<String, dynamic>) {
+        for (final entry in contributions.entries) {
+          final quest = _quests[entry.key];
+          final count = (entry.value as num?)?.toInt();
+          if (quest != null && count != null && count > 0) {
+            _quests[entry.key] =
+                quest.copyWith(currentContributions: count);
+          }
+        }
+      }
+
+      final processed = data['processedContributionIds'];
+      if (processed is List) {
+        for (final id in processed) {
+          if (id is String && id.isNotEmpty) {
+            _processedContributions.add(id);
+          }
+        }
+      }
+      _notify();
+    } catch (_) {
+      // Corrupt or unreadable state: keep the fresh defaults.
+    }
+  }
+
+  /// Durable slice as a versioned JSON map.
+  Map<String, dynamic> toJson() => {
+        'version': 1,
+        'memberships': {
+          for (final entry in _memberships.entries)
+            entry.key: {
+              'isActive': entry.value.isActive,
+              'joinedAtUtcMs': entry.value.joinedAtUtcMs,
+            },
+        },
+        'contributions': {
+          for (final quest in _quests.values)
+            quest.questId: quest.currentContributions,
+        },
+        'processedContributionIds': _processedContributions.toList(),
+      };
+
+  /// Releases the notifier. Only the owner (the screen that created this
+  /// coordinator) calls this; an injected coordinator stays its caller's.
+  void dispose() {
+    questsNotifier.dispose();
   }
 
   void resetForTesting() {

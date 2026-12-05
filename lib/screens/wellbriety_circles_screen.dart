@@ -1,12 +1,19 @@
+// lib/screens/wellbriety_circles_screen.dart
 // ============================================================
 // As Above, So Below. As Within, So Without.
 // The Future Dictates the Past and the Past is Always Present.
 // ============================================================
 
+import 'dart:math';
+
 import 'package:flutter/material.dart';
 
 import '../core/resources/external_launch_helper.dart';
-
+import '../features/circle/application/cooperative_quest_coordinator.dart';
+import '../features/circle/domain/cooperative_quest.dart';
+import '../features/circle/domain/quest_contribution.dart';
+import '../features/circle/ui/cooperative_quest_card.dart';
+import '../services/fellowship_attestation_service.dart';
 
 class _Circle {
   final String name;
@@ -20,8 +27,40 @@ class _Circle {
 /// Schedules and Zoom credentials live inside each official flyer image, so
 /// tiles deep-link to the live flyer instead of copying details that would go
 /// stale. Data courtesy of White Bison (whitebison.org).
-class WellbrietyCirclesScreen extends StatelessWidget {
-  const WellbrietyCirclesScreen({super.key});
+///
+/// The "Circle Quests" section at the top wires the cooperative-quest slice
+/// (D1): a [CooperativeQuestCoordinator] renders one [CooperativeQuestCard]
+/// per quest, with join / leave / contribute fully working. Membership,
+/// contribution counts, and processed contribution ids persist in
+/// SharedPreferences ([CooperativeQuestCoordinator.prefsKey]), so progress
+/// survives a restart. The local actor is the fellowship Ed25519 public key
+/// — the same per-install peer identity the circle sync outbox uses
+/// (`SyncOutboxCoordinator.localOwnerKeyHash`) — never the sponsor signing
+/// key and never a peer-chosen alias.
+class WellbrietyCirclesScreen extends StatefulWidget {
+  const WellbrietyCirclesScreen({
+    super.key,
+    this.coordinator,
+    this.actorRef,
+  });
+
+  /// Injected for tests; production creates its own coordinator.
+  final CooperativeQuestCoordinator? coordinator;
+
+  /// Injected for tests; production resolves the fellowship public key.
+  final String? actorRef;
+
+  @override
+  State<WellbrietyCirclesScreen> createState() =>
+      _WellbrietyCirclesScreenState();
+}
+
+class _WellbrietyCirclesScreenState extends State<WellbrietyCirclesScreen> {
+  late final CooperativeQuestCoordinator _coordinator;
+  late final bool _ownsCoordinator;
+  String? _actorRef;
+  bool _identityFailed = false;
+  int _contributionSeq = 0;
 
   static const List<_Circle> _circles = [
     _Circle('White Bison Sunday Night Meeting', 'Virtual',
@@ -58,13 +97,172 @@ class WellbrietyCirclesScreen extends StatelessWidget {
   static const String _meditationUrl =
       'https://wellbrietymovement.com/meditations/';
 
+  @override
+  void initState() {
+    super.initState();
+    _ownsCoordinator = widget.coordinator == null;
+    _coordinator =
+        widget.coordinator ?? CooperativeQuestCoordinator();
+    _actorRef = widget.actorRef;
+    _loadQuestState();
+  }
+
+  @override
+  void dispose() {
+    if (_ownsCoordinator) _coordinator.dispose();
+    super.dispose();
+  }
+
+  Future<void> _loadQuestState() async {
+    await _coordinator.restore();
+    final actorRef = _actorRef;
+    if (actorRef == null) {
+      try {
+        final resolved =
+            await FellowshipAttestationService.publicKeyB64();
+        if (!mounted) return;
+        setState(() => _actorRef = resolved);
+      } catch (_) {
+        // Secure storage unreadable: the quests section renders an
+        // honest unavailable note instead of fake buttons.
+        if (!mounted) return;
+        setState(() => _identityFailed = true);
+      }
+    } else if (mounted) {
+      setState(() {});
+    }
+  }
+
   Future<void> _open(BuildContext context, String url, String title) {
     return ExternalLaunchHelper.openUrl(context, url, label: title);
   }
 
+  /// One contribution per tap. The id is unique per tap (timestamp +
+  /// per-screen sequence + random salt); the coordinator also dedupes by
+  /// it, so a double-tap can never count twice.
+  String _newContributionId(CooperativeQuest quest) {
+    final salt = Random.secure().nextInt(1 << 32);
+    return '${quest.questId}:${_actorRef!}:'
+        '${DateTime.now().toUtc().millisecondsSinceEpoch}:'
+        '${_contributionSeq++}:$salt';
+  }
+
+  void _contribute(CooperativeQuest quest) {
+    final actorRef = _actorRef;
+    if (actorRef == null) return;
+    _coordinator.submitContribution(
+      CircleQuestContribution(
+        contributionId: _newContributionId(quest),
+        questInstanceId: quest.questId,
+        actorRef: actorRef,
+        intentId: quest.intentId,
+        createdAtUtcMs: DateTime.now().toUtc().millisecondsSinceEpoch,
+      ),
+    );
+    // No setState needed: submitContribution notifies the questsNotifier,
+    // and the ValueListenableBuilder below rebuilds the cards.
+  }
+
+  Widget _buildQuestsSection(ThemeData theme) {
+    final scheme = theme.colorScheme;
+    final actorRef = _actorRef;
+    if (_identityFailed) {
+      return Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Text(
+            'Circle Quests',
+            style: theme.textTheme.titleMedium?.copyWith(
+              color: scheme.onSurface,
+              fontWeight: FontWeight.bold,
+            ),
+          ),
+          const SizedBox(height: 6),
+          Text(
+            'Circle Quests are unavailable right now — the local circle '
+            'identity could not be read. The meeting flyers below still work.',
+            style: theme.textTheme.bodyMedium?.copyWith(
+              color: scheme.onSurfaceVariant,
+              fontSize: 13,
+            ),
+          ),
+          const SizedBox(height: 14),
+        ],
+      );
+    }
+    if (actorRef == null) {
+      // Identity still resolving: keep the section's place with its
+      // header so the list below does not jump when the cards arrive.
+      return Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Text(
+            'Circle Quests',
+            style: theme.textTheme.titleMedium?.copyWith(
+              color: scheme.onSurface,
+              fontWeight: FontWeight.bold,
+            ),
+          ),
+          const SizedBox(height: 14),
+        ],
+      );
+    }
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Text(
+          'Circle Quests',
+          style: theme.textTheme.titleMedium?.copyWith(
+            color: scheme.onSurface,
+            fontWeight: FontWeight.bold,
+          ),
+        ),
+        const SizedBox(height: 4),
+        Text(
+          'Small shared intentions with your circle. Join a quest, then '
+          'tap Contribute when you show up.',
+          style: theme.textTheme.bodyMedium?.copyWith(
+            color: scheme.onSurfaceVariant,
+            fontSize: 13,
+          ),
+        ),
+        const SizedBox(height: 10),
+        ValueListenableBuilder<List<CooperativeQuest>>(
+          valueListenable: _coordinator.questsNotifier,
+          builder: (context, quests, _) {
+            return Column(
+              children: [
+                for (final quest in quests)
+                  Padding(
+                    padding: const EdgeInsets.only(bottom: 10),
+                    child: CooperativeQuestCard(
+                      quest: quest,
+                      isMember:
+                          _coordinator.isMember(quest.questId, actorRef),
+                      onJoin: () => _coordinator.joinQuest(
+                        quest.questId,
+                        actorRef,
+                      ),
+                      onLeave: () => _coordinator.leaveQuest(
+                        quest.questId,
+                        actorRef,
+                      ),
+                      onContribute: () => _contribute(quest),
+                    ),
+                  ),
+              ],
+            );
+          },
+        ),
+        const SizedBox(height: 4),
+      ],
+    );
+  }
+
   @override
   Widget build(BuildContext context) {
-    final scheme = Theme.of(context).colorScheme;
+    final theme = Theme.of(context);
+    final scheme = theme.colorScheme;
     return Scaffold(
       backgroundColor: scheme.surface,
       appBar: AppBar(
@@ -88,6 +286,7 @@ class WellbrietyCirclesScreen extends StatelessWidget {
             ),
           ),
           const SizedBox(height: 14),
+          _buildQuestsSection(theme),
           for (final circle in _circles)
             Container(
               margin: const EdgeInsets.only(bottom: 10),
