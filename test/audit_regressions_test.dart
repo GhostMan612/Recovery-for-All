@@ -189,6 +189,43 @@ void main() {
       // filter (exempt type, before `since`, zero sparks, other pet). If
       // the exempt-type filter regresses to Dart — or drops a type — this
       // total changes.
+      //
+      // v18: `pet_events.pet_id` references `recovery_pets(id)`, so the
+      // parent pets must exist before their events — including 'other',
+      // whose 99 sparks must still be excluded by the pet filter, not by
+      // a missing row.
+      await db.upsertPet(RecoveryPetRow(
+        id: 'p1',
+        name: 'P1',
+        speciesOrStyle: 'kin',
+        energy: 0.7,
+        bond: 0.2,
+        mood: 'hopeful',
+        sparks: 10,
+        unlockedItems: '["starter_glow"]',
+        equippedOutfit: 'starter_glow',
+        lastFedAt: 1000,
+        createdAt: 1000,
+        equippedSlotsJson: '{}',
+        pathLevel: 1,
+        pathXp: 0,
+      ));
+      await db.upsertPet(RecoveryPetRow(
+        id: 'other',
+        name: 'Other',
+        speciesOrStyle: 'kin',
+        energy: 0.7,
+        bond: 0.2,
+        mood: 'hopeful',
+        sparks: 10,
+        unlockedItems: '["starter_glow"]',
+        equippedOutfit: 'starter_glow',
+        lastFedAt: 1000,
+        createdAt: 1000,
+        equippedSlotsJson: '{}',
+        pathLevel: 1,
+        pathXp: 0,
+      ));
       Future<void> addEvent(
         String id,
         String petId,

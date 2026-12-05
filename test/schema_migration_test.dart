@@ -73,8 +73,12 @@ Future<File> _seedPopulatedV12() async {
   // schema exists.
   await seed.customStatement('SELECT 1');
 
+  // Strip the v18 constraints first: `onCreate` built them, and a v12
+  // database must not contain them (see _stripV18ForeignKeys).
+  await _stripV18ForeignKeys(seed);
+
   // --- Roll back to exactly v12 -------------------------------------------------
-  // Inverse of v17, v16, v15, v14 and v13 blocks in recovery_database.dart.
+  // Inverse of v18, v17, v16, v15, v14 and v13 blocks in recovery_database.dart.
   await seed.customStatement('DROP INDEX IF EXISTS idx_sync_outbox_owner_seq');
   await seed.customStatement('DROP TABLE IF EXISTS sync_outbox_entries');
   await seed.customStatement('DROP TABLE IF EXISTS support_tickets');
@@ -139,9 +143,10 @@ Future<File> _seedPopulatedV12() async {
 
 /// Builds a database that is byte-for-byte **v1** with realistic rows in it.
 ///
-/// This is the exact inverse of all sixteen `if (from < N)` blocks, applied in
+/// This is the exact inverse of all seventeen `if (from < N)` blocks, applied in
 /// reverse dependency order:
 ///
+///   REBUILD   the five v18 child tables without their foreign keys
 ///   DROP INDEX  every one of the eight (v12 adds seven, v13 adds one)
 ///   DROP TABLE  the seven the migration creates
 ///               (v2 weekly_goals, v3 wellness_check_ins, v5 recovery_pets +
@@ -154,7 +159,7 @@ Future<File> _seedPopulatedV12() async {
 ///                 counters.daily_cost       (v8)
 ///
 /// What is left is the v1 schema: profiles, counters, journal_entries and
-/// constellation_points. If a seventeenth block is added without updating this
+/// constellation_points. If an eighteenth block is added without updating this
 /// function, the test stops exercising v1 and the DROPs stop being an inverse —
 /// which is the same "second source of truth" trap the v12 seeder avoids, one
 /// level up.
@@ -184,6 +189,10 @@ Future<File> _seedPopulatedV1() async {
   });
 
   await seed.customStatement('SELECT 1');
+
+  // Strip the v18 constraints first: `onCreate` built them, and a v1
+  // database must not contain them (see _stripV18ForeignKeys).
+  await _stripV18ForeignKeys(seed);
 
   // Indexes first: they belong to tables that are about to be dropped.
   for (final i in const [
@@ -301,6 +310,14 @@ Future<File> seedPopulatedV14() async {
   });
 
   await seed.customStatement('SELECT 1');
+  // Strip the v18 constraints first: `onCreate` built them, and a v14
+  // database must not contain them (see _stripV18ForeignKeys). Without
+  // this the orphan raid receipts below — `raid_id` 'raid-1' with no
+  // `active_raids` parent, exactly what a real v14 database holds, since
+  // v14 declared no foreign keys — trip `PRAGMA foreign_keys = ON` (set by
+  // `beforeOpen`) with SqliteException 787 at seed time, before the
+  // migration under test ever runs.
+  await _stripV18ForeignKeys(seed);
   // Inverse of the v17 block.
   await seed.customStatement('DROP INDEX IF EXISTS idx_sync_outbox_owner_seq');
   await seed.customStatement('DROP TABLE IF EXISTS sync_outbox_entries');
@@ -379,6 +396,14 @@ Future<File> seedPopulatedV15() async {
   });
 
   await seed.customStatement('SELECT 1');
+  // Strip the v18 constraints first: `onCreate` built them, and a v15
+  // database must not contain them (see _stripV18ForeignKeys). Without
+  // this the orphan raid receipts below — `raid_id` 'raid-1' with no
+  // `active_raids` parent, exactly what a real v15 database holds, since
+  // v15 declared no foreign keys — trip `PRAGMA foreign_keys = ON` (set by
+  // `beforeOpen`) with SqliteException 787 at seed time, before the
+  // migration under test ever runs.
+  await _stripV18ForeignKeys(seed);
   // Inverse of the v17 block.
   await seed.customStatement('DROP INDEX IF EXISTS idx_sync_outbox_owner_seq');
   await seed.customStatement('DROP TABLE IF EXISTS sync_outbox_entries');
@@ -435,6 +460,229 @@ Future<Set<String>> _indexesOn(RecoveryDatabase db, String table) async {
   return rows.map((r) => r.read<String>('name')).toSet();
 }
 
+/// Strips the v18 foreign keys, rebuilding the five child tables to their
+/// pre-v18 definitions (identical columns, no FK clause).
+///
+/// Exact inverse of the v18 block in `recovery_database.dart`: the rollback
+/// seeders below open the CURRENT schema (which `onCreate` builds with the
+/// v18 constraints) and then subtract what each `if (from < N)` block adds.
+/// A v12/v1/v16/v17 database that still carries v18 constraints is not that
+/// version at all — and a v18 block that silently no-ops would then pass
+/// those groups, the exact hole M10 documents for v17. Must run FIRST in a
+/// seeder, while all five tables still exist (later rollback steps drop some
+/// of them). Indexes dropped with the tables are recreated from the generated
+/// definitions.
+Future<void> _stripV18ForeignKeys(RecoveryDatabase seed) async {
+  await seed.customStatement('DROP TABLE IF EXISTS pet_events_no_fk');
+  await seed.customStatement(
+    'CREATE TABLE pet_events_no_fk ('
+    'id TEXT NOT NULL, '
+    'pet_id TEXT NOT NULL, '
+    'event_type TEXT NOT NULL, '
+    'sparks_delta INTEGER NOT NULL DEFAULT 0, '
+    'timestamp INTEGER NOT NULL, '
+    'meta_json TEXT, '
+    'PRIMARY KEY (id))',
+  );
+  await seed.customStatement(
+    'INSERT INTO pet_events_no_fk '
+    '(id, pet_id, event_type, sparks_delta, timestamp, meta_json) '
+    'SELECT id, pet_id, event_type, sparks_delta, timestamp, meta_json '
+    'FROM pet_events',
+  );
+  await seed.customStatement('DROP TABLE pet_events');
+  await seed.customStatement(
+      'ALTER TABLE pet_events_no_fk RENAME TO pet_events');
+  await seed.customStatement(
+      'CREATE INDEX idx_pet_events_pet_ts ON pet_events (pet_id, timestamp)');
+
+  await seed.customStatement('DROP TABLE IF EXISTS counter_lapses_no_fk');
+  await seed.customStatement(
+    'CREATE TABLE counter_lapses_no_fk ('
+    'id TEXT NOT NULL, '
+    'counter_id TEXT NOT NULL, '
+    'label TEXT NOT NULL, '
+    'prior_start_ms INTEGER NOT NULL, '
+    'lapse_ms INTEGER NOT NULL, '
+    'prior_days INTEGER NOT NULL, '
+    "halt_flags_json TEXT NOT NULL DEFAULT '[]', "
+    "note_encrypted TEXT NOT NULL DEFAULT '', "
+    'PRIMARY KEY (id))',
+  );
+  await seed.customStatement(
+    'INSERT INTO counter_lapses_no_fk '
+    '(id, counter_id, label, prior_start_ms, lapse_ms, prior_days, '
+    'halt_flags_json, note_encrypted) '
+    'SELECT id, counter_id, label, prior_start_ms, lapse_ms, prior_days, '
+    'halt_flags_json, note_encrypted '
+    'FROM counter_lapses',
+  );
+  await seed.customStatement('DROP TABLE counter_lapses');
+  await seed.customStatement(
+      'ALTER TABLE counter_lapses_no_fk RENAME TO counter_lapses');
+  await seed.customStatement(
+      'CREATE INDEX idx_lapse_counter_ts ON counter_lapses (counter_id, lapse_ms)');
+
+  await seed
+      .customStatement('DROP TABLE IF EXISTS raid_damage_receipts_no_fk');
+  await seed.customStatement(
+    'CREATE TABLE raid_damage_receipts_no_fk ('
+    'raid_id TEXT NOT NULL, '
+    'event_id TEXT NOT NULL, '
+    'damage INTEGER NOT NULL, '
+    'applied_at INTEGER NOT NULL, '
+    'PRIMARY KEY (raid_id, event_id))',
+  );
+  await seed.customStatement(
+    'INSERT INTO raid_damage_receipts_no_fk '
+    '(raid_id, event_id, damage, applied_at) '
+    'SELECT raid_id, event_id, damage, applied_at '
+    'FROM raid_damage_receipts',
+  );
+  await seed.customStatement('DROP TABLE raid_damage_receipts');
+  await seed.customStatement(
+      'ALTER TABLE raid_damage_receipts_no_fk RENAME TO raid_damage_receipts');
+
+  await seed
+      .customStatement('DROP TABLE IF EXISTS raid_victory_receipts_no_fk');
+  await seed.customStatement(
+    'CREATE TABLE raid_victory_receipts_no_fk ('
+    'raid_id TEXT NOT NULL, '
+    'victory_xp INTEGER NOT NULL, '
+    'awarded_at INTEGER NOT NULL, '
+    'PRIMARY KEY (raid_id))',
+  );
+  await seed.customStatement(
+    'INSERT INTO raid_victory_receipts_no_fk '
+    '(raid_id, victory_xp, awarded_at) '
+    'SELECT raid_id, victory_xp, awarded_at '
+    'FROM raid_victory_receipts',
+  );
+  await seed.customStatement('DROP TABLE raid_victory_receipts');
+  await seed.customStatement(
+      'ALTER TABLE raid_victory_receipts_no_fk RENAME TO raid_victory_receipts');
+
+  await seed.customStatement('DROP TABLE IF EXISTS reward_receipts_no_fk');
+  await seed.customStatement(
+    'CREATE TABLE reward_receipts_no_fk ('
+    'event_id TEXT NOT NULL, '
+    'xp INTEGER NOT NULL, '
+    'sparks INTEGER NOT NULL, '
+    'status TEXT NOT NULL, '
+    'policy_version INTEGER NOT NULL DEFAULT 1, '
+    'awarded_at INTEGER NOT NULL, '
+    'PRIMARY KEY (event_id))',
+  );
+  await seed.customStatement(
+    'INSERT INTO reward_receipts_no_fk '
+    '(event_id, xp, sparks, status, policy_version, awarded_at) '
+    'SELECT event_id, xp, sparks, status, policy_version, awarded_at '
+    'FROM reward_receipts',
+  );
+  await seed.customStatement('DROP TABLE reward_receipts');
+  await seed.customStatement(
+      'ALTER TABLE reward_receipts_no_fk RENAME TO reward_receipts');
+}
+
+/// Builds a database that is byte-for-byte v17 with realistic rows in it,
+/// hands back the file. The caller reopens it with [RecoveryDatabase], which
+/// is what triggers the real `onUpgrade(17 -> 18)`.
+///
+/// The v17 seeder is the one that proves the v18 block itself runs: the v12
+/// and v1 seeders below also traverse it, but only this group seeds rows in
+/// every parent/child pair the v18 FKs constrain, so only this group can
+/// tell a v18 block that silently no-ops from one that rebuilt the tables.
+Future<File> _seedPopulatedV17() async {
+  final dir = await Directory.systemTemp.createTemp('rf_migration_v17_');
+  final file = File('${dir.path}${Platform.pathSeparator}recovery.db');
+
+  final seed = RecoveryDatabase.forTesting(
+      NativeDatabase(file) as QueryExecutor);
+  var seedClosed = false;
+  addTearDown(() async {
+    if (!seedClosed) {
+      try {
+        await seed.close();
+      } on Object {
+        // Already failing; a close error must not mask the real one.
+      }
+    }
+    if (dir.existsSync()) {
+      try {
+        dir.deleteSync(recursive: true);
+      } on FileSystemException {
+        // Windows can hold a handle briefly; a leaked temp dir is not a test
+        // failure and must never turn a green test red.
+      }
+    }
+  });
+
+  // Force the connection open so `onCreate` runs and the authoritative v18
+  // schema exists, then strip exactly the v18 constraints back out.
+  await seed.customStatement('SELECT 1');
+  await _stripV18ForeignKeys(seed);
+
+  // --- Populate it the way a real install would ---------------------------------
+  // One parent row and its children for EVERY v18 foreign key, so the
+  // migration must carry real rows across all five rebuilds.
+  await seed.customStatement(
+    "INSERT INTO profiles (id, created_at, selected_goals, active_paths) "
+    "VALUES ('me', 1690000000000, '[\"quit\"]', '[\"aa\"]')",
+  );
+  await seed.customStatement(
+    "INSERT INTO journal_entries (id, timestamp, mood_rating, content_encrypted) "
+    "VALUES ('j-1', 1690000001000, 3, 'CIPHER-TEXT-THAT-MUST-NOT-BE-TOUCHED')",
+  );
+  await seed.customStatement(
+    "INSERT INTO counters (id, label, start_date_time) "
+    "VALUES ('c-1', 'Clean Time', 1690000002000)",
+  );
+  await seed.customStatement(
+    "INSERT INTO recovery_pets (id, name, species_or_style, energy, bond, mood, sparks, unlocked_items, equipped_outfit, last_fed_at, created_at, equipped_slots_json, path_level, path_xp) "
+    "VALUES ('active_pet', 'Shadow', 'ember_kit', 0.85, 0.90, 'happy', 450, '[\"starter_glow\"]', 'starter_glow', 1690000300000, 1680000000000, '{}', 4, 380)",
+  );
+  await seed.customStatement(
+    "INSERT INTO pet_events (id, pet_id, event_type, timestamp, sparks_delta, meta_json) "
+    "VALUES ('pe-1', 'active_pet', 'care', 1690000280000, 15, '{\"note\":\"Compassionate care check-in\"}')",
+  );
+  await seed.customStatement(
+    "INSERT INTO pet_events (id, pet_id, event_type, timestamp, sparks_delta, meta_json) "
+    "VALUES ('pe-2', 'active_pet', 'level_up', 1690000300000, 50, '{\"note\":\"Achieved Path Level 4\"}')",
+  );
+  await seed.customStatement(
+    "INSERT INTO counter_lapses (id, counter_id, label, prior_start_ms, lapse_ms, prior_days, halt_flags_json, note_encrypted) "
+    "VALUES ('cl-1', 'c-1', 'Clean Time', 1690000002000, 1690000500000, 3, '[]', '')",
+  );
+  await seed.customStatement(
+    "INSERT INTO active_raids (id, boss_name, max_hp, current_hp, end_time, user_contribution) "
+    "VALUES ('r-1', 'Isolation Demon', 100, 75, 1790000000000, 25)",
+  );
+  await seed.customStatement(
+    "INSERT INTO recovery_actions (event_id, action_type, created_at_utc_ms, origin, proof_tier, synthetic, redacted_meta_json, schema_version) "
+    "VALUES ('act-1', 'journal', 1690000400000, 'test', 'self_reported', 0, NULL, 1)",
+  );
+  await seed.customStatement(
+    "INSERT INTO raid_damage_receipts (raid_id, event_id, damage, applied_at) "
+    "VALUES ('r-1', 'act-1', 25, 1690000400000)",
+  );
+  await seed.customStatement(
+    "INSERT INTO raid_victory_receipts (raid_id, victory_xp, awarded_at) "
+    "VALUES ('r-1', 50, 1690000400000)",
+  );
+  await seed.customStatement(
+    "INSERT INTO reward_receipts (event_id, xp, sparks, status, policy_version, awarded_at) "
+    "VALUES ('act-1', 25, 15, 'granted', 1, 1690000400000)",
+  );
+
+  // The one line that turns a v18 database into a v17 database. Drift reads
+  // the version from `PRAGMA user_version`, exactly as it will on a real upgrade.
+  await seed.customStatement('PRAGMA user_version = 17');
+  seedClosed = true;
+  await seed.close();
+
+  return file;
+}
+
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
 
@@ -462,6 +710,9 @@ Future<File> seedPopulatedV16() async {
   });
 
   await seed.customStatement('SELECT 1');
+  // Strip the v18 constraints first: `onCreate` built them, and a v16
+  // database must not contain them (see _stripV18ForeignKeys).
+  await _stripV18ForeignKeys(seed);
   // Exact inverse of the v17 block, so the old schema cannot rot into a second
   // source of truth. Drift built the current schema for us.
   await seed.customStatement('DROP INDEX IF EXISTS idx_sync_outbox_owner_seq');
@@ -501,7 +752,7 @@ Future<File> seedPopulatedV16() async {
   return file;
 }
 
-group('v14 -> v17 migration on a populated database', () {
+group('v14 -> v18 migration on a populated database', () {
   late File file;
   late RecoveryDatabase db;
 
@@ -522,9 +773,9 @@ group('v14 -> v17 migration on a populated database', () {
     return r.read<int>('n');
   }
 
-  test('lands on schema version 17', () async {
+  test('lands on schema version 18', () async {
     final v = await db.customSelect('PRAGMA user_version').getSingle();
-    expect(v.data['user_version'], 17);
+    expect(v.data['user_version'], 18);
   });
 
   test('seeded v14 rows survive the v15, v16 and v17 hops', () async {
@@ -608,7 +859,7 @@ group('v14 -> v17 migration on a populated database', () {
     });
     await reopened.customStatement('SELECT 1');
     final v = await reopened.customSelect('PRAGMA user_version').getSingle();
-    expect(v.data['user_version'], 17);
+    expect(v.data['user_version'], 18);
     expect(
         (await reopened
                 .customSelect('SELECT COUNT(*) AS n FROM recovery_actions')
@@ -619,7 +870,7 @@ group('v14 -> v17 migration on a populated database', () {
   });
 });
 
-group('v15 -> v17 migration on a populated database', () {
+group('v15 -> v18 migration on a populated database', () {
   late File file;
   late RecoveryDatabase db;
 
@@ -640,9 +891,9 @@ group('v15 -> v17 migration on a populated database', () {
     return r.read<int>('n');
   }
 
-  test('lands on schema version 17', () async {
+  test('lands on schema version 18', () async {
     final v = await db.customSelect('PRAGMA user_version').getSingle();
-    expect(v.data['user_version'], 17);
+    expect(v.data['user_version'], 18);
   });
 
   test('seeded v14 rows survive the v16 and v17 hops', () async {
@@ -717,7 +968,7 @@ group('v15 -> v17 migration on a populated database', () {
     });
     await reopened.customStatement('SELECT 1');
     final v = await reopened.customSelect('PRAGMA user_version').getSingle();
-    expect(v.data['user_version'], 17);
+    expect(v.data['user_version'], 18);
     expect(
         (await reopened
                 .customSelect(
@@ -741,7 +992,7 @@ group('v15 -> v17 migration on a populated database', () {
 // not evidence of anything. If the v17 block is ever edited, re-prove it the
 // same way — delete one v17 statement at a time and confirm a test in the
 // v14/v15/v16 groups above goes red before restoring it.
-group('v16 -> v17 migration on a populated database', () {
+group('v16 -> v18 migration on a populated database', () {
   late File file;
   late RecoveryDatabase db;
 
@@ -755,9 +1006,9 @@ group('v16 -> v17 migration on a populated database', () {
     await db.close();
   });
 
-  test('lands on schema version 17', () async {
+  test('lands on schema version 18', () async {
     final v = await db.customSelect('PRAGMA user_version').getSingle();
-    expect(v.data['user_version'], 17);
+    expect(v.data['user_version'], 18);
   });
 
   test('seeded v16 rows survive the v17 hop', () async {
@@ -853,11 +1104,267 @@ group('v16 -> v17 migration on a populated database', () {
     });
     await reopened.customStatement('SELECT 1');
     final v = await reopened.customSelect('PRAGMA user_version').getSingle();
-    expect(v.data['user_version'], 17);
+    expect(v.data['user_version'], 18);
   });
 });
 
-group('v12 -> v17 migration on a populated database', () {
+group('v17 -> v18 migration on a populated database', () {
+  late File file;
+  late RecoveryDatabase db;
+
+  setUp(() async {
+    file = await _seedPopulatedV17();
+    db = RecoveryDatabase.forTesting(NativeDatabase(file) as QueryExecutor);
+    await db.customStatement('SELECT 1');
+  });
+
+  tearDown(() async {
+    await db.close();
+  });
+
+  Future<int> countRows(String table) async {
+    final r = await db
+        .customSelect('SELECT COUNT(*) AS n FROM $table')
+        .getSingle();
+    return r.read<int>('n');
+  }
+
+  /// `PRAGMA foreign_key_list(table)` rows as `from->to@parent:on_delete`.
+  Future<Set<String>> foreignKeysOn(String table) async {
+    final rows =
+        await db.customSelect('PRAGMA foreign_key_list($table)').get();
+    return rows
+        .map((r) =>
+            "${r.read<String>('from')}->${r.read<String>('to')}@${r.read<String>('table')}:${r.read<String>('on_delete')}")
+        .toSet();
+  }
+
+  Future<List<Map<String, Object?>>> tableInfo(String table) async {
+    final rows = await db.customSelect('PRAGMA table_info($table)').get();
+    return rows.map((r) => r.data).toList();
+  }
+
+  test('lands on schema version 18', () async {
+    final v = await db.customSelect('PRAGMA user_version').getSingle();
+    expect(v.data['user_version'], 18);
+    expect(db.schemaVersion, 18);
+  });
+
+  test('keeps every pre-existing row — no data loss', () async {
+    expect(await countRows('profiles'), 1);
+    expect(await countRows('journal_entries'), 1);
+    expect(await countRows('counters'), 1);
+    expect(await countRows('recovery_pets'), 1);
+    expect(await countRows('pet_events'), 2);
+    expect(await countRows('counter_lapses'), 1);
+    expect(await countRows('active_raids'), 1);
+    expect(await countRows('recovery_actions'), 1);
+    expect(await countRows('raid_damage_receipts'), 1);
+    expect(await countRows('raid_victory_receipts'), 1);
+    expect(await countRows('reward_receipts'), 1);
+
+    // Spot values, not just counts: a rebuild that re-typed a column or
+    // dropped a default would still count rows.
+    final pet = await db.getPet('active_pet');
+    expect(pet!.sparks, 450);
+    expect(pet.pathXp, 380);
+    expect((await db.getCounterLapses('c-1')).single.priorDays, 3);
+    expect((await db.getRewardReceipt('act-1'))!.xp, 25);
+    expect(await db.hasRaidDamageReceipt('r-1', 'act-1'), isTrue);
+    expect(await db.hasRaidVictoryReceipt('r-1'), isTrue);
+  });
+
+  test('declares all five foreign keys with ON DELETE CASCADE', () async {
+    expect(await foreignKeysOn('pet_events'),
+        {'pet_id->id@recovery_pets:CASCADE'});
+    expect(await foreignKeysOn('counter_lapses'),
+        {'counter_id->id@counters:CASCADE'});
+    expect(await foreignKeysOn('raid_damage_receipts'),
+        {'raid_id->id@active_raids:CASCADE'});
+    expect(await foreignKeysOn('raid_victory_receipts'),
+        {'raid_id->id@active_raids:CASCADE'});
+    expect(await foreignKeysOn('reward_receipts'),
+        {'event_id->event_id@recovery_actions:CASCADE'});
+    // And nothing else grew a constraint: the rebuild touched only the five
+    // child tables, and `raid_damage_receipts.event_id` is deliberately NOT
+    // a foreign key (direct `dealDamageForEvent` calls use synthetic ids).
+    expect(await foreignKeysOn('journal_entries'), isEmpty);
+    expect(await foreignKeysOn('recovery_actions'), isEmpty);
+  });
+
+  test('column shapes are unchanged by the rebuild', () async {
+    final petEvents = await tableInfo('pet_events');
+    expect(
+        petEvents.map((c) => c['name']).toList(),
+        ['id', 'pet_id', 'event_type', 'sparks_delta', 'timestamp', 'meta_json']);
+    expect(petEvents[3]['dflt_value'], '0');
+    expect(petEvents[5]['notnull'], 0);
+
+    final lapses = await tableInfo('counter_lapses');
+    expect(
+        lapses.map((c) => c['name']).toList(),
+        ['id', 'counter_id', 'label', 'prior_start_ms', 'lapse_ms', 'prior_days', 'halt_flags_json', 'note_encrypted']);
+    expect(lapses[6]['dflt_value'], "'[]'");
+    expect(lapses[7]['dflt_value'], "''");
+
+    final damage = await tableInfo('raid_damage_receipts');
+    expect(damage.map((c) => c['name']).toList(),
+        ['raid_id', 'event_id', 'damage', 'applied_at']);
+    expect(damage[0]['pk'], 1);
+    expect(damage[1]['pk'], 2);
+
+    expect((await tableInfo('raid_victory_receipts'))
+        .map((c) => c['name'])
+        .toList(), ['raid_id', 'victory_xp', 'awarded_at']);
+
+    final receipts = await tableInfo('reward_receipts');
+    expect(
+        receipts.map((c) => c['name']).toList(),
+        ['event_id', 'xp', 'sparks', 'status', 'policy_version', 'awarded_at']);
+    expect(receipts[4]['dflt_value'], '1');
+  });
+
+  test('indexes survive the rebuild', () async {
+    expect(await _indexesOn(db, 'pet_events'),
+        contains('idx_pet_events_pet_ts'));
+    expect(await _indexesOn(db, 'counter_lapses'),
+        contains('idx_lapse_counter_ts'));
+  });
+
+  test('fresh and migrated databases have identical table SQL', () async {
+    // The rebuild runs from both `onCreate` and the v18 `onUpgrade` block;
+    // a fresh install and a migrated install must converge on the same
+    // schema, or the FKs exist for one population and not the other.
+    final fresh = RecoveryDatabase.forTesting(
+        NativeDatabase.memory() as QueryExecutor);
+    addTearDown(() async {
+      await fresh.close();
+    });
+    await fresh.customStatement('SELECT 1');
+
+    Future<Map<String, String>> tableSql(RecoveryDatabase d) async {
+      final rows = await d
+          .customSelect(
+            "SELECT name, sql FROM sqlite_master WHERE type='table' AND "
+            "name IN ('pet_events','counter_lapses','raid_damage_receipts',"
+            "'raid_victory_receipts','reward_receipts')",
+          )
+          .get();
+      return {
+        for (final r in rows)
+          r.read<String>('name'): r.read<String>('sql'),
+      };
+    }
+
+    expect(await tableSql(db), await tableSql(fresh));
+  });
+
+  test('deleting a pet cascades to its events, and only its events',
+      () async {
+    await db.upsertPet(RecoveryPetRow(
+      id: 'other_pet',
+      name: 'Ember',
+      speciesOrStyle: 'wolf',
+      energy: 100,
+      bond: 12,
+      mood: 'content',
+      sparks: 40,
+      unlockedItems: '[]',
+      equippedOutfit: '[]',
+      lastFedAt: 1690000300000,
+      createdAt: 1680000000000,
+      equippedSlotsJson: '[]',
+      pathLevel: 1,
+      pathXp: 0,
+    ));
+    await db.addPetEvent(PetEventRow(
+      id: 'pe-3',
+      petId: 'other_pet',
+      eventType: 'care',
+      sparksDelta: 5,
+      timestamp: 1690000310000,
+    ));
+    expect(await countRows('pet_events'), 3);
+
+    await db.customStatement(
+        "DELETE FROM recovery_pets WHERE id = 'active_pet'");
+    expect(await countRows('pet_events'), 1);
+    final remaining =
+        await db.customSelect('SELECT id FROM pet_events').getSingle();
+    expect(remaining.read<String>('id'), 'pe-3');
+  });
+
+  test('deleting a counter cascades to its lapses', () async {
+    await db.deleteCounter('c-1');
+    expect(await countRows('counter_lapses'), 0);
+    expect(await countRows('counters'), 0);
+  });
+
+  test('deleting a raid cascades to its damage and victory receipts',
+      () async {
+    await db.deleteActiveRaid('r-1');
+    expect(await countRows('raid_damage_receipts'), 0);
+    expect(await countRows('raid_victory_receipts'), 0);
+    expect(await countRows('active_raids'), 0);
+  });
+
+  test('deleting a recovery action cascades to its receipt', () async {
+    await db.customStatement(
+        "DELETE FROM recovery_actions WHERE event_id = 'act-1'");
+    expect(await countRows('reward_receipts'), 0);
+  });
+
+  test('an orphan pet event is rejected instead of stored', () async {
+    await expectLater(
+      db.addPetEvent(PetEventRow(
+        id: 'ghost-1',
+        petId: 'ghost-pet',
+        eventType: 'care',
+        sparksDelta: 0,
+        timestamp: 1,
+      )),
+      throwsA(isA<Exception>()),
+    );
+    expect(await countRows('pet_events'), 2,
+        reason: 'the rejected insert must not leave a partial row');
+  });
+
+  test('backup export round-trips and quick_check is ok', () async {
+    final backup =
+        File('${file.parent.path}${Platform.pathSeparator}backup.db');
+    await db.exportDatabaseBackup(backup);
+    expect(backup.existsSync(), isTrue);
+    expect(backup.lengthSync(), greaterThan(0));
+    expect(await db.checkDatabaseIntegrity(), ['ok']);
+
+    final restored = RecoveryDatabase.forTesting(
+        NativeDatabase(backup) as QueryExecutor);
+    addTearDown(() async {
+      await restored.close();
+    });
+    await restored.customStatement('SELECT 1');
+    final n = await restored
+        .customSelect('SELECT COUNT(*) AS n FROM pet_events')
+        .getSingle();
+    expect(n.read<int>('n'), 2);
+    expect(await restored.checkDatabaseIntegrity(), ['ok']);
+  });
+
+  test('re-opening an already-migrated database is a no-op', () async {
+    await db.close();
+    final reopened =
+        RecoveryDatabase.forTesting(NativeDatabase(file) as QueryExecutor);
+    addTearDown(() async {
+      await reopened.close();
+    });
+    await reopened.customStatement('SELECT 1');
+    final v = await reopened.customSelect('PRAGMA user_version').getSingle();
+    expect(v.data['user_version'], 18);
+    expect(await countRowsOf(reopened, 'pet_events'), 2);
+  });
+});
+
+group('v12 -> v18 migration on a populated database', () {
     late File file;
     late RecoveryDatabase db;
     var dbClosed = false;
@@ -893,10 +1400,10 @@ group('v12 -> v17 migration on a populated database', () {
       return r.read<int>('n');
     }
 
-    test('lands on schema version 17', () async {
+    test('lands on schema version 18', () async {
       final v = await db.customSelect('PRAGMA user_version').getSingle();
-      expect(v.data['user_version'], 17);
-      expect(db.schemaVersion, 17);
+      expect(v.data['user_version'], 18);
+      expect(db.schemaVersion, 18);
     });
 
     test('v15-v17 tables exist and are writable afterwards', () async {
@@ -1097,18 +1604,18 @@ group('v12 -> v17 migration on a populated database', () {
       });
       expect(await reopened.getAllFellowshipSyncs(), hasLength(2));
       final v = await reopened.customSelect('PRAGMA user_version').getSingle();
-      expect(v.data['user_version'], 17);
+      expect(v.data['user_version'], 18);
     });
   });
 
   // ---------------------------------------------------------------------------
   // The v12 group above is the path almost every current install takes. This
   // group is the OTHER end of it: a v1 database, which is a first-release
-  // install, upgraded all the way to v17 in one launch.
+  // install, upgraded all the way to v18 in one launch.
   //
   // Why this matters even though v12 is more common: `onUpgrade` is ONE function
-  // containing SIXTEEN `if (from < N)` blocks. The v12 test proves the last one.
-  // A defect in any of the other fifteen — a wrong column name, a table that is
+  // containing SEVENTEEN `if (from < N)` blocks. The v12 test proves the last one.
+  // A defect in any of the other sixteen — a wrong column name, a table that is
   // created in the wrong order relative to something that reads it, a
   // non-nullable column added without a default onto a table that already has
   // rows — is invisible to every other test in this repo, because every other
@@ -1117,7 +1624,7 @@ group('v12 -> v17 migration on a populated database', () {
   // The users on v1 are also exactly the users most likely to hit it: they have
   // upgraded the most times, so they traverse the most blocks.
   // ---------------------------------------------------------------------------
-  group('v1 -> v17 migration on a populated database (all sixteen blocks)',
+  group('v1 -> v18 migration on a populated database (all seventeen blocks)',
       () {
     late File file;
     late RecoveryDatabase db;
@@ -1153,10 +1660,10 @@ group('v12 -> v17 migration on a populated database', () {
       return rs.map((r) => r.data).toList();
     }
 
-    test('runs every block and lands on schema version 17', () async {
+    test('runs every block and lands on schema version 18', () async {
       final v = await db.customSelect('PRAGMA user_version').getSingle();
-      expect(v.data['user_version'], 17,
-          reason: 'a v1 install must traverse all sixteen `if (from < N)` blocks');
+      expect(v.data['user_version'], 18,
+          reason: 'a v1 install must traverse all seventeen `if (from < N)` blocks');
     });
 
     test('the four tables that existed at v1 survive with their rows', () async {
@@ -1333,7 +1840,7 @@ group('v12 -> v17 migration on a populated database', () {
         }
       });
       final v = await reopened.customSelect('PRAGMA user_version').getSingle();
-      expect(v.data['user_version'], 17);
+      expect(v.data['user_version'], 18);
       expect(await countRowsOf(reopened, 'profiles'), 1);
     });
   });
