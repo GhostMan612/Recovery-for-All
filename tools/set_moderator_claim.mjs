@@ -50,9 +50,11 @@ if (!uid || grant === revoke) {
 
 let admin;
 try {
-  admin = await import('firebase-admin');
+  // ESM dynamic import of the CJS SDK yields a namespace; the Admin API
+  // lives on .default (v13 namespaced API; v14 removed it entirely).
+  admin = (await import('firebase-admin')).default;
 } catch (_) {
-  console.error('firebase-admin is not installed. Run: npm install firebase-admin (outside the repo path is fine).');
+  console.error('firebase-admin is not installed. Run: npm ci in tools/ (dependency pinned in tools/package.json).');
   process.exit(7);
 }
 

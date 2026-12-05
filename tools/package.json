@@ -1,0 +1,13 @@
+{
+  "name": "recovery-tools",
+  "version": "1.0.0",
+  "description": "Operator tooling for Recovery for All: Firebase Admin CLI (moderator claims)",
+  "private": true,
+  "type": "module",
+  "engines": {
+    "node": ">=20"
+  },
+  "dependencies": {
+    "firebase-admin": "13.10.0"
+  }
+}
