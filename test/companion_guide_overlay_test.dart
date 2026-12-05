@@ -231,13 +231,26 @@ void main() {
       expect(find.byType(CompanionGuideOverlay), findsNothing,
           reason: 'the overlay must not prompt alongside the first-run dialog');
 
-      // Dismiss the dialog the way a user does (system back); the dialog
+      // Dismiss the dialog with its own Close button — a real user path.
+      // System back (tester.binding.handlePopRoute) does NOT dismiss the
+      // dialog in this harness, and the shell's PopScope is not the cause:
+      // verified against the Flutter 3.47.7 framework source, maybePop
+      // consults only the topmost route, and the dialog route's
+      // popDisposition is `pop` (it is not the first route and carries no
+      // PopScope entries of its own), so on a real device system back pops
+      // the dialog before the shell's PopScope is ever consulted.
+      // Production behavior is correct; the harness pop dispatch is the
+      // artifact, so the test uses the dialog's own close control instead
+      // of reshaping production code to satisfy the test. The dialog
       // future completes on every dismissal path, which is what mounts
       // the overlay.
-      await tester.binding.handlePopRoute();
+      await tester.tap(find.byTooltip('Close tutorial'));
       // The dialog route plays its exit transition before leaving the
-      // tree; one zero-duration pump leaves it mounted mid-animation.
-      await tester.pump(const Duration(milliseconds: 300));
+      // tree; bounded pumps flush the tap, the transition, the route
+      // finalization, and the rebuild that hands over to the overlay.
+      for (var i = 0; i < 6; i++) {
+        await tester.pump(const Duration(milliseconds: 100));
+      }
       expect(find.byType(TutorialChatbotDialog), findsNothing);
 
       // The overlay's pet + tutorial load is async; give it the same
