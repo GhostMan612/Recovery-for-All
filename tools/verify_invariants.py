@@ -283,6 +283,10 @@ REQUIRED_KEYS = {
     "pedometer_permission_requested_v1": "services/step_counter_service.dart",
     "tutorial_chatbot_history_v1": "services/tutorial_chatbot_service.dart",
     "tutorial_chatbot_welcome_v1": "services/tutorial_chatbot_service.dart",
+    # Durable slice for the wired cooperative-quest section
+    # (WellbrietyCirclesScreen): one versioned JSON blob holding
+    # memberships + per-quest counts + processed contribution ids.
+    "coop_quest_state_v1": "features/circle/application/cooperative_quest_coordinator.dart",
 }
 
 # The prefix set must cover every REQUIRED_KEYS entry, or a key can be listed
@@ -326,7 +330,7 @@ KEY_PAT = re.compile(
     r"steps_completed_v1|steps_worksheets_v1|steps_signoffs_v1|"
     r"tool_worksheets_v1|constellation_sky_name_v1|"
     r"recovery_quest_instances_v1|pet_quest_v1|privacy_consent_v1_|"
-    r"resource_link_health_v1|active_user_profile)"
+    r"resource_link_health_v1|active_user_profile|coop_quest_state_v1)"
     r"[A-Za-z0-9_]*)['\"]"
 )
 
