@@ -183,8 +183,29 @@ class _WeeklyGoalsScreenState extends State<WeeklyGoalsScreen> {
                   ),
                   child: Icon(Icons.delete_outline, color: AppColors.dangerSoft),
                 ),
-                onDismissed: (_) =>
-                    widget.database.deleteWeeklyGoal(goal.id),
+                // Swipe-to-delete is one gesture with no second chance, so
+                // the delete is undoable: the snackbar restores the exact
+                // goal (same id, title and progress) via insertOnConflictUpdate.
+                onDismissed: (_) async {
+                  await widget.database.deleteWeeklyGoal(goal.id);
+                  if (!context.mounted) return;
+                  ScaffoldMessenger.of(context).showSnackBar(
+                    SnackBar(
+                      backgroundColor:
+                          Theme.of(context).colorScheme.surfaceContainer,
+                      content: Text('Deleted "${goal.title}".',
+                          style: TextStyle(
+                              color: Theme.of(context).colorScheme.onSurface)),
+                      action: SnackBarAction(
+                        label: 'Undo',
+                        textColor: Theme.of(context).colorScheme.primary,
+                        onPressed: () =>
+                            widget.database.addWeeklyGoal(goal),
+                      ),
+                      duration: const Duration(seconds: 5),
+                    ),
+                  );
+                },
                 child: Material(
                   color: Theme.of(context).colorScheme.surfaceContainer,
                   borderRadius: BorderRadius.circular(14),
