@@ -45,6 +45,53 @@ void main() {
     }
   });
 
+  group('schemeFor light differs per palette', () {
+    test('light surfaces, containers, and onSurface are distinct per palette',
+        () {
+      final lights = {
+        for (final theme in AppTheme.values)
+          theme: AppColors.schemeFor(
+            AppColors.paletteFor(theme),
+            Brightness.light,
+          ),
+      };
+      // Every slot the light branch derives from the palette must actually
+      // carry the palette: midnightSlate and oledPitch used to share an
+      // accent seed, so `fromSeed` gave them identical light schemes.
+      for (final slot in <Color Function(ColorScheme)>[
+        (s) => s.surface,
+        (s) => s.surfaceContainerLowest,
+        (s) => s.surfaceContainerLow,
+        (s) => s.surfaceContainer,
+        (s) => s.surfaceContainerHigh,
+        (s) => s.surfaceContainerHighest,
+        (s) => s.onSurface,
+      ]) {
+        expect(
+          lights.values.map(slot).toSet().length,
+          AppTheme.values.length,
+          reason:
+              'light slot must differ per palette: ${lights.values.map(slot).toList()}',
+        );
+      }
+    });
+
+    test('light surfaces stay light and onSurface stays dark per palette', () {
+      for (final theme in AppTheme.values) {
+        final s = AppColors.schemeFor(
+          AppColors.paletteFor(theme),
+          Brightness.light,
+        );
+        expect(s.surface.computeLuminance(), greaterThan(0.7));
+        expect(s.onSurface.computeLuminance(), lessThan(0.05));
+        expect(
+          s.surfaceContainerHighest.computeLuminance(),
+          lessThan(s.surface.computeLuminance()),
+        );
+      }
+    });
+  });
+
   test('light and dark schemes differ per palette', () {
     for (final theme in AppTheme.values) {
       final p = AppColors.paletteFor(theme);
