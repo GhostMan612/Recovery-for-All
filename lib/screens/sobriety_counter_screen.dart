@@ -611,26 +611,34 @@ class _SobrietyCounterScreenState extends State<SobrietyCounterScreen> {
               (snapshot.data ?? const <Counter>[]).where((c) => c.isActive).toList()
                 ..sort((a, b) => a.startDateTime.compareTo(b.startDateTime));
           if (counters.isEmpty) {
+            // Scrollable, not just centred: at 2.0x text on a 320dp phone
+            // the icon + two texts grow past the 512dp body (17px bottom
+            // overflow in the test font — the empty state is the first frame
+            // the StreamBuilder paints, before the counters stream emits,
+            // so the overflow is recorded even though the card replaces it
+            // a pump later). A scroll view lets it grow instead of erroring.
             return Center(
-              child: Column(
-                mainAxisAlignment: MainAxisAlignment.center,
-                children: [
-                  Icon(Icons.timelapse, size: 56, color: Theme.of(context).colorScheme.outline),
-                  const SizedBox(height: 16),
-                  Text(
-                    'No counters yet.',
-                    style: TextStyle(color: Theme.of(context).colorScheme.onSurface, fontSize: 18),
-                  ),
-                  const SizedBox(height: 8),
-                  Padding(
-                    padding: const EdgeInsets.symmetric(horizontal: 40),
-                    child: Text(
-                      'Start one below. Every minute counts, and only you see them.',
-                      textAlign: TextAlign.center,
-                      style: TextStyle(color: Theme.of(context).colorScheme.onSurfaceVariant, fontSize: 13),
+              child: SingleChildScrollView(
+                child: Column(
+                  mainAxisAlignment: MainAxisAlignment.center,
+                  children: [
+                    Icon(Icons.timelapse, size: 56, color: Theme.of(context).colorScheme.outline),
+                    const SizedBox(height: 16),
+                    Text(
+                      'No counters yet.',
+                      style: TextStyle(color: Theme.of(context).colorScheme.onSurface, fontSize: 18),
                     ),
-                  ),
-                ],
+                    const SizedBox(height: 8),
+                    Padding(
+                      padding: const EdgeInsets.symmetric(horizontal: 40),
+                      child: Text(
+                        'Start one below. Every minute counts, and only you see them.',
+                        textAlign: TextAlign.center,
+                        style: TextStyle(color: Theme.of(context).colorScheme.onSurfaceVariant, fontSize: 13),
+                      ),
+                    ),
+                  ],
+                ),
               ),
             );
           }
