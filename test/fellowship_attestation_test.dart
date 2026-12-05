@@ -307,6 +307,66 @@ void main() {
       expect(bSeesConfirm.payload!.publicKeyB64, aKey);
     });
 
+    test('the invitee leg: an offer verifies with no expected nonce, then the full exchange completes',
+        () async {
+      // M1. The screen fix verifies a scanned offer with
+      // `requiredRole: offer, expectedNonce: null` — the first scan of a
+      // pairing has nothing to echo yet — then signs an `answer` echoing the
+      // peer's nonce. This drives the whole sequence with two real device
+      // identities and pins the exact call shapes the screen now makes, plus
+      // the two shapes the old screen used that could never succeed.
+      final nonceA = FellowshipAttestationService.newNonce();
+      final nonceB = FellowshipAttestationService.newNonce();
+
+      // Step 1 — A offers.
+      final offer = await _sign(a, AttestationRole.offer, 'QuietRiver',
+          nonceA, now);
+
+      // Step 2 — B scans it as the invitee: no nonce to echo yet.
+      final bSeesOffer = await _verify(b, offer.encode(),
+          role: AttestationRole.offer, at: now);
+      expect(bSeesOffer.verified, isTrue, reason: bSeesOffer.message);
+      expect(bSeesOffer.payload!.nonce, nonceA);
+      expect(bSeesOffer.payload!.echo, '');
+
+      // An offer carries `echo: ''`, so it can never satisfy a nonce check
+      // against the scanner's own nonce — the exact failure the old screen
+      // hit on every first scan.
+      final echoCheck = await _verify(b, offer.encode(),
+          role: AttestationRole.offer,
+          expectNonce: FellowshipAttestationService.newNonce(),
+          at: now);
+      expect(echoCheck.verified, isFalse);
+      expect(echoCheck.failure, AttestationFailure.nonceMismatch);
+
+      // Nor can it pass as an `answer`, which is the role the old screen
+      // demanded of it.
+      final roleCheck = await _verify(b, offer.encode(),
+          role: AttestationRole.answer, at: now);
+      expect(roleCheck.verified, isFalse);
+      expect(roleCheck.failure, AttestationFailure.nonceMismatch);
+
+      // B answers, echoing A's nonce.
+      final answer = await _sign(
+          b, AttestationRole.answer, 'BrightOak', nonceB, now,
+          echo: bSeesOffer.payload!.nonce);
+
+      // Step 3 — A scans the answer and verifies the echo.
+      final aSeesAnswer = await _verify(a, answer.encode(),
+          role: AttestationRole.answer, expectNonce: nonceA, at: now);
+      expect(aSeesAnswer.verified, isTrue, reason: aSeesAnswer.message);
+
+      // A confirms, so B can prove the same thing in reverse.
+      final confirm = await _sign(
+          a, AttestationRole.confirm, 'QuietRiver', nonceA, now,
+          echo: aSeesAnswer.payload!.nonce);
+
+      final bSeesConfirm = await _verify(b, confirm.encode(),
+          role: AttestationRole.confirm, expectNonce: nonceB, at: now);
+      expect(bSeesConfirm.verified, isTrue, reason: bSeesConfirm.message);
+      expect(bSeesConfirm.payload!.publicKeyB64, aKey);
+    });
+
     test('an answer echoing the WRONG nonce is refused', () async {
       // This is the cooldown/farming line: without the echo, B could answer a
       // challenge it never saw and A would still credit it.

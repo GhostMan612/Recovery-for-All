@@ -201,6 +201,94 @@ void main() {
     });
   });
 
+  group('M1 — the invitee leg is reachable', () {
+    // Before this fix there was NO assignment to `ExchangeStage.answered`
+    // anywhere in `lib/` or `test/`: both devices start in `offering`, an
+    // offer was verified as an `answer` against the scanner's own nonce, and
+    // an offer carries `echo: ''`, so the first scan of every pairing failed
+    // and no `answer` could ever be produced. These tests go red on the old
+    // code and green only when the screen can actually traverse
+    // offer → answer → confirm.
+    //
+    // They are source-inspection tests, like the rest of this file: the
+    // branch is a statement ORDER and a statement IDENTITY inside one
+    // method, and no widget test can drive the camera path. The protocol
+    // itself — the two-identity offer → answer → confirm sequence with real
+    // signatures — is driven behaviourally in
+    // `fellowship_attestation_test.dart`.
+
+    /// The offer branch of `_handleScanned`, by its delimiters.
+    String offerBranch(String body) {
+      final start = body.indexOf('if (roleToAccept == AttestationRole.offer)');
+      expect(start, greaterThan(-1),
+          reason: 'no branch handles a scanned offer — the invitee leg is '
+              'unreachable');
+      final end =
+          body.indexOf('if (expected == AttestationRole.answer)', start);
+      expect(end, greaterThan(start));
+      return body.substring(start, end);
+    }
+
+    test('an offer scanned while offering is verified as an offer, with no nonce to echo',
+        () {
+      final body = handlerBody();
+      expect(body, contains('roleToAccept = AttestationRole.offer'));
+      expect(body, contains('nonceToExpect = null'));
+      final offerAt = body.indexOf('roleToAccept = AttestationRole.offer');
+      final nullAt = body.indexOf('nonceToExpect = null');
+      final verifyAt = body.indexOf('FellowshipAttestationService.verify');
+      expect(offerAt, lessThan(verifyAt));
+      expect(nullAt, lessThan(verifyAt));
+    });
+
+    test('answering an offer signs an answer echoing the peer nonce and moves to answered',
+        () {
+      final body = handlerBody();
+      final branch = offerBranch(body);
+      expect(branch, contains('AttestationRole.answer'));
+      expect(branch, contains('echo: peer.nonce'),
+          reason: 'the answer must echo the nonce the peer issued, or the '
+              'inviter refuses it at their own verify');
+      expect(branch, contains('_stage = ExchangeStage.answered'),
+          reason: 'without this assignment no device ever reaches the '
+              'answered stage, so no answer can ever be shown');
+      // The answer is signed only AFTER the offer verified: the verify call
+      // and its early return precede the branch.
+      final verifyAt = body.indexOf('FellowshipAttestationService.verify');
+      final guardAt = body.indexOf('if (!result.verified)');
+      final branchAt =
+          body.indexOf('if (roleToAccept == AttestationRole.offer)');
+      expect(verifyAt, lessThan(branchAt));
+      expect(guardAt, lessThan(branchAt));
+    });
+
+    test('answering an offer grants nothing — the reward waits for the confirm',
+        () {
+      final body = handlerBody();
+      final branch = offerBranch(body);
+      expect(branch, isNot(contains('_completeHandshake')),
+          reason: 'the invitee is paid only after scanning the confirm, not '
+              'for answering the offer');
+    });
+
+    test('the camera restarts after answering, so the confirm can be scanned',
+        () {
+      final body = handlerBody();
+      final branch = offerBranch(body);
+      final answeredAt = branch.indexOf('_stage = ExchangeStage.answered');
+      expect(answeredAt, greaterThan(-1));
+      final restartAt =
+          branch.indexOf('unawaited(_scannerController?.start())', answeredAt);
+      expect(restartAt, greaterThan(answeredAt),
+          reason: 'the handler stops the camera on entry; without a restart '
+              'the invitee can never scan the confirmation');
+    });
+
+    test('the scan hint says either leg may come next while offering', () {
+      expect(src, contains('an offer or answer'));
+    });
+  });
+
   group('the stage machine is total', () {
     test('every ExchangeStage has a scan instruction and an expected role', () {
       // A switch expression over an enum is exhaustive or it will not compile,
