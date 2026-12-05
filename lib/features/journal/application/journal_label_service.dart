@@ -63,8 +63,50 @@ class JournalLabelService {
       // mint a replacement.
       final key = overrideKey ??
           await JournalCryptoService.loadMasterKey(hasExistingEntries: true);
-      final plain = (await JournalCryptoService.decrypt(
-          rows.first.labelsEncrypted!, key)) ?? '';
+      return _decodeLabels(rows.first.labelsEncrypted, key);
+    } catch (_) {
+      return <JournalLabel>{};
+    }
+  }
+
+  /// Single-pass read of every entry's labels: one query, one key load, one
+  /// decrypt per labelled row. The journal list uses this instead of one
+  /// [labelsFor] call per row per filter change, so switching the filter is
+  /// an in-memory lookup with no further decryption.
+  static Future<Map<String, Set<JournalLabel>>> labelsForAll(
+    RecoveryDatabase db, {
+    Uint8List? overrideKey,
+  }) async {
+    final rows = await db.select(db.journalEntries).get();
+    if (rows.isEmpty) return <String, Set<JournalLabel>>{};
+    try {
+      final key = overrideKey ??
+          await JournalCryptoService.loadMasterKey(
+            // Ciphertext history exists only where a row carries a payload:
+            // a missing key must throw rather than mint a replacement that
+            // would orphan it. With no labelled row, minting is harmless.
+            hasExistingEntries:
+                rows.any((row) => row.labelsEncrypted != null),
+          );
+      final result = <String, Set<JournalLabel>>{};
+      for (final row in rows) {
+        result[row.id] = await _decodeLabels(row.labelsEncrypted, key);
+      }
+      return result;
+    } catch (_) {
+      return <String, Set<JournalLabel>>{};
+    }
+  }
+
+  /// Shared tolerant decode for [labelsFor] and [labelsForAll]: a null,
+  /// malformed, or unknown payload yields an empty set, never a throw.
+  static Future<Set<JournalLabel>> _decodeLabels(
+    String? payload,
+    Uint8List key,
+  ) async {
+    if (payload == null) return <JournalLabel>{};
+    try {
+      final plain = (await JournalCryptoService.decrypt(payload, key)) ?? '';
       final decoded = jsonDecode(plain);
       if (decoded is! List) return <JournalLabel>{};
       return decoded
