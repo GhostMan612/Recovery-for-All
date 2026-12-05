@@ -12,9 +12,13 @@ implement anything. Individual work orders carry their own ledger rows.
 **Implementation state:** RP-01, RP-02 and RP-03 are implemented, gated and
 **device-verified** on B160V; `SPEC_IMPLEMENTATION_LEDGER.md` records them. On
 2026-11-29 the user explicitly authorized RP-04 and RP-05, so both are
-**unblocked** — but unblocking is not a trust-gate bypass: RP-04 still keeps
-remote writes fail-closed until Firestore rules are path-bound and verified, and
-RP-05b stays local-only with no remote `status` write under C5 until a
+**unblocked** — but unblocking is not a trust-gate bypass, and the two write
+switches are not the same switch: RP-04 **private outbox** writes are enabled
+(`SyncDelta.remoteWritesEnabled = true`,
+`lib/features/sync/domain/sync_delta.dart:23`; rules deployed path-bound to
+`request.auth.uid`; emulator matrix 40/40), while **shared-feed** writes stay
+fail-closed behind `CommunityFeedService.remoteWritesDisabled` (still `true`
+in release, per D0-02) until D0-03 + two-device acceptance pass. RP-05b stays local-only with no remote `status` write under C5 until a
 moderator claim exists. RP-04's earlier disk/timeouts are superseded by the
 recorded full-suite and isolated-PIN runs. The local slices are now in source on
 Drift v17 (encrypted outbox + fail-closed remote flush; local ticket FSM;
@@ -170,16 +174,20 @@ deterministic reducer.
 - 320dp / 2.0x layout has no overflow; invariant 6 and 12 remain green.
 - Device check on a low-end build before this work order closes.
 
-### RP-04 — Encrypted count/delta cache sync (Phase C — UNBLOCKED, fail-closed)
+### RP-04 — Encrypted count/delta cache sync (Phase C — UNBLOCKED; private outbox enabled, shared feed fail-closed)
 
 **Source:** Everweave `MessageStorageService`.
 **Status:** `VERIFIED` for the private outbox only; **unblocked by explicit user authorization 2026-11-29**.
 The Firestore path-binding gate is closed: rules are deployed and the emulator
-matrix passes 40/40. Circle Phase 0 as a whole is still not complete. The local encrypted outbox and
-count/delta reconciliation may be built now, but release cloud writes stay
-**fail-closed** until gate (2) Category-platform Phase 0 Circle trust gates are
-closed and gate (3) Firestore rules are verified path-bound to
-`request.auth.uid`. Flipping `remoteWritesDisabled` remains a product decision.
+matrix passes 40/40. Circle Phase 0 as a whole is still not complete. The
+private outbox is enabled: `SyncDelta.remoteWritesEnabled = true` and
+`RemoteOutboxWriter.flush` writes ciphertext deltas only, under the runtime
+three-way gate (active `cloudSync` consent + signed-in Firebase user +
+uid-bound path). Shared-feed writes are a different switch and stay
+**fail-closed**: `CommunityFeedService.remoteWritesDisabled` is still `true`
+in release (D0-02). Flipping `remoteWritesDisabled` remains a product
+decision, gated on D0-03 + two-device acceptance — not a consequence of the
+outbox enablement.
 
 **Design when unblocked**
 
@@ -191,8 +199,11 @@ closed and gate (3) Firestore rules are verified path-bound to
 - Reconcile with a remote count check, then page local rows; local stays the
   source of truth and an integrity failure clears only that owner's rows and
   reloads — never writes plaintext, never exports the journal.
-- Preserve C1–C5 feed guardrails and the release fail-closed switch; flipping
-  `remoteWritesDisabled` is a product decision, not a refactor side effect.
+- Preserve C1–C5 feed guardrails and the release fail-closed switch
+  (`CommunityFeedService.remoteWritesDisabled`, still `true` in release);
+  flipping it is a product decision, not a refactor side effect — and not a
+  consequence of the RP-04 outbox enablement, which is the separate switch
+  `SyncDelta.remoteWritesEnabled = true` covering private outbox deltas only.
 
 **Acceptance criteria (when authorized):** encrypted-at-rest proof; count-match
 and divergence paths both tested; no plaintext cache file; migration test on a
@@ -223,7 +234,7 @@ forbidden by C5 until a moderator claim exists.
 |---|---|---|
 | **A (recommended now)** | RP-01 + RP-02 | Additive, no schema, no cloud, no new engine; each has a deterministic host test. |
 | **B** | RP-03 | Needs Phase A verified and a low-end device check; motion/animation risk. |
-| **C** | RP-04, RP-05 | Unblocked 2026-11-29 by explicit user authorization. RP-04 cloud writes remain fail-closed behind the two remaining trust/rules gates; RP-05b remains local-only under C5. |
+| **C** | RP-04, RP-05 | Unblocked 2026-11-29 by explicit user authorization. RP-04 private outbox writes are enabled (`SyncDelta.remoteWritesEnabled = true`, rules deployed path-bound); shared-feed writes remain fail-closed behind `CommunityFeedService.remoteWritesDisabled` until D0-03 + two-device acceptance; RP-05b remains local-only under C5. |
 
 Per the shell-discipline rule, each phase gets **one** end-of-plan verification
 batch: `flutter pub get` → `flutter analyze` (zero issues) → `flutter test` →
