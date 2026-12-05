@@ -228,14 +228,21 @@ class _GratitudeEntryScreenState extends State<GratitudeEntryScreen> {
                 hint: 'Patience, courage, honesty, boundary setting...',
               ),
               const SizedBox(height: 40),
+              // Growable, not fixed-height: at 2.0x text scale on a 320dp
+              // phone 'Save to Private Vault' wraps to two lines, and the
+              // old fixed 56dp box RenderParagraph-overflowed. Pinned by
+              // test/theme_matrix_test.dart (real screens beyond the
+              // dashboard subset).
               SizedBox(
                 width: double.infinity,
-                height: 56,
                 child: ElevatedButton(
                   onPressed: _isSaving ? null : _saveEntry,
                   style: ElevatedButton.styleFrom(
                     backgroundColor: Theme.of(context).colorScheme.primary,
                     foregroundColor: Theme.of(context).colorScheme.onPrimary,
+                    minimumSize: const Size(double.infinity, 56),
+                    padding: const EdgeInsets.symmetric(
+                        horizontal: 16, vertical: 14),
                     shape: RoundedRectangleBorder(
                       borderRadius: BorderRadius.circular(16),
                     ),
