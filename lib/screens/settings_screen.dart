@@ -20,6 +20,7 @@ import '../widgets/themed_background.dart';
 import '../database/recovery_database.dart';
 import '../services/ambient_audio_service.dart';
 import '../services/community_feed_service.dart';
+import '../services/companion_guide_service.dart';
 import '../services/feedback_service.dart';
 import '../services/gguf_model_service.dart';
 import '../services/gentle_reminder_service.dart';
@@ -1080,6 +1081,60 @@ class SettingsScreenState extends ConsumerState<SettingsScreen> {
                   value: reduced,
                   activeThumbColor: Theme.of(context).colorScheme.primary,
                   onChanged: (value) => AppMotion.setUserReduceMotion(value),
+                ),
+              ),
+              // Companion guide: the floating pet bubble that walks through
+              // the next tutorial step. Same ValueListenableBuilder shape as
+              // Reduce motion above, so the toggle reflects live state.
+              ValueListenableBuilder<bool>(
+                valueListenable: CompanionGuideService.instance.enabled,
+                builder: (context, guideEnabled, _) => SwitchListTile(
+                  contentPadding: EdgeInsets.zero,
+                  title: Text(
+                    'Companion guide',
+                    style: TextStyle(
+                      color: Theme.of(context).colorScheme.onSurface,
+                    ),
+                  ),
+                  subtitle: Text(
+                    'Your pet shows the next tutorial step as a floating bubble',
+                    style: TextStyle(
+                      color: Theme.of(context).colorScheme.onSurfaceVariant,
+                      fontSize: 12,
+                    ),
+                  ),
+                  value: guideEnabled,
+                  activeThumbColor: Theme.of(context).colorScheme.primary,
+                  onChanged: (value) =>
+                      CompanionGuideService.instance.setEnabled(value),
+                ),
+              ),
+              ListTile(
+                contentPadding: EdgeInsets.zero,
+                title: Text(
+                  'Guide progress',
+                  style: TextStyle(
+                    color: Theme.of(context).colorScheme.onSurface,
+                  ),
+                ),
+                subtitle: Text(
+                  'Start the tutorials over from the welcome step',
+                  style: TextStyle(
+                    color: Theme.of(context).colorScheme.onSurfaceVariant,
+                    fontSize: 12,
+                  ),
+                ),
+                trailing: TextButton(
+                  onPressed: () async {
+                    await CompanionGuideService.instance.resetAllProgress();
+                    if (!mounted) return;
+                    ScaffoldMessenger.of(context).showSnackBar(
+                      const SnackBar(
+                        content: Text('Guide progress reset — welcome step is next'),
+                      ),
+                    );
+                  },
+                  child: const Text('Reset'),
                 ),
               ),
               const SizedBox(height: 24),

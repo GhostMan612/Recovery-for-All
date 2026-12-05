@@ -288,7 +288,7 @@ python tools/verify_resources.py                            # only if a URL actu
   them.** `tools/verify_invariants.py` fails on: (1) a missing `databaseProvider`
   override in `main.dart` (a second SQLCipher connection to the same encrypted
   file); (2) a second `SosTile` declaration or a removed `_showSosSheet` entry
-  point (Phase 10 forbids a duplicate SOS surface); (3) any of the seventy-seven
+  point (Phase 10 forbids a duplicate SOS surface); (3) any of the seventy-eight
   load-bearing SharedPreferences keys going missing **or drifting out of its
   owning file** (a partial rename desynchronises the writer from the reader, so
   real users silently lose saved settings), plus the seven dynamic-key families
