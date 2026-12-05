@@ -234,8 +234,7 @@ class _TicketDetailSheetState extends State<_TicketDetailSheet> {
         nowMs: DateTime.now().millisecondsSinceEpoch,
       );
     } finally {
-      if (!mounted) return;
-      setState(() => _isWorking = false);
+      if (mounted) setState(() => _isWorking = false);
     }
     if (!mounted) return;
     widget.onChanged();
@@ -252,8 +251,7 @@ class _TicketDetailSheetState extends State<_TicketDetailSheet> {
         nowMs: DateTime.now().millisecondsSinceEpoch,
       );
     } finally {
-      if (!mounted) return;
-      setState(() => _isWorking = false);
+      if (mounted) setState(() => _isWorking = false);
     }
     if (!mounted) return;
     widget.onChanged();
@@ -458,7 +456,10 @@ class _TicketCreateSheetState extends State<_TicketCreateSheet> {
             ),
             const SizedBox(height: 16),
             DropdownButtonFormField<String>(
-              value: _category,
+              // `value` is deprecated; `initialValue` + a category key
+              // rebuilds the field with the newly selected value.
+              key: ValueKey(_category),
+              initialValue: _category,
               decoration: const InputDecoration(labelText: 'Category'),
               items: ticketCategories
                   .map(
