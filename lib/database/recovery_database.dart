@@ -1204,9 +1204,9 @@ QueryExecutor openEncryptedDatabaseConnection({
     // written by an older format) must fail closed here rather than be
     // interpolated into `PRAGMA key`, where a quote could break out of the
     // string literal, or be silently ignored by stock SQLite.
-    final resolvedKey = key;
-    if (resolvedKey == null ||
-        !RegExp(r'^[0-9a-f]{64}$').hasMatch(resolvedKey)) {
+    // `key` is provably non-null here (null/empty either throws above or
+    // is replaced by a generated key), so only the format needs checking.
+    if (!RegExp(r'^[0-9a-f]{64}$').hasMatch(key)) {
       throw const DatabaseEncryptionException(
         'Database encryption key is not a 64-character lowercase hex string. '
         'Refusing to open the database rather than interpolating a malformed key into SQL.',
@@ -1216,7 +1216,7 @@ QueryExecutor openEncryptedDatabaseConnection({
     return NativeDatabase(
       file,
       setup: (rawDb) {
-        rawDb.execute("PRAGMA key = \"x'$resolvedKey'\"");
+        rawDb.execute("PRAGMA key = \"x'$key'\"");
         rawDb.execute('PRAGMA cipher_page_size = 4096');
         rawDb.execute('PRAGMA kdf_iter = 256000');
 
