@@ -91,6 +91,33 @@ class EncryptedOutboxService {
     return result;
   }
 
+  /// Re-keys every row stamped with [fromOwnerKeyHash] to [toOwnerKeyHash].
+  /// Idempotent: once no rows carry the old key it updates zero rows.
+  /// Used once, on flush, to adopt rows stamped with the pre-fix constant
+  /// owner key (identical on every install) under the real per-install key.
+  static Future<int> rekeyOwner(
+    RecoveryDatabase db, {
+    required String fromOwnerKeyHash,
+    required String toOwnerKeyHash,
+  }) async {
+    if (fromOwnerKeyHash == toOwnerKeyHash) return 0;
+    return (db.update(db.syncOutboxEntries)
+          ..where((t) => t.ownerKeyHash.equals(fromOwnerKeyHash)))
+        .write(SyncOutboxEntriesCompanion(ownerKeyHash: Value(toOwnerKeyHash)));
+  }
+
+  /// Unsynced rows for one owner — the gate for the post-flush reconcile:
+  /// reconcile must never run while rows are still pending, because a
+  /// divergence clears this owner's rows, including undelivered ones.
+  static Future<int> countUnsyncedForOwner(
+      RecoveryDatabase db, String ownerKeyHash) async {
+    final rows = await (db.select(db.syncOutboxEntries)
+          ..where((t) =>
+              t.ownerKeyHash.equals(ownerKeyHash) & t.synced.equals(false)))
+        .get();
+    return rows.length;
+  }
+
   static Future<int> clearOwner(
       RecoveryDatabase db, String ownerKeyHash) async {
     return (db.delete(db.syncOutboxEntries)

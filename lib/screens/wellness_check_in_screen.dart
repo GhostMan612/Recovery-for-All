@@ -77,7 +77,7 @@ class _WellnessCheckInScreenState extends State<WellnessCheckInScreen> {
     try {
       await EncryptedOutboxService.append(
         db: widget.database,
-        ownerKeyHash: SyncOutboxCoordinator.localOwnerKeyHash,
+        ownerKeyHash: await SyncOutboxCoordinator.localOwnerKeyHash(),
         entityType: 'wellness_check_in',
         entityId: checkIn.id,
         deltaJson:
