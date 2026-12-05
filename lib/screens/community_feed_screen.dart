@@ -1061,7 +1061,8 @@ class _ModerationQueueDialog extends StatelessWidget {
                                   child: Text('Hide',
                                       style: TextStyle(
                                           color: AppColors.dangerSoft)),
-                                  onPressed: () => service.hide(post.id),
+                                  onPressed: () => service.moderatePostStatus(
+                                      post.id, 'hidden'),
                                 ),
                                 TextButton(
                                   child: Text('Keep visible',
@@ -1069,7 +1070,8 @@ class _ModerationQueueDialog extends StatelessWidget {
                                           color: Theme.of(context)
                                               .colorScheme
                                               .primary)),
-                                  onPressed: () => service.approve(post.id),
+                                  onPressed: () => service.moderatePostStatus(
+                                      post.id, 'visible'),
                                 ),
                               ],
                             ),

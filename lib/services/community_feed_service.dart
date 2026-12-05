@@ -165,6 +165,12 @@ class CommunityFeedService {
   static Future<bool> Function(String postId, {required String reasonCode, required String reporterUid, String? notes})? remoteReporterForTesting;
 
   @visibleForTesting
+  static Future<bool> Function(String postId,
+      {required String status,
+      required String moderatedBy,
+      required int moderatedAt})? remoteModeratorForTesting;
+
+  @visibleForTesting
   static void resetTestingOverrides() {
     authCheckerForTesting = null;
     authUidForTesting = null;
@@ -173,6 +179,7 @@ class CommunityFeedService {
     remoteDeleterForTesting = null;
     remoteReactorForTesting = null;
     remoteReporterForTesting = null;
+    remoteModeratorForTesting = null;
     _allowRemoteWritesForTesting = false;
     _privacyListenerAttached = false;
     _revocationCallbacks.clear();
@@ -914,13 +921,76 @@ class CommunityFeedService {
     }
   }
 
-  Future<void> approve(String postId) async {
-    await database.setPostStatus(postId, 'visible');
+  /// Remote moderator status write (D0-03 / M20).
+  ///
+  /// Applies the status locally first, then — only for a server-issued
+  /// moderator claim — mirrors it to /circle_v2/{postId}. The deployed
+  /// rules permit exactly this update (firestore_v2.rules:45-51): only
+  /// `status`, `moderatedAt`, `moderatedBy` may change, `status` must be
+  /// one of visible/hidden/removed, and `moderatedBy` must equal
+  /// `request.auth.uid`.
+  ///
+  /// The local write is the fallback: a denied, offline, or unavailable
+  /// remote write never throws and never blocks the local decision, so the
+  /// moderation queue reflects the moderator's action on this device either
+  /// way. The remote write deliberately does NOT consult
+  /// `remoteWritesDisabled`: that interim switch fail-closes publishing and
+  /// deletion while their server-authoritative controls were being built;
+  /// the moderator path's control (server-issued claim + rules diff guard)
+  /// is already deployed, which is what makes this write authorisable.
+  Future<void> moderatePostStatus(String postId, String status) async {
+    const allowedStatuses = {'visible', 'hidden', 'removed'};
+    if (!allowedStatuses.contains(status)) {
+      throw ArgumentError.value(
+          status, 'status', 'must be one of visible, hidden, removed');
+    }
+
+    await database.setPostStatus(postId, status);
+
+    if (!await isModerator()) return;
+    final uid = _currentAuthUid;
+    if (uid == null) return;
+    final moderatedAt = DateTime.now().toUtc().millisecondsSinceEpoch;
+
+    final authed = await _ensureAuth();
+    if (!authed) return;
+
+    if (remoteModeratorForTesting != null) {
+      try {
+        await remoteModeratorForTesting!(
+          postId,
+          status: status,
+          moderatedBy: uid,
+          moderatedAt: moderatedAt,
+        );
+      } catch (e) {
+        debugPrint('[circle] remote moderator write (test seam) failed: $e');
+      }
+      return;
+    }
+
+    if (remoteStreamForTesting != null) return;
+
+    try {
+      if (Firebase.apps.isEmpty) return;
+      await FirebaseFirestore.instance
+          .collection(remoteCollectionV2)
+          .doc(postId)
+          .update({
+        'status': status,
+        'moderatedAt': moderatedAt,
+        'moderatedBy': uid,
+      });
+    } catch (e) {
+      debugPrint(
+          '[circle] remote moderator status write failed (local status kept): $e');
+    }
   }
 
-  Future<void> hide(String postId) async {
-    await database.setPostStatus(postId, 'hidden');
-  }
+  Future<void> approve(String postId) =>
+      moderatePostStatus(postId, 'visible');
+
+  Future<void> hide(String postId) => moderatePostStatus(postId, 'hidden');
 
   /// Request post deletion with tombstone state machine in the durable outbox.
   /// Handles Firestore subcollection semantics:
