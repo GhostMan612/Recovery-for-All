@@ -26,14 +26,26 @@ if (!existsSync(absoluteKey)) {
   console.error('Service-account key not found.');
   process.exit(4);
 }
+let keyText;
 try {
-  const parsed = JSON.parse(readFileSync(absoluteKey, 'utf8'));
-  if (!parsed.private_key || !parsed.client_email) {
-    console.error('Not a Firebase service-account key.');
-    process.exit(5);
-  }
+  keyText = readFileSync(absoluteKey, 'utf8');
+} catch (_) {
+  console.error('Cannot read service-account key.');
+  process.exit(5);
+}
+let parsed;
+try {
+  parsed = JSON.parse(keyText);
 } catch (_) {
   console.error('Service-account key is not valid JSON.');
+  process.exit(5);
+}
+if (
+  typeof parsed.private_key !== 'string' ||
+  !parsed.private_key.startsWith('-----BEGIN PRIVATE KEY-----') ||
+  !parsed.client_email
+) {
+  console.error('Not a Firebase service-account key.');
   process.exit(5);
 }
 
@@ -43,7 +55,16 @@ const uid = uidIndex >= 0 ? argv[uidIndex + 1] : null;
 const grant = argv.includes('--grant');
 const revoke = argv.includes('--revoke');
 
-if (!uid || grant === revoke) {
+// A uid is never empty, never another flag, never longer than the 128
+// characters Firebase allows, and never given twice (the first occurrence
+// used to win silently, hiding a typo'd second value).
+const uidIsInvalid =
+  !uid ||
+  uid.startsWith('--') ||
+  uid.length > 128 ||
+  argv.indexOf('--uid', uidIndex + 1) >= 0;
+
+if (uidIsInvalid || grant === revoke) {
   console.error('Usage: node tools/set_moderator_claim.mjs --uid <firebaseUid> --grant|--revoke');
   process.exit(6);
 }
@@ -56,9 +77,14 @@ try {
   process.exit(7);
 }
 
-admin.initializeApp({
-  credential: admin.credential.cert(absoluteKey),
-});
+try {
+  admin.initializeApp({
+    credential: admin.credential.cert(absoluteKey),
+  });
+} catch (e) {
+  console.error(`Failed to initialize Firebase Admin SDK: ${e.message}`);
+  process.exit(9);
+}
 
 try {
   await admin.auth().setCustomUserClaims(uid, { moderator: grant });
