@@ -5,8 +5,11 @@
 
 // test/dashboard_navigation_test.dart
 //
-// Phase 9 slice A — the shell's navigation machinery. These are pure, so the
-// assertions are about the contract rather than about pixels:
+// Phase 9 slice A — the shell's navigation machinery. The enum/back-target
+// assertions are pure, about the contract rather than about pixels; the
+// 'real dashboard shell' group below pumps the actual DashboardScreen, so
+// the IndexedStack shell, the PopScope back-to-Path behavior, the gear
+// button, and the tab-select refreshState() call have widget-level coverage:
 //
 //   * DashboardDestination is the single source of truth for both the
 //     destination list and the back target, so the NavigationBar and the back
@@ -16,11 +19,63 @@
 //     swallowing it. This is the easy one to regress: it looks like a no-op and
 //     nothing in `flutter analyze` notices.
 
+import 'package:drift/drift.dart' show QueryExecutor;
+import 'package:drift/native.dart';
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:flutter_secure_storage/test/test_flutter_secure_storage_platform.dart';
+import 'package:flutter_secure_storage_platform_interface/flutter_secure_storage_platform_interface.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:shared_preferences/shared_preferences.dart';
 
 import 'package:recovery_for_all/core/dashboard_providers.dart';
+import 'package:recovery_for_all/core/motion/app_motion.dart';
+import 'package:recovery_for_all/core/providers.dart';
 import 'package:recovery_for_all/core/theme/app_colors.dart';
+import 'package:recovery_for_all/database/recovery_database.dart';
+import 'package:recovery_for_all/screens/dashboard_screen.dart';
+import 'package:recovery_for_all/services/recovery_pet_service.dart';
+import 'package:recovery_for_all/services/sos_notification_service.dart';
+import 'package:recovery_for_all/widgets/dashboard_sections.dart';
+
+/// The shell's data provider, pinned to a canned ready state.
+///
+/// The REAL `DashboardDataNotifier.build()` subscribes to a live Drift
+/// watch stream (`RecoveryPetService.watchPetStream()`). Pumping the shell
+/// against that live subscription wedged the whole CI test run twice: run
+/// 47447015879 burned 3 × 10 min on teardown stalls, and run 47453306992
+/// stalled the `flutter test` process outright 2 minutes in (job cancelled
+/// at the 45-minute timeout, no test output after 00:24:05 UTC, the five
+/// shell tests never even reported). Nothing under test here — the
+/// IndexedStack shell, PopScope back handling, the gear button, the
+/// tab-select `refreshState()` call — depends on how the pet snapshot
+/// ARRIVES, only on what it contains, so the seam is the notifier's
+/// `build()`: this subclass returns the canned state and never opens the
+/// stream. The notifier's own live-subscription behavior is covered by
+/// `test/dashboard_pet_liveness_test.dart`, which is the right place for
+/// it — it never pumps the shell.
+class _StaticDashboardDataNotifier extends DashboardDataNotifier {
+  final RecoveryPet _pet;
+
+  _StaticDashboardDataNotifier(this._pet);
+
+  @override
+  DashboardDataState build() =>
+      DashboardDataState(pet: _pet, loading: false);
+
+  @override
+  Future<void> refreshPet() async {}
+
+  @override
+  Future<void> refreshProfile() async {}
+
+  @override
+  Future<void> setPet(RecoveryPet pet) async {}
+
+  @override
+  Future<void> setRaid(ActiveRaid raid) async {}
+}
 
 void main() {
   group('DashboardDestination', () {
@@ -111,33 +166,270 @@ void main() {
       expect(invocations, 1,
           reason: 'the handler must run so it can redirect to Path');
     });
+  });
 
-    testWidgets('shell renders all four destinations in the navigation bar',
-        (tester) async {
-      await tester.pumpWidget(MaterialApp(
-        theme: AppColors.themeDataFor(
-            const ThemePreference(), Brightness.light),
-        home: Scaffold(
-          body: const Center(child: Text('shell')),
-          bottomNavigationBar: NavigationBar(
-            selectedIndex: DashboardDestination.path.index,
-            onDestinationSelected: (_) {},
-            destinations: [
-              for (final d in DashboardDestination.values)
-                NavigationDestination(
-                  icon: Icon(d.icon),
-                  selectedIcon: Icon(d.selectedIcon),
-                  label: d.label,
-                ),
-            ],
+  // M21: the test below used to pump a bare NavigationBar + a Scaffold with
+  // a literal 'shell' body and claim shell behavior for it. It proved the
+  // enum could render four labels and nothing about the app. The real shell
+  // is DashboardScreen — IndexedStack bodies, PopScope back handling, the
+  // gear button, and the tab-select refreshState() call — so pump that.
+  group('real dashboard shell — DashboardScreen (M21)', () {
+    late RecoveryDatabase db;
+    RecoveryDatabase? previousDb;
+
+    setUp(() async {
+      db = RecoveryDatabase.forTesting(NativeDatabase.memory() as QueryExecutor);
+      previousDb = RecoveryPetService.database;
+      RecoveryPetService.bindDatabase(db);
+      SharedPreferences.setMockInitialValues({});
+      FlutterSecureStoragePlatform.instance =
+          TestFlutterSecureStoragePlatform({});
+      AppMotion.debugReset();
+    });
+
+    tearDown(() async {
+      AppMotion.debugReset();
+      RecoveryPetService.bindDatabase(previousDb);
+      // The body closes the database via disposeShell (after unmounting
+      // the shell). This is the backstop for a body that threw before
+      // reaching it; closing an already-closed database throws, hence the
+      // guard.
+      try {
+        await db.close();
+      } on Object {
+        // Already closed by the test body.
+      }
+    });
+
+    /// Pumps the REAL shell: in-memory database, mocked prefs + secure
+    /// storage, databaseProvider overridden, and dashboardDataProvider
+    /// overridden with the static notifier above — the same seams
+    /// dashboard_pet_liveness_test.dart and splash_and_ui_polish_test.dart
+    /// use for the screens this shell hosts.
+    ///
+    /// Bounded pumps, NOT pumpAndSettle: the Companion tab's
+    /// AvatarVisualLayer runs a continuous sprite/Lottie loop (see
+    /// avatar_dresser_text_scale_test.dart), so there is no settled frame
+    /// and pumpAndSettle only times out. Six 100 ms pumps are enough for
+    /// the Drift loads, the prefs reads, and the Settings profile load to
+    /// land.
+    Future<void> pumpShell(WidgetTester tester) async {
+      // A real pet row mapped through the real service mapper, so the
+      // shell renders against an actual pet rather than a null placeholder
+      // (same construction as dashboard_pet_liveness_test.dart).
+      final pet = RecoveryPetService.petFromRow(RecoveryPetRow(
+        id: 'active_pet',
+        name: 'Ash',
+        speciesOrStyle: 'wolf',
+        energy: 100,
+        bond: 10,
+        mood: 'content',
+        sparks: 5,
+        unlockedItems: '[]',
+        equippedOutfit: '[]',
+        lastFedAt: 0,
+        createdAt: 0,
+        equippedSlotsJson: '[]',
+        pathLevel: 1,
+        pathXp: 0,
+      ));
+      await tester.pumpWidget(
+        ProviderScope(
+          overrides: [
+            databaseProvider.overrideWithValue(db),
+            dashboardDataProvider
+                .overrideWith(() => _StaticDashboardDataNotifier(pet)),
+          ],
+          child: MaterialApp(
+            theme: AppColors.themeDataFor(
+                const ThemePreference(), Brightness.light),
+            home: DashboardScreen(database: db),
           ),
         ),
+      );
+      for (var i = 0; i < 6; i++) {
+        await tester.pump(const Duration(milliseconds: 100));
+      }
+    }
+
+    int selectedIndex(WidgetTester tester) =>
+        tester.widget<NavigationBar>(find.byType(NavigationBar)).selectedIndex;
+
+    /// Unmounts the shell and only then closes the database, at the end of
+    /// each test body.
+    ///
+    /// WHY THE ORDER MATTERS. Unmounting first cancels every provider
+    /// subscription the shell held; the extra pump lets any disposal
+    /// settle; the close then has nothing left to wait on. The close is
+    /// plain — no `.timeout()`: a `Future.timeout` timer runs on the
+    /// test's fake clock, so without a later pump its 10 seconds never
+    /// elapse and the backstop itself becomes the hang.
+    ///
+    /// The live-subscription hazard that made the first version of these
+    /// tests hang (CI run 47447015879: 3 × 10 min) is gone at the source:
+    /// `pumpShell` overrides `dashboardDataProvider` with the static
+    /// notifier, so no live Drift watch stream exists in the pumped tree
+    /// at all. This unmount-first order is belt-and-braces for whatever
+    /// one-shot loads the shell still holds.
+    Future<void> disposeShell(WidgetTester tester) async {
+      await tester.pumpWidget(const SizedBox.shrink());
+      await tester.pump();
+      try {
+        await db.close();
+      } on Object catch (e) {
+        debugPrint('[dashboard-shell-test] db.close() failed: $e');
+      }
+    }
+
+    Future<void> tapDestination(WidgetTester tester, String label) async {
+      await tester.tap(find.descendant(
+        of: find.byType(NavigationBar),
+        matching: find.text(label),
       ));
+      await tester.pump(const Duration(milliseconds: 100));
+      await tester.pump(const Duration(milliseconds: 100));
+    }
+
+    testWidgets('shell renders all four destinations in the real navigation bar',
+        (tester) async {
+      await pumpShell(tester);
+
+      // The shell opens on Path, the back target.
+      expect(selectedIndex(tester), DashboardDestination.path.index);
+      // SkyCrown sits at the TOP of the Path tab, so it is in the viewport
+      // when Path is selected and offstage when it is not. (The 'Your
+      // Toolbox' grid is below the fold in the Path scroll view, so
+      // hit-testing it proves nothing about which tab is showing.)
+      expect(find.byType(SkyCrown).hitTestable(), findsOneWidget,
+          reason: 'the Path body must be the visible one on open');
 
       for (final d in DashboardDestination.values) {
-        expect(find.text(d.label), findsOneWidget,
-            reason: '${d.label} is missing from the navigation bar');
+        expect(
+          find.descendant(
+            of: find.byType(NavigationBar),
+            matching: find.text(d.label),
+          ),
+          findsOneWidget,
+          reason: '${d.label} is missing from the real shell navigation bar',
+        );
       }
+      await disposeShell(tester);
+      expect(tester.takeException(), isNull);
+    });
+
+    testWidgets('back from Library returns to Path', (tester) async {
+      await pumpShell(tester);
+
+      await tapDestination(tester, 'Library');
+      expect(selectedIndex(tester), DashboardDestination.library.index);
+      expect(find.byType(SkyCrown).hitTestable(), findsNothing,
+          reason: 'the Path body must be offstage once Library is selected');
+      expect(
+        find
+            .descendant(
+              of: find.byType(IndexedStack),
+              matching: find.text('Library'),
+            )
+            .hitTestable(),
+        findsOneWidget,
+        reason: 'the Library body must be the visible one after the tap',
+      );
+
+      // Simulate the platform back gesture, as the PopScope test above does.
+      await tester.binding.handlePopRoute();
+      await tester.pump();
+
+      expect(selectedIndex(tester), DashboardDestination.path.index,
+          reason: 'back must re-select Path, the back target');
+      expect(find.byType(SkyCrown).hitTestable(), findsOneWidget,
+          reason: 'the Path body must be the visible one after back');
+      await disposeShell(tester);
+      expect(tester.takeException(), isNull);
+    });
+
+    testWidgets('back at Path hands the gesture back to the platform',
+        (tester) async {
+      await pumpShell(tester);
+      expect(selectedIndex(tester), DashboardDestination.path.index);
+
+      // SystemNavigator.pop() is a platform-channel call; without a mock it
+      // completes with MissingPluginException as an unhandled async error.
+      // Record the calls so the handoff itself is the assertion.
+      final platformCalls = <MethodCall>[];
+      tester.binding.defaultBinaryMessenger.setMockMethodCallHandler(
+        SystemChannels.platform,
+        (MethodCall call) async {
+          platformCalls.add(call);
+          return null;
+        },
+      );
+      addTearDown(() => tester.binding.defaultBinaryMessenger
+          .setMockMethodCallHandler(SystemChannels.platform, null));
+
+      await tester.binding.handlePopRoute();
+      await tester.pump();
+
+      expect(
+        platformCalls.map((c) => c.method),
+        contains('SystemNavigator.pop'),
+        reason: 'back at the back target must exit via the platform, not '
+            'swallow the gesture or re-select a tab',
+      );
+      expect(selectedIndex(tester), DashboardDestination.path.index);
+      tester.binding.defaultBinaryMessenger
+          .setMockMethodCallHandler(SystemChannels.platform, null);
+      await disposeShell(tester);
+      expect(tester.takeException(), isNull);
+    });
+
+    testWidgets('gear selects the Profile tab and refreshes it',
+        (tester) async {
+      await pumpShell(tester);
+
+      // A persisted value written AFTER the shell mounted: the Profile tab
+      // only re-reads it when the shell tells it to (refreshState).
+      final prefs = await SharedPreferences.getInstance();
+      await prefs.setString(
+          SosNotificationService.prefCustom, '612-555-0142');
+
+      await tester.tap(find.byTooltip('Settings'));
+      await tester.pump(const Duration(milliseconds: 100));
+      await tester.pump(const Duration(milliseconds: 100));
+      await tester.pump(const Duration(milliseconds: 100));
+
+      expect(selectedIndex(tester), DashboardDestination.profile.index);
+      expect(find.text('612-555-0142'), findsOneWidget,
+          reason: 'the gear handler must call refreshState(), so the '
+              'Profile tab shows the helpline number written after launch');
+      await disposeShell(tester);
+      expect(tester.takeException(), isNull);
+    });
+
+    testWidgets('tab-select triggers refreshState()', (tester) async {
+      await pumpShell(tester);
+
+      final prefs = await SharedPreferences.getInstance();
+      await prefs.setString(
+          SosNotificationService.prefCustom, '612-555-0142');
+      await tester.pump(const Duration(milliseconds: 100));
+      await tester.pump(const Duration(milliseconds: 100));
+
+      // The Profile tab is a persistent IndexedStack child: nothing re-reads
+      // the value until the shell selects the tab.
+      expect(find.text('612-555-0142'), findsNothing,
+          reason: 'no refresh has run yet — the value must not appear '
+              'spontaneously');
+
+      await tapDestination(tester, 'Profile');
+      await tester.pump(const Duration(milliseconds: 100));
+      await tester.pump(const Duration(milliseconds: 100));
+
+      expect(selectedIndex(tester), DashboardDestination.profile.index);
+      expect(find.text('612-555-0142'), findsOneWidget,
+          reason: 'selecting the Profile tab must call refreshState(), '
+              're-reading the persisted helpline number into the field');
+      await disposeShell(tester);
+      expect(tester.takeException(), isNull);
     });
   });
 }
