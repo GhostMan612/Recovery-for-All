@@ -87,6 +87,7 @@ dart run flutter_launcher_icons                            # after icon config/a
 python tools/generate_code_package.py                      # after code changes (see below)
 python tools/verify_no_hardcoded_colors.py                 # standing UI gate (must exit 0)
 python tools/verify_invariants.py                           # 14 architecture invariants (must exit 0)
+python tools/selftest_invariant3.py                         # proves the prefs-key gate CAN fail (must exit 0)
 python tools/selftest_invariant7.py                         # proves the gate above CAN fail (must exit 0)
 python tools/selftest_invariant14.py                        # same, for the signing guard (must exit 0)
 python tools/verify_resources.py                            # only if a URL actually changed
@@ -281,10 +282,13 @@ python tools/verify_resources.py                            # only if a URL actu
   them.** `tools/verify_invariants.py` fails on: (1) a missing `databaseProvider`
   override in `main.dart` (a second SQLCipher connection to the same encrypted
   file); (2) a second `SosTile` declaration or a removed `_showSosSheet` entry
-  point (Phase 10 forbids a duplicate SOS surface); (3) any of the twelve
+  point (Phase 10 forbids a duplicate SOS surface); (3) any of the seventy-seven
   load-bearing SharedPreferences keys going missing **or drifting out of its
   owning file** (a partial rename desynchronises the writer from the reader, so
-  real users silently lose saved settings); (4) the Phase 8 dashboard view
+  real users silently lose saved settings), plus the seven dynamic-key families
+  (interpolated keys such as `pet_trials_battles_v1_<date>` and
+  `privacy_consent_v1_<capability>`) whose base constant and template are
+  pinned in `DYNAMIC_KEYS` — the gate fails if either is renamed or dropped; (4) the Phase 8 dashboard view
   files going missing; (5) any retired `AppColors` constant; (6) a reduce-motion
   read escaping `lib/core/motion/app_motion.dart`; (7) missing-brace string
   interpolation in its **unambiguous** forms (`'$ref.watch(x).y'` renders
@@ -352,7 +356,13 @@ python tools/verify_resources.py                            # only if a URL actu
   a newly-named emoji would pass; it also does not forbid non-ASCII text,
   because the UI legitimately uses `·`, `✦` and `—`. Invariant 13 compares byte
   offsets within one method and checks two needles, so a helper that grants XP
-  from somewhere else would not be seen. **Invariant 14 is a text check on a
+  from somewhere else would not be seen. Invariant 3 pins literal keys and
+  dynamic-family bases/templates, but cannot see a key built at runtime beyond
+  its template head (the `privacy_consent_v1_` check covers only the
+  `$keyPrefix${cap` head), a brand-new dynamic family or literal under an
+  uncovered prefix, or a consistent rename that orphans stored data — the gate
+  pins the string, not the migration. `tools/selftest_invariant3.py` lists
+  the gaps. **Invariant 14 is a text check on a
   build file**, and its own selftest states the limits out loud: it requires the
   literal `if (RELEASE_VARIANT_REQUESTED)` and a `throw` *inside* that branch,
   because a rule that merely greps for the flag name and for `GradleException`

@@ -143,14 +143,48 @@ elif not any(CALL_SITE.search(read(p)) for p in shell_candidates):
 # ---------------------------------------------------------------------------
 # 3. SharedPreferences keys are live user data.
 #
-# Renaming any of these silently resets real users' layout, radius, or theme
-# choices with no migration path.
+# Renaming any of these silently resets real users' saved data with no
+# migration path: layout, radius, and theme choices — and, since the M11
+# widening (Dec 2026, main 41fc2a7), SOS numbers and safety plan, the pet,
+# sponsor pairing, meeting cache, step counts, quest/battle state, GGUF model
+# choice, and every other durable preference in lib/.
 # ---------------------------------------------------------------------------
 # Each key is pinned to the file that must still read or write it. Pinning the
 # owner rather than just the key means a PARTIAL rename is caught too: if the
 # writer moves to _v2 but the reader still says _v1, the key still exists
 # somewhere, and a set-only check would pass while real users silently lose
 # their saved layout.
+#
+# Every entry below was verified against lib/ on main 41fc2a7 as a
+# SharedPreferences read/write — NOT secure storage, NOT a Drift row id, NOT
+# a Firestore collection. Deliberately EXCLUDED lookalikes, so a later reader
+# does not "complete" the list with one of them:
+#   secure storage (FlutterSecureStorage): journal_master_key_v1,
+#     journal_pin_hash_v1, journal_pin_salt_v1, fellowship_id_public_v1,
+#     fellowship_id_private_v1, sponsor_link_public_v1,
+#     sponsor_link_private_v1, daily_trial_salt_v1,
+#     recovery_db_sqlcipher_key_v1.
+#   Drift row / coordinator ids: active_pet, active_meta,
+#     meeting_${safeId}_$dayKey (a RecoveryAction eventId, not a prefs key).
+#   Firestore: circle_v2, sponsor_bundles.
+#   Drift record ids in EncryptedWorksheetService: steps_vault_v1,
+#     cbt_tool_worksheets_v1, relapse_safety_plan_v1, tactical_playbooks_v1.
+#   Notification channel id: sos_persistent. Alert type: sos_triggered.
+#   Action-type strings (not keys at all): meeting_self_report,
+#     meeting_peer_attestation, step_work, step_milestone, walk_verified,
+#     walk_manual, daily_pledge, daily_reflection, daily_grounding,
+#     daily_gratitude, daily_check_in, daily_intentions, daily_cost.
+# `active_user_profile` IS pinned below even though the same string is also
+# the Drift profile id: services/companion_guide_service.dart reads it from
+# SharedPreferences too (a prefs read of the profile JSON), so the literal is
+# a prefs key as well as a Drift id. Its owner here is the prefs reader.
+#
+# sponsor_registered_v1 is pinned here AND is the subject of the parallel
+# sponsor-secure-storage PR (M9), which moves the pairing code into
+# flutter_secure_storage and deletes this prefs entry. If that PR merges
+# first, delete this entry (and its KEY_PAT literal) in the same merge —
+# otherwise this gate fails on a key that no longer exists, correctly but
+# confusingly.
 REQUIRED_KEYS = {
     "dashboard_tool_order_v1": "core/dashboard_providers.dart",
     "dashboard_hidden_tools_v1": "core/dashboard_providers.dart",
@@ -167,6 +201,88 @@ REQUIRED_KEYS = {
     "last_known_location_time_v1": "core/meeting_radius_logic.dart",
     "theme_mode_v1": "core/theme/app_colors.dart",
     "theme_preference_v1": "core/providers.dart",
+    # M11 widening (Dec 2026): every other durable prefs key in lib/, each
+    # verified as a SharedPreferences read/write on main 41fc2a7.
+    "constellation_sky_name_v1": "core/dashboard_providers.dart",
+    "daily_pledge_date": "core/dashboard_providers.dart",
+    "motion_reduce_enabled_v1": "core/motion/app_motion.dart",
+    # The consent prefix itself is the literal in code
+    # (PrivacyCapabilityService.keyPrefix); the per-capability keys
+    # privacy_consent_v1_<capability> are built dynamically and are pinned
+    # by the DYNAMIC_KEYS scanner below, not as literals.
+    "privacy_consent_v1_": "core/privacy/privacy_capability.dart",
+    "pet_trials_battles_v1": "features/game/application/battle_session_service.dart",
+    "pet_trials_quiet_v1": "features/game/application/battle_session_service.dart",
+    "pet_trials_active_session_v1": "features/game/application/battle_session_service.dart",
+    "pet_trials_rewarded_sessions_v1": "features/game/application/battle_session_service.dart",
+    "codex_scanned_v1": "features/game/application/recovery_codex_service.dart",
+    # pet_quest_v1 is also held by services/recovery_pet_service.dart
+    # (its _keyQuest); the quest orchestrator is pinned as the owner.
+    "pet_quest_v1": "features/quests/application/quest_progressor.dart",
+    "recovery_quest_instances_v1": "features/quests/application/quest_progressor.dart",
+    "scenario_history_v1": "features/scenarios/application/daily_scenario_service.dart",
+    "resilience_runes_v1": "features/vignettes/application/resilience_modifier_service.dart",
+    "gguf_download_dismissed_v1": "screens/chatbot_screen.dart",
+    "custom_workbooks_v1": "screens/custom_workbook_screen.dart",
+    "motivation_favorites_v1": "screens/daily_motivation_screen.dart",
+    "resources_show_all_v1": "screens/community_resources_screen.dart",
+    "literature_show_all_v1": "screens/literature_library_screen.dart",
+    # The four step keys are also read as legacy keys by
+    # services/encrypted_worksheet_service.dart during its plaintext-prefs
+    # migration; the screens are the live readers/writers and stay the owner.
+    "steps_completed_v1": "screens/steps_viewer_screen.dart",
+    "steps_worksheets_v1": "screens/steps_viewer_screen.dart",
+    "steps_signoffs_v1": "screens/steps_viewer_screen.dart",
+    "step_bundles_v1": "screens/steps_viewer_screen.dart",
+    # Also read as a legacy key by encrypted_worksheet_service.dart; the
+    # live reader/writer is the owner.
+    "tool_worksheets_v1": "screens/worksheets_screen.dart",
+    "seen_pet_card_tip": "screens/pet_home_screen.dart",
+    "seen_trials_tutorial": "screens/pet_trials_screen.dart",
+    "companion_guide_collapsed": "widgets/companion_guide_overlay.dart",
+    "companion_guide_pos_x": "widgets/companion_guide_overlay.dart",
+    "companion_guide_pos_y": "widgets/companion_guide_overlay.dart",
+    "companion_guide_completed_v1": "services/companion_guide_service.dart",
+    "companion_guide_dismissed_v1": "services/companion_guide_service.dart",
+    # Read-only in the (currently unmounted) companion guide, from a prefs
+    # key that shares its string with the Drift profile id; see the note at
+    # the top of this section.
+    "active_user_profile": "services/companion_guide_service.dart",
+    "resource_link_health_v1": "services/resource_link_health.dart",
+    "coach_tflite_force_keyword_v1": "services/coach_tflite_intent_service.dart",
+    "feedback_sound_v1": "services/feedback_service.dart",
+    "feedback_haptics_v1": "services/feedback_service.dart",
+    "gentle_reminder_enabled_v1": "services/gentle_reminder_service.dart",
+    "gentle_reminder_minutes_v1": "services/gentle_reminder_service.dart",
+    "gguf_enabled_v1": "services/gguf_model_service.dart",
+    "gguf_selected_model_v1": "services/gguf_model_service.dart",
+    "gguf_downloaded_v1": "services/gguf_model_service.dart",
+    "meeting_sources_v1": "services/meeting_finder_service.dart",
+    "meeting_cache_v1": "services/meeting_finder_service.dart",
+    "meeting_cache_stamp_v1": "services/meeting_finder_service.dart",
+    "recovery_pet_v1": "services/recovery_pet_service.dart",
+    "recovery_pet_walk_day_v1": "services/recovery_pet_service.dart",
+    "recovery_pet_earn_day_v1": "services/recovery_pet_service.dart",
+    "sos_sponsor_phone": "services/sos_notification_service.dart",
+    "sos_custom_help_phone": "services/sos_notification_service.dart",
+    "sos_enabled": "services/sos_notification_service.dart",
+    "sos_safety_plan": "services/sos_notification_service.dart",
+    "sos_lock_screen_public": "services/sos_notification_service.dart",
+    "sos_notif_permission_requested_v1": "services/sos_notification_service.dart",
+    "sponsor_registered_v1": "services/sponsor_link_service.dart",
+    "sponsor_signoff_ledger_v1": "services/sponsor_link_service.dart",
+    "step_sensor_offset_v1": "services/step_counter_service.dart",
+    "daily_steps_v1": "services/step_counter_service.dart",
+    "daily_steps_date_v1": "services/step_counter_service.dart",
+    "last_sparks_award_step_v1": "services/step_counter_service.dart",
+    "last_step_count": "services/step_counter_service.dart",
+    "daily_sparks_awarded_v1": "services/step_counter_service.dart",
+    "walk_verified_v1": "services/step_counter_service.dart",
+    "walk_verification_steps_v1": "services/step_counter_service.dart",
+    "walk_start_time_v1": "services/step_counter_service.dart",
+    "pedometer_permission_requested_v1": "services/step_counter_service.dart",
+    "tutorial_chatbot_history_v1": "services/tutorial_chatbot_service.dart",
+    "tutorial_chatbot_welcome_v1": "services/tutorial_chatbot_service.dart",
 }
 
 # The prefix set must cover every REQUIRED_KEYS entry, or a key can be listed
@@ -174,39 +290,167 @@ REQUIRED_KEYS = {
 # `meeting_search_radius_miles_v1`: it was added to REQUIRED_KEYS and the gate
 # failed, because KEY_PAT below only matched dashboard_/theme_/
 # last_known_location_. A listed key that the scanner cannot see is not a pin.
+# tools/selftest_invariant3.py proves every REQUIRED_KEYS entry matches this
+# pattern, and proves the colliding non-prefs literals below do NOT.
+#
+# Prefixes are used only where the prefix is prefs-only in this codebase
+# (verified Dec 2026); everywhere else the full literal is listed, because
+# the prefix collides with a non-prefs literal that would otherwise pollute
+# the "unexpected keys" note forever:
+#   sos_ collides with sos_persistent (notification channel id) and
+#     sos_triggered (alert type); sponsor_ with sponsor_bundles (Firestore)
+#     and sponsor_link_* (secure storage); meeting_ with
+#     meeting_self_report / meeting_peer_attestation (action types); step_
+#     with step_work / step_milestone; walk_ with walk_verified /
+#     walk_manual (action types); daily_ with daily_pledge / daily_reflection
+#     / daily_trial_salt_v1 (secure storage) and the other action types;
+#     steps_ with steps_vault_v1 (a Drift record id).
 KEY_PAT = re.compile(
-    r"['\"]((?:dashboard_|theme_|last_known_location_|meeting_search_radius_)"
+    r"['\"]((?:dashboard_|theme_|last_known_location_|meeting_search_radius_|"
+    r"gguf_|feedback_|seen_|pet_trials_|companion_guide_|tutorial_chatbot_|"
+    r"gentle_reminder_|recovery_pet_|"
+    r"meeting_cache_v1|meeting_cache_stamp_v1|meeting_sources_v1|"
+    r"sos_sponsor_phone|sos_custom_help_phone|sos_enabled|sos_safety_plan|"
+    r"sos_lock_screen_public|sos_notif_permission_requested_v1|"
+    r"sponsor_registered_v1|sponsor_signoff_ledger_v1|"
+    r"step_sensor_offset_v1|step_bundles_v1|"
+    r"daily_steps_v1|daily_steps_date_v1|daily_sparks_awarded_v1|"
+    r"daily_pledge_date|"
+    r"walk_verified_v1|walk_verification_steps_v1|walk_start_time_v1|"
+    r"last_step_count|last_sparks_award_step_v1|"
+    r"pedometer_permission_requested_v1|"
+    r"codex_scanned_v1|scenario_history_v1|resilience_runes_v1|"
+    r"motion_reduce_enabled_v1|coach_tflite_force_keyword_v1|"
+    r"custom_workbooks_v1|motivation_favorites_v1|"
+    r"resources_show_all_v1|literature_show_all_v1|"
+    r"steps_completed_v1|steps_worksheets_v1|steps_signoffs_v1|"
+    r"tool_worksheets_v1|constellation_sky_name_v1|"
+    r"recovery_quest_instances_v1|pet_quest_v1|privacy_consent_v1_|"
+    r"resource_link_health_v1|active_user_profile)"
     r"[A-Za-z0-9_]*)['\"]"
 )
 
-found_keys = {}
-for path in sorted(LIB.rglob("*.dart")):
-    rel = path.relative_to(LIB).as_posix()
-    for m in KEY_PAT.finditer(read(path)):
-        found_keys.setdefault(m.group(1), set()).add(rel)
+# Dynamic keys: a second scanner (M11).
+#
+# Five families build their key at runtime by interpolating a base constant,
+# so no literal of the full key exists anywhere for KEY_PAT to find:
+#   pet_trials_battles_v1_date / _count, pet_trials_quiet_v1_date / _count
+#     ('${_keyBattles}_date' etc. in battle_session_service.dart)
+#   recovery_quest_instances_v1_<today>
+#     ('${_keyQuestInstances}_$today' in quest_progressor.dart)
+#   privacy_consent_v1_<capability>
+#     ('$keyPrefix${capability.name}' / '$keyPrefix${cap.name}' in
+#     privacy_capability.dart)
+#   counter_chips_<counter.id>
+#     ('counter_chips_${counter.id}' in sobriety_counter_screen.dart)
+# Each entry pins (base literal, interpolation-template fragment, owner):
+# the gate fails if the owner renames the base constant or drops the
+# template. The base literals are themselves REQUIRED_KEYS entries, so the
+# base half is double-pinned; the template half is the new coverage.
+#
+# DOCUMENTED BLIND SPOT (deliberate, see tools/selftest_invariant3.py):
+# the gate pins the base constant and the interpolation template, but it
+# cannot see the key the user actually has stored. Three residuals follow
+# from that: (a) the privacy-consent template check covers only the
+# '$keyPrefix${cap' head, so a change to the capability-name expression
+# after it is invisible; (b) a brand-new dynamic family (a new base
+# constant interpolated in a new file) is invisible until it is added to
+# DYNAMIC_KEYS here; (c) a rename applied consistently to the base constant
+# and every use passes this gate while orphaning stored data under the old
+# key — the gate pins the string, not the migration, and that is equally
+# true of the literal keys above. Likewise a brand-new literal prefs key
+# under a prefix KEY_PAT does not cover is invisible to the "unexpected
+# keys" note; the note only fires for covered prefixes. All of these are
+# called out in the self-test's KNOWN_GAPS rather than silently assumed
+# away.
+DYNAMIC_KEYS = [
+    # (base literal, template fragment, owner file relative to lib/)
+    ("pet_trials_battles_v1", "${_keyBattles}_date",
+     "features/game/application/battle_session_service.dart"),
+    ("pet_trials_battles_v1", "${_keyBattles}_count",
+     "features/game/application/battle_session_service.dart"),
+    ("pet_trials_quiet_v1", "${_keyQuietBattles}_date",
+     "features/game/application/battle_session_service.dart"),
+    ("pet_trials_quiet_v1", "${_keyQuietBattles}_count",
+     "features/game/application/battle_session_service.dart"),
+    ("recovery_quest_instances_v1", "${_keyQuestInstances}_$today",
+     "features/quests/application/quest_progressor.dart"),
+    # Both spellings in privacy_capability.dart share this head:
+    # '$keyPrefix${capability.name}' and '$keyPrefix${cap.name}'.
+    ("privacy_consent_v1_", "$keyPrefix${cap",
+     "core/privacy/privacy_capability.dart"),
+    # No base constant exists for this family: the counter id is
+    # interpolated straight into the literal, so the template itself is
+    # the pin (base is None).
+    (None, "counter_chips_${counter.id}",
+     "screens/sobriety_counter_screen.dart"),
+]
 
-for key, owner in sorted(REQUIRED_KEYS.items()):
-    holders = found_keys.get(key, set())
-    if not holders:
-        failures.append(
-            "SharedPreferences key %s no longer exists anywhere in lib/. It "
-            "holds real users' saved data; restore the exact string or migrate "
-            "explicitly." % key
-        )
-    elif owner not in holders:
-        failures.append(
-            "SharedPreferences key %s is no longer read/written by its owner "
-            "lib/%s (now only in %s). A partial rename silently desynchronises "
-            "the writer from the reader and real users lose their saved "
-            "settings." % (key, owner, ", ".join(sorted(holders)))
-        )
 
-unexpected = sorted(set(found_keys) - set(REQUIRED_KEYS))
-if unexpected:
-    notes.append(
-        "New SharedPreferences key(s) present: %s. Intentional? If so add them "
-        "to REQUIRED_KEYS here so a future rename is caught." % ", ".join(unexpected)
-    )
+def check_prefs_keys(lib_dir):
+    """Invariant 3 as a pure function, so selftest_invariant3.py can prove
+    it goes red. Returns (failures, notes)."""
+    out_failures = []
+    out_notes = []
+    found_keys = {}
+    for path in sorted(lib_dir.rglob("*.dart")):
+        rel = path.relative_to(lib_dir).as_posix()
+        for m in KEY_PAT.finditer(read(path)):
+            found_keys.setdefault(m.group(1), set()).add(rel)
+
+    for key, owner in sorted(REQUIRED_KEYS.items()):
+        holders = found_keys.get(key, set())
+        if not holders:
+            out_failures.append(
+                "SharedPreferences key %s no longer exists anywhere in lib/. It "
+                "holds real users' saved data; restore the exact string or migrate "
+                "explicitly." % key
+            )
+        elif owner not in holders:
+            out_failures.append(
+                "SharedPreferences key %s is no longer read/written by its owner "
+                "lib/%s (now only in %s). A partial rename silently desynchronises "
+                "the writer from the reader and real users lose their saved "
+                "settings." % (key, owner, ", ".join(sorted(holders)))
+            )
+
+    for base, template, owner in DYNAMIC_KEYS:
+        owner_path = lib_dir / owner
+        if not owner_path.exists():
+            out_failures.append(
+                "Dynamic SharedPreferences key family (%s) has no owner file "
+                "lib/%s. If the file moved, update DYNAMIC_KEYS here."
+                % (template, owner)
+            )
+            continue
+        owner_text = read(owner_path)
+        if base is not None and base not in owner_text:
+            out_failures.append(
+                "Dynamic SharedPreferences key base %s is gone from its owner "
+                "lib/%s. The interpolated keys built from it (%s…) no longer "
+                "match what readers expect; restore the base constant or "
+                "migrate explicitly." % (base, owner, template)
+            )
+        if template not in owner_text:
+            out_failures.append(
+                "Dynamic SharedPreferences key template %s is gone from its "
+                "owner lib/%s. The interpolated key it built is no longer "
+                "written/read there; restore it or migrate explicitly."
+                % (template, owner)
+            )
+
+    unexpected = sorted(set(found_keys) - set(REQUIRED_KEYS))
+    if unexpected:
+        out_notes.append(
+            "New SharedPreferences key(s) present: %s. Intentional? If so add them "
+            "to REQUIRED_KEYS here so a future rename is caught." % ", ".join(unexpected)
+        )
+    return out_failures, out_notes
+
+
+_prefs_failures, _prefs_notes = check_prefs_keys(LIB)
+failures.extend(_prefs_failures)
+notes.extend(_prefs_notes)
 
 # ---------------------------------------------------------------------------
 # 4. Dashboard view ownership.
