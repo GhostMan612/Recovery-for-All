@@ -625,6 +625,19 @@ void main() {
         await tester.tap(find.byTooltip('Delete your local post'));
         await pumpFrames(tester, 6);
 
+        // A confirm dialog guards the delete; cancelling leaves the post.
+        expect(find.text('Delete this post?'), findsOneWidget);
+        await tester.tap(find.text('Cancel'));
+        await pumpFrames(tester, 6);
+        expect(find.text('Post to delete'), findsOneWidget);
+
+        // Confirming deletes it.
+        await tester.tap(find.byTooltip('Delete your local post'));
+        await pumpFrames(tester, 6);
+        expect(find.text('Delete this post?'), findsOneWidget);
+        await tester.tap(find.text('Delete'));
+        await pumpFrames(tester, 6);
+
         // Feedback specifically confirms deletion from this device only
         expect(find.text('Post deleted from your device.'), findsOneWidget);
         expect(find.text('Post to delete'), findsNothing);
