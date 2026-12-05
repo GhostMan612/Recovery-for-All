@@ -316,11 +316,22 @@ void main() {
     });
 
     test('a partially-granted action does not inflate the ledger', () async {
-      final now = DateTime.now();
-      final prefs = await SharedPreferences.getInstance();
-      await prefs.setString('recovery_pet_earn_day_v1',
-          '${now.year}-${now.month}-${now.day}:146');
-      await prefs.setString('recovery_pet_json_v1', _freshPetJson);
+      // Single Drift ledger (M4): seed it at 146 via a pet event — the
+      // retired prefs string `recovery_pet_earn_day_v1` is no longer the
+      // live ledger (kept only as a legacy migration key).
+      final db = RecoveryDatabase.forTesting(NativeDatabase.memory());
+      RecoveryPetService.bindDatabase(db);
+      addTearDown(() async {
+        RecoveryPetService.bindDatabase(null);
+        await db.close();
+      });
+      await db.addPetEvent(PetEventRow(
+        id: 'pet_event_seed_146',
+        petId: RecoveryPetService.defaultPetId,
+        eventType: 'grounding',
+        sparksDelta: 146,
+        timestamp: DateTime.now().millisecondsSinceEpoch,
+      ));
 
       await RecoveryPetService.logGrounding(); // asks 8, should grant 4
       expect(await RecoveryPetService.earnedToday(), 150,
@@ -328,11 +339,19 @@ void main() {
     });
 
     test('a fully-capped action leaves the ledger at the cap', () async {
-      final now = DateTime.now();
-      final prefs = await SharedPreferences.getInstance();
-      await prefs.setString('recovery_pet_earn_day_v1',
-          '${now.year}-${now.month}-${now.day}:150');
-      await prefs.setString('recovery_pet_json_v1', _freshPetJson);
+      final db = RecoveryDatabase.forTesting(NativeDatabase.memory());
+      RecoveryPetService.bindDatabase(db);
+      addTearDown(() async {
+        RecoveryPetService.bindDatabase(null);
+        await db.close();
+      });
+      await db.addPetEvent(PetEventRow(
+        id: 'pet_event_seed_150',
+        petId: RecoveryPetService.defaultPetId,
+        eventType: 'grounding',
+        sparksDelta: 150,
+        timestamp: DateTime.now().millisecondsSinceEpoch,
+      ));
 
       await RecoveryPetService.logGrounding();
       expect(await RecoveryPetService.earnedToday(), 150,
@@ -340,11 +359,6 @@ void main() {
     });
   });
 }
-
-const _freshPetJson =
-    '{"id":"active_pet","name":"Tester","energy":1.0,"bond":0.0,'
-    '"mood":"neutral","sparks":0,"unlockedItems":[],"equippedOutfit":"default",'
-    '"equippedSlots":{},"speciesId":"ember_kit","lastFedAt":0,"createdAt":0}';
 
 /// A deterministic 32-byte Ed25519-shaped public key, base64. Only the
 /// fingerprint/checksum shape matters to the pairing-code test.

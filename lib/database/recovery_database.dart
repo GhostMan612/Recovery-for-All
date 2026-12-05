@@ -1097,6 +1097,12 @@ class RecoveryDatabase extends _$RecoveryDatabase {
       'action_battle_completed',
       'action_meeting_peer_attestation',
       'raid_victory',
+      // Pet-service exempt streams (RecoveryPetService._applyReward, M4):
+      // a meeting, a walk, or a milestone chip always pays in full and
+      // never consumes the daily allowance — on either grant path, so
+      // they are excluded from this shared ledger sum too.
+      'meeting',
+      'walk',
     };
     final rows = await (select(petEvents)
           ..where(
@@ -1109,6 +1115,10 @@ class RecoveryDatabase extends _$RecoveryDatabase {
         .get();
     var total = 0;
     for (final row in rows) {
+      // Milestone chips are `milestone_<label>`; the prefix is the type
+      // (dynamic, so the SQL exempt set above cannot list them). They pay
+      // in full and never consume the daily allowance (M4).
+      if (row.eventType.startsWith('milestone_')) continue;
       total += row.sparksDelta;
     }
     return total;

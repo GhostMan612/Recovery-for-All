@@ -198,15 +198,19 @@ group('ensureHatched idle decay (Drift-backed)', () {
     });
 
     test('partial grant right under the cap', () async {
-      final now = DateTime.now();
-      final dayKey =
-          '${now.year}-${now.month}-${now.day}';
-      final prefs = await SharedPreferences.getInstance();
-      await prefs.setString(
-          'recovery_pet_earn_day_v1', '$dayKey:146');
+      // Seed the single Drift ledger at 146 (was: the retired prefs
+      // string `recovery_pet_earn_day_v1`).
+      await db.addPetEvent(PetEventRow(
+        id: 'pet_event_seed_146',
+        petId: RecoveryPetService.defaultPetId,
+        eventType: 'grounding',
+        sparksDelta: 146,
+        timestamp: DateTime.now().millisecondsSinceEpoch,
+      ));
 
       final pet = await RecoveryPetService.logGrounding(); // asks 8
       expect(pet.sparks, 4, reason: 'only 4 of the 150 remain today');
+      expect(await RecoveryPetService.earnedToday(), 150);
     });
 
     test('milestones are CAP-EXEMPT — a chip always pays in full',
@@ -408,8 +412,15 @@ group('ensureHatched idle decay (Drift-backed)', () {
           'done': false,
         }),
       );
-      await prefs.setString('recovery_pet_earn_day_v1',
-          '${now.year}-${now.month}-${now.day}:150');
+      // Seed the single Drift ledger at the cap (was: the retired prefs
+      // string `recovery_pet_earn_day_v1`).
+      await db.addPetEvent(PetEventRow(
+        id: 'pet_event_seed_150',
+        petId: RecoveryPetService.defaultPetId,
+        eventType: 'grounding',
+        sparksDelta: 150,
+        timestamp: DateTime.now().millisecondsSinceEpoch,
+      ));
 
       final pet = await RecoveryPetService.logGratitude();
       expect(pet.sparks, 0,
