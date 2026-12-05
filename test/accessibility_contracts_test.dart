@@ -715,15 +715,17 @@ void main() {
           // The sheet is a new modal route: its semantics attach a frame or
           // two after its widgets do — the first CI run saw only the
           // route's barrier ("Scrim") and shell ("Dialog") when asserted
-          // immediately. Wait for the milestone node itself, bounded, with
-          // plain pumps that do not advance fake time: advancing the clock
-          // here with `tester.pump(Duration)` hung this test for the full
-          // 10-minute timeout in the second CI run, so never do that
-          // inside this wait.
+          // immediately, and 30 plain pumps did not attach the content
+          // either (fourth CI run). The sheet's entrance animation is
+          // driven by fake time, so advance it in the same 100ms increments
+          // `_pumpUntil` uses — those never hung — waiting for the milestone
+          // node itself, bounded. (Advancing the clock with 300ms pumps
+          // hung this test for the full 10-minute timeout in the second CI
+          // run, so never use large increments here.)
           const milestoneLabel =
               '30 day milestone, Liver fat drops measurably; clearer mood regulation, reached';
-          for (var i = 0; i < 30; i++) {
-            await tester.pump();
+          for (var i = 0; i < 10; i++) {
+            await tester.pump(const Duration(milliseconds: 100));
             if (_allNodes(tester).any((n) => n.label == milestoneLabel)) {
               break;
             }
