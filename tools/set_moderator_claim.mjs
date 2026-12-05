@@ -4,7 +4,7 @@
 // The Future Dictates the Past and the Past is Always Present.
 // ============================================================
 
-import { existsSync, readFileSync } from 'fs';
+import { existsSync, readFileSync, realpathSync } from 'fs';
 import { dirname, isAbsolute, relative, resolve } from 'path';
 import { fileURLToPath } from 'url';
 
@@ -17,7 +17,23 @@ if (!keyPath) {
 }
 
 const absoluteKey = isAbsolute(keyPath) ? keyPath : resolve(process.cwd(), keyPath);
-const rel = relative(repoRoot, absoluteKey);
+// Resolve symlinks on both sides before comparing: a symlink outside the repo
+// pointing at an in-repo key must be refused like a direct in-repo path.
+// realpathSync throws for a missing key, so fall back to the lexical path and
+// let the existsSync check below report it as not found (exit 4).
+let realRepoRoot = repoRoot;
+let realKey = absoluteKey;
+try {
+  realRepoRoot = realpathSync(repoRoot);
+} catch (_) {
+  // repoRoot is the script's own directory; unreachable in practice.
+}
+try {
+  realKey = realpathSync(absoluteKey);
+} catch (_) {
+  // Missing key: fall through to the existsSync check below.
+}
+const rel = relative(realRepoRoot, realKey);
 if (!rel.startsWith('..') && !isAbsolute(rel)) {
   console.error('Refusing to use a service-account key inside the repository root.');
   process.exit(3);
