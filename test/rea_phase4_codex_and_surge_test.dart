@@ -73,7 +73,7 @@ void main() {
     FeedbackService.debugResetPool();
   });
 
-  List<CodexEntry> _testEntries() {
+  List<CodexEntry> testEntries() {
     return const [
       CodexEntry(
         id: 'craving_wraith',
@@ -119,7 +119,7 @@ void main() {
   /// bottom of this file). Layout happens on the first frame. [interact]
   /// runs while the error collector is still installed, so taps are covered
   /// by the same overflow check.
-  Future<List<String>> _pumpCodex(
+  Future<List<String>> pumpCodex(
     WidgetTester tester,
     double scale, {
     List<CodexEntry>? entries,
@@ -138,7 +138,7 @@ void main() {
               textScaler: TextScaler.linear(scale),
             ),
             child: RecoveryCodexScreen(
-              initialEntries: entries ?? _testEntries(),
+              initialEntries: entries ?? testEntries(),
               initialScannedIds: scannedIds,
             ),
           ),
@@ -160,7 +160,7 @@ void main() {
   /// uses). `find.bySemanticsLabel` reads `renderObject.debugSemantics`,
   /// not the semantics tree, and reports zero matches for a label that
   /// genuinely exists — see AGENTS.md.
-  List<String> _collectLabels(WidgetTester tester) {
+  List<String> collectLabels(WidgetTester tester) {
     final labels = <String>[];
     bool walk(SemanticsNode node) {
       if (node.label.isNotEmpty) labels.add(node.label);
@@ -235,7 +235,7 @@ void main() {
   group('RecoveryCodexScreen renders at 320dp (M22)', () {
     for (final scale in const [1.0, 2.0]) {
       testWidgets('renders without overflow at ${scale}x', (tester) async {
-        final errors = await _pumpCodex(tester, scale);
+        final errors = await pumpCodex(tester, scale);
         expect(errors, isEmpty,
             reason: 'RecoveryCodexScreen clipped at ${scale}x on 320dp.\n'
                 '${errors.join('\n---\n')}');
@@ -250,7 +250,7 @@ void main() {
 
     testWidgets('category filter narrows the list and All restores it',
         (tester) async {
-      final errors = await _pumpCodex(tester, 2.0, interact: (tester) async {
+      final errors = await pumpCodex(tester, 2.0, interact: (tester) async {
         // widgetWithText, not find.text: 'Sleep' also appears as the
         // category line inside the Sleep Debt card.
         await tester.tap(find.widgetWithText(ChoiceChip, 'Sleep'));
@@ -274,10 +274,10 @@ void main() {
 
     testWidgets('TalkBack labels cover chips, entries, and study buttons',
         (tester) async {
-      final errors = await _pumpCodex(tester, 2.0, interact: (tester) async {
+      final errors = await pumpCodex(tester, 2.0, interact: (tester) async {
         final handle = tester.ensureSemantics();
         try {
-          final labels = _collectLabels(tester);
+          final labels = collectLabels(tester);
           expect(labels, contains('All'));
           expect(labels, contains('Craving'));
           expect(labels, contains('Sleep'));
@@ -295,7 +295,7 @@ void main() {
 
     testWidgets('studying an entry unlocks it and persists the scan',
         (tester) async {
-      final errors = await _pumpCodex(tester, 1.0, interact: (tester) async {
+      final errors = await pumpCodex(tester, 1.0, interact: (tester) async {
         expect(find.text('Log Study Scan'), findsNWidgets(3));
         await tester.tap(find.text('Log Study Scan').first);
         for (var i = 0; i < 5; i++) {
@@ -316,7 +316,7 @@ void main() {
 
     testWidgets('already-scanned entries render unlocked without a button',
         (tester) async {
-      final errors = await _pumpCodex(
+      final errors = await pumpCodex(
         tester,
         2.0,
         scannedIds: const {'craving_wraith'},

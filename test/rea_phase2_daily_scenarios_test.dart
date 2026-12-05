@@ -50,7 +50,7 @@ void main() {
     await db.close();
   });
 
-  DailyBriefingSelection _testSelection() {
+  DailyBriefingSelection testSelection() {
     return const DailyBriefingSelection(
       modifier: DailyRecoveryModifier(
         id: 'calm_morning',
@@ -106,7 +106,7 @@ void main() {
   /// `AnimatedSwitcher` transition is finished by the second pump. [interact]
   /// runs while the error collector is still installed, so taps are covered
   /// by the same overflow check.
-  Future<List<String>> _pumpScenario(
+  Future<List<String>> pumpScenario(
     WidgetTester tester,
     double scale, {
     DailyBriefingSelection? selection,
@@ -126,7 +126,7 @@ void main() {
                 textScaler: TextScaler.linear(scale),
               ),
               child: DailyScenarioScreen(
-                initialSelection: selection ?? _testSelection(),
+                initialSelection: selection ?? testSelection(),
               ),
             ),
           ),
@@ -148,7 +148,7 @@ void main() {
   /// uses). `find.bySemanticsLabel` reads `renderObject.debugSemantics`,
   /// not the semantics tree, and reports zero matches for a label that
   /// genuinely exists — see AGENTS.md.
-  List<String> _collectLabels(WidgetTester tester) {
+  List<String> collectLabels(WidgetTester tester) {
     final labels = <String>[];
     bool walk(SemanticsNode node) {
       if (node.label.isNotEmpty) labels.add(node.label);
@@ -217,7 +217,7 @@ void main() {
     for (final scale in const [1.0, 2.0]) {
       testWidgets('dilemma tab renders without overflow at ${scale}x',
           (tester) async {
-        final errors = await _pumpScenario(tester, scale);
+        final errors = await pumpScenario(tester, scale);
         expect(errors, isEmpty,
             reason: 'DailyScenarioScreen clipped at ${scale}x on 320dp.\n'
                 '${errors.join('\n---\n')}');
@@ -232,7 +232,7 @@ void main() {
 
       testWidgets('trap tab renders without overflow at ${scale}x',
           (tester) async {
-        final errors = await _pumpScenario(tester, scale,
+        final errors = await pumpScenario(tester, scale,
             interact: (tester) async {
           await tester.tap(find.text('Urge Traps'));
           await tester.pump();
@@ -248,11 +248,11 @@ void main() {
     }
 
     testWidgets('TalkBack labels cover both tabs at 2.0x', (tester) async {
-      final errors = await _pumpScenario(tester, 2.0,
+      final errors = await pumpScenario(tester, 2.0,
           interact: (tester) async {
         final handle = tester.ensureSemantics();
         try {
-          final dilemmaLabels = _collectLabels(tester);
+          final dilemmaLabels = collectLabels(tester);
           expect(dilemmaLabels, contains('Daily Dilemma'));
           expect(dilemmaLabels, contains('Urge Traps'));
           expect(dilemmaLabels,
@@ -264,7 +264,7 @@ void main() {
           await tester.pump();
           await tester.pump(const Duration(milliseconds: 300));
 
-          final trapLabels = _collectLabels(tester);
+          final trapLabels = collectLabels(tester);
           expect(trapLabels, contains('Urge Trap'));
           expect(trapLabels, contains('Grounded Truth'));
           expect(trapLabels, contains('Card 1 of 2'));
@@ -279,7 +279,7 @@ void main() {
 
     testWidgets('choosing a dilemma option reveals its outcome and records it',
         (tester) async {
-      final errors = await _pumpScenario(tester, 1.0,
+      final errors = await pumpScenario(tester, 1.0,
           interact: (tester) async {
         await tester.tap(find.text('A · Reply that you are busy tonight'));
         await tester.pump();
@@ -302,7 +302,7 @@ void main() {
     testWidgets(
         'answering the trap round scores, finishes, and claims the reward',
         (tester) async {
-      final errors = await _pumpScenario(tester, 1.0,
+      final errors = await pumpScenario(tester, 1.0,
           interact: (tester) async {
         await tester.tap(find.text('Urge Traps'));
         await tester.pump();
