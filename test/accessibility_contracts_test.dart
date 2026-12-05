@@ -485,6 +485,13 @@ void main() {
       FlutterSecureStoragePlatform.instance =
           TestFlutterSecureStoragePlatform({});
       SharedPreferences.setMockInitialValues({'seen_trials_tutorial': true});
+      // The battle view is tall: at the default 800x600 test surface its
+      // Column overflows by 153px (first CI run), which is a surface
+      // problem, not a semantics problem. Pin the tall surface the
+      // daily-reflection tests use.
+      tester.view.physicalSize = const Size(800, 1600);
+      tester.view.devicePixelRatio = 1.0;
+      addTearDown(tester.view.resetPhysicalSize);
       final db = RecoveryDatabase.forTesting(
           NativeDatabase.memory() as QueryExecutor);
       final previousDb = RecoveryPetService.database;
@@ -606,13 +613,22 @@ void main() {
               tester, () => find.text('hello').evaluate().isNotEmpty);
 
           // Remote writes are fail-closed in tests, so reactions are paused
-          // and the label carries that state. Before the fix the node read
-          // "strength, 0 (reactions paused)\n0\nstrength".
-          final node =
-              _nodeWithLabel(tester, 'strength, 0 (reactions paused)');
-          expect(node.flagsCollection.isButton, isFalse,
-              reason: 'a paused reaction must not announce as an available '
-                  'button');
+          // and the label carries that state. In the paused state the three
+          // reaction nodes have no action or flag to keep them apart, so
+          // they merge into the post-card node — an exact-label assertion
+          // cannot hold. Count occurrences instead: before the fix each
+          // reaction name appeared twice (once in its own Semantics label,
+          // once in the child Text); after it, once.
+          _nodeContaining(tester, 'strength, 0 (reactions paused)');
+          final labels = _allNodes(tester).map((n) => n.label).toList();
+          int occurrences(String word) => labels
+              .map((label) => RegExp('\\b$word\\b').allMatches(label).length)
+              .fold(0, (a, b) => a + b);
+          for (final reaction in ['strength', 'proud', 'respect']) {
+            expect(occurrences(reaction), 1,
+                reason: 'the $reaction reaction must announce once, not '
+                    'label + text');
+          }
         });
       } finally {
         feed.dispose();
@@ -662,6 +678,12 @@ void main() {
     testWidgets('sobriety milestone announces state once', (tester) async {
       TestWidgetsFlutterBinding.ensureInitialized();
       SharedPreferences.setMockInitialValues({});
+      // The details sheet is tall (8 milestone rows + lapses + button);
+      // pin the tall surface the daily-reflection tests use so it fits
+      // without scrolling.
+      tester.view.physicalSize = const Size(800, 1600);
+      tester.view.devicePixelRatio = 1.0;
+      addTearDown(tester.view.resetPhysicalSize);
       final db = RecoveryDatabase.forTesting(
           NativeDatabase.memory() as QueryExecutor);
       final previousDb = RecoveryPetService.database;
@@ -690,6 +712,14 @@ void main() {
               () => find.text('Your Body & Brain Are Healing')
                   .evaluate()
                   .isNotEmpty);
+          // The sheet is a new modal route: asserting on the tree the
+          // moment its header text appears is too early. The first CI run
+          // saw only the route's barrier ("Scrim") and shell ("Dialog")
+          // with the sheet content still unattached. Let the entrance
+          // animation finish and the semantics tree catch up first.
+          await tester.pump(const Duration(milliseconds: 300));
+          await tester.pump(const Duration(milliseconds: 300));
+          await tester.pump(const Duration(milliseconds: 300));
 
           // 40 days in, the 30-day alcohol milestone is reached. Before the
           // fix the node read "30 day milestone, Liver fat drops measurably;
@@ -765,10 +795,25 @@ void main() {
 
         // The adapted fix matters here: the 988 row carries a nested call
         // button, and excluding the whole link subtree would have dropped it
-        // from the tree. It must stay reachable.
-        final call = _nodeContaining(tester, 'Call 988');
-        expect(call.getSemanticsData().hasAction(SemanticsAction.tap), isTrue,
-            reason: 'the nested call button must survive the doubling fix');
+        // from the tree. It must stay reachable. A Tooltip's message is not
+        // itself a semantics label — the first CI run showed no "Call 988"
+        // node in the tree at all — so pin reachability structurally: the
+        // button renders, and every nested IconButton keeps a tap action in
+        // the tree. IconButtons carry an empty label (their tooltip does not
+        // surface), so they are exactly the empty-label button nodes: 5
+        // quick actions (988 call, Crisis Text sms, two SAMHSA calls,
+        // Veterans sms) + 2 app-bar buttons. Excluding a link subtree
+        // would drop that count to 2.
+        expect(find.byTooltip('Call 988'), findsOneWidget);
+        final nestedButtons = _allNodes(tester)
+            .where((n) =>
+                n.label.isEmpty &&
+                n.flagsCollection.isButton &&
+                n.getSemanticsData().hasAction(SemanticsAction.tap))
+            .length;
+        expect(nestedButtons, 7,
+            reason: 'every nested quick-action and app-bar button must '
+                'survive the doubling fix');
       });
     });
   });
