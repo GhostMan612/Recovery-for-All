@@ -57,6 +57,22 @@ class _PetHomeScreenState extends ConsumerState<PetHomeScreen> {
   /// appear here. Reading the notifier makes the duplicate impossible.
   RecoveryPet? get _pet => ref.watch(dashboardDataProvider).pet;
 
+  /// Futures created once in initState (Track 4 minor: all three
+  /// `FutureBuilder`s below created a fresh future — a prefs/Drift read each
+  /// — on every build, and the metaprogression one re-fired on every stream
+  /// event too, being nested inside a `StreamBuilder`). Re-created only on
+  /// explicit events: returning from a sub-screen via [_load], or a quest
+  /// action via [_refreshQuests]. Rebuilds never re-fire them.
+  late Future<({String id, String title, bool done})> _todayQuestFuture;
+  late Future<MetaprogressionSnapshot> _metaprogressionFuture;
+  late Future<List<QuestInstance>> _activeQuestsFuture;
+
+  /// One `QuestProgressor` for the screen's lifetime (Track 4 minor: a new
+  /// one was allocated per build at the quests `FutureBuilder`, and again on
+  /// every quest-button tap). It holds only the database and a stateless
+  /// coordinator, so sharing one instance changes no behaviour.
+  late final QuestProgressor _questProgressor;
+
   void _setPet(RecoveryPet pet) {
     if (!mounted) return;
     unawaited(ref.read(dashboardDataProvider.notifier).setPet(pet));
@@ -83,7 +99,32 @@ class _PetHomeScreenState extends ConsumerState<PetHomeScreen> {
     super.initState();
     // The dashboard notifier loads the pet on first watch, so there is no
     // second `ensureHatched()` call here any more.
+    _questProgressor = QuestProgressor(database: widget.database);
+    _todayQuestFuture = RecoveryPetService.todayQuest();
+    _metaprogressionFuture =
+        MetaprogressionService.loadSnapshot(widget.database);
+    _activeQuestsFuture = _questProgressor.getActiveQuests();
     _maybeShowCardTip();
+  }
+
+  /// Re-creates the cached futures after an explicit refresh event (returning
+  /// from a sub-screen, where quests/metaprogression may have changed).
+  void _refreshCachedFutures() {
+    if (!mounted) return;
+    setState(() {
+      _todayQuestFuture = RecoveryPetService.todayQuest();
+      _metaprogressionFuture =
+          MetaprogressionService.loadSnapshot(widget.database);
+      _activeQuestsFuture = _questProgressor.getActiveQuests();
+    });
+  }
+
+  /// Re-creates only the quests future, after a quest action on this screen
+  /// (complete-via-alternative / skip) changed which quest is active.
+  void _refreshQuests() {
+    if (!mounted) return;
+    setState(
+        () => _activeQuestsFuture = _questProgressor.getActiveQuests());
   }
 
   /// One-shot coach-mark (checklist §12.1).
@@ -102,6 +143,7 @@ class _PetHomeScreenState extends ConsumerState<PetHomeScreen> {
   Future<void> _load() async {
     if (!mounted) return;
     await ref.read(dashboardDataProvider.notifier).refreshPet();
+    _refreshCachedFutures();
   }
 
   Future<void> _adoptSpecies(PetSpecies species) async {
@@ -418,7 +460,7 @@ class _PetHomeScreenState extends ConsumerState<PetHomeScreen> {
                 const SizedBox(height: 20),
                 // Daily gentle quest (P3.1): an invitation, never a chore.
                 FutureBuilder<({String id, String title, bool done})>(
-                  future: RecoveryPetService.todayQuest(),
+                  future: _todayQuestFuture,
                   builder: (context, snapshot) {
                     final quest = snapshot.data;
                     if (quest == null) return const SizedBox.shrink();
@@ -847,7 +889,7 @@ class _PetHomeScreenState extends ConsumerState<PetHomeScreen> {
           stream: widget.database.watchMetaprogressionState(),
           builder: (context, _) {
             return FutureBuilder<MetaprogressionSnapshot>(
-              future: MetaprogressionService.loadSnapshot(widget.database),
+              future: _metaprogressionFuture,
               builder: (context, snapAsync) {
                 final snap = snapAsync.data;
                 if (snap == null) return const SizedBox.shrink();
@@ -991,7 +1033,7 @@ class _PetHomeScreenState extends ConsumerState<PetHomeScreen> {
         ),
         const SizedBox(height: 16),
         FutureBuilder<List<QuestInstance>>(
-          future: QuestProgressor(database: widget.database).getActiveQuests(),
+          future: _activeQuestsFuture,
           builder: (context, snapshot) {
             final quests = snapshot.data ?? const <QuestInstance>[];
             if (quests.isEmpty) return const SizedBox.shrink();
@@ -1066,9 +1108,9 @@ class _PetHomeScreenState extends ConsumerState<PetHomeScreen> {
                             def.alternativeAccommodations.isNotEmpty)
                           OutlinedButton.icon(
                             onPressed: () async {
-                              await QuestProgressor(database: widget.database)
+                              await _questProgressor
                                   .completeViaAlternative(quest.instanceId);
-                              if (mounted) setState(() {});
+                              if (mounted) _refreshQuests();
                             },
                             icon: const Icon(Icons.spa_outlined, size: 16),
                             label: Text(
@@ -1078,9 +1120,9 @@ class _PetHomeScreenState extends ConsumerState<PetHomeScreen> {
                           ),
                         TextButton(
                           onPressed: () async {
-                            await QuestProgressor(database: widget.database)
+                            await _questProgressor
                                 .skipQuest(quest.instanceId);
-                            if (mounted) setState(() {});
+                            if (mounted) _refreshQuests();
                           },
                           child: const Text('Rest today (no penalty)'),
                         ),

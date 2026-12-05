@@ -96,6 +96,14 @@ class _PetTrialsScreenState extends ConsumerState<PetTrialsScreen>
   TrialBuildModifiers _buildModifiers = const TrialBuildModifiers();
   int _relicCount = 0;
 
+  /// Battles-today count, created once in initState (Track 4 minor: the
+  /// `FutureBuilder` in `_buildLobby` created a fresh prefs read on every
+  /// rebuild — and this screen rebuilds per animation frame while shaking /
+  /// flashing). Re-created only when returning to the lobby after a battle,
+  /// which is the one event that changes the count (`completeSession`
+  /// increments it). Rebuilds never re-fire it.
+  late Future<int> _battlesTodayFuture;
+
   TrialMonsterKind _kindFor(BattleMonster m) => m.kind;
 
   Color _colorFor(BattleMonster m) {
@@ -117,6 +125,7 @@ class _PetTrialsScreenState extends ConsumerState<PetTrialsScreen>
     _maybeShowTutorial();
     _restoreActiveSession();
     _loadMetaprogression();
+    _battlesTodayFuture = BattleSessionService.getBattlesToday();
   }
 
   Future<void> _loadMetaprogression() async {
@@ -502,7 +511,7 @@ class _PetTrialsScreenState extends ConsumerState<PetTrialsScreen>
 
   Widget _buildLobby(RecoveryPet pet) {
     return FutureBuilder<int>(
-      future: BattleSessionService.getBattlesToday(),
+      future: _battlesTodayFuture,
       builder: (context, snapshot) {
         final battles = snapshot.data ?? 0;
         final remaining = BattleSessionService.maxBattlesPerDay - battles;
@@ -1023,7 +1032,16 @@ class _PetTrialsScreenState extends ConsumerState<PetTrialsScreen>
                         ? Theme.of(context).colorScheme.onTertiary
                         : Theme.of(context).colorScheme.onSurfaceVariant,
                   ),
-                  onPressed: () => setState(() => _battle = null),
+                  onPressed: () {
+                    // Returning to the lobby is the explicit refresh point:
+                    // a completed battle increments the count, so the cached
+                    // future is re-created here and only here.
+                    setState(() {
+                      _battle = null;
+                      _battlesTodayFuture =
+                          BattleSessionService.getBattlesToday();
+                    });
+                  },
                   child: Text(
                       (battle.phase == BattlePhase.victory ||
                               battle.phase == BattlePhase.quietComplete)
