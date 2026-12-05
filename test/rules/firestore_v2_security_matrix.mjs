@@ -573,6 +573,35 @@ await runTest('D0-03 moderator cannot write legacy community_feeds', async () =>
   await assertFails(deleteDoc(legacy));
 });
 
+// 16. M13 — delete by foreign ownerUid is denied even when the document was
+// seeded outside the create rule. Seeding with rules disabled isolates the
+// DELETE rule: the delete trusts the STORED ownerUid field, so it must fail
+// for a caller who is not that owner. The owner-delete control below proves
+// the seed actually landed — without it a failed seed would make the denial
+// pass vacuously (deleting a missing document is denied too).
+await testEnv.withSecurityRulesDisabled(async (ctx) => {
+  const postRef = doc(ctx.firestore(), 'circle_v2/post_m13_foreign_owner');
+  await setDoc(postRef, {
+    ownerUid: 'alice_123',
+    authorAlias: 'Alice',
+    body: 'Seeded post for M13 delete test',
+    createdAt: Date.now(),
+    status: 'visible'
+  });
+});
+
+await runTest('M13 delete by foreign ownerUid is denied', async () => {
+  const mallory = testEnv.authenticatedContext('mallory_999');
+  const postRef = doc(mallory.firestore(), 'circle_v2/post_m13_foreign_owner');
+  await assertFails(deleteDoc(postRef));
+});
+
+await runTest('M13 delete by the stored owner still works', async () => {
+  const alice = testEnv.authenticatedContext('alice_123');
+  const postRef = doc(alice.firestore(), 'circle_v2/post_m13_foreign_owner');
+  await assertSucceeds(deleteDoc(postRef));
+});
+
 await testEnv.cleanup();
 
 console.log(`\n[EMULATOR MATRIX SUMMARY] Total: ${passed + failed} | Passed: ${passed} | Failed: ${failed}`);

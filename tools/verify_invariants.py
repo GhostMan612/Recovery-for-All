@@ -733,6 +733,15 @@ else:
 # created, so the missing boundary never produced a wrong value, only a
 # reachable one.
 #
+# The gate scans BOTH rules files, because `firebase.json` deploys
+# `firestore/firestore_v2.rules` — that file, not the legacy one, is what the
+# emulator and production enforce. The legacy file is still scanned because
+# it is still in the repo: if anyone deployed it again, moderation would
+# regress silently (its `isModerator()` is dead code and its
+# `community_feeds` update still lets any signed-in user bump counters).
+# A missing file is a failure, not a skip: silently scanning nothing is how
+# the deployed file went unscanned in the first place (M13).
+#
 # Two things must hold, and the second is the one that is easy to get wrong:
 #
 #   a. No `allow` may be gated on `request.auth != null` ALONE. That expression
@@ -741,28 +750,43 @@ else:
 #      least one path segment to `request.auth.uid`. A field-based check
 #      (`resource.data.ownerUid == request.auth.uid`) is NOT sufficient and is
 #      the trap: the document is written BY the caller, so the caller chooses
-#      that field. Only the path is not caller-chosen. This project has no Admin
-#      SDK, so a custom claim cannot be used either — which is precisely why the
-#      path is the partition.
+#      that field. Only the path is not caller-chosen.
+#
+#      D0-03 corrected the old "no custom claim" claim in this comment: a
+#      server-issued `moderator` custom claim DOES exist now
+#      (`tools/set_moderator_claim.mjs`, read by `isModerator()` in the
+#      deployed rules). The claim is for MODERATION, a role; the path is
+#      still the partition for OWNERSHIP, because ownership is per-document,
+#      not a role.
 # ---------------------------------------------------------------------------
-RULES = ROOT / "firestore" / "firestore.rules"
+RULES_FILES = [
+    ROOT / "firestore" / "firestore_v2.rules",  # deployed (firebase.json)
+    ROOT / "firestore" / "firestore.rules",  # legacy, still in the repo
+]
 
-if not RULES.exists():
-    failures.append(
-        "firestore/firestore.rules is missing. Invariant 11 checks that the "
-        "cloud rules stay ownership-scoped."
-    )
-else:
+for RULES in RULES_FILES:
+    rel_rules = RULES.relative_to(ROOT).as_posix()
+    if not RULES.exists():
+        failures.append(
+            "%s is missing. Invariant 11 checks that the cloud rules stay "
+            "ownership-scoped." % rel_rules
+        )
+        continue
     rules_src = strip_comments(read(RULES))
 
     # (a) An `allow` whose condition is exactly the session check.
     #
-    # EXEMPT: `community_feeds`, whose read is intentionally shared — a Recovery
-    # Circle is the product, not an inbox, so requiring a per-user path would
-    # make the feed single-user. That collection's writes are constrained by the
-    # immutability pins in (b) instead, which is the meaningful boundary there:
-    # anyone may read the circle, nobody may rewrite anyone's post.
-    SHARED_READ_ONLY = {"community_feeds"}
+    # EXEMPT — READ ONLY: `community_feeds` and `circle_v2`, whose reads are
+    # intentionally shared — a Recovery Circle is the product, not an inbox,
+    # so requiring a per-user path would make the feed single-user. Only the
+    # bare `allow read` is exempted, never a write: a bare session check on
+    # create/update/delete still fails the gate. `circle_v2`'s nested
+    # `reactions` read is exempted with it, because reactions are visible on
+    # the shared post (the block regex captures the nested block inside the
+    # `circle_v2` body). The shared collections' writes are constrained by
+    # the immutability pins in (b) instead, which is the meaningful boundary
+    # there: anyone may read the circle, nobody may rewrite anyone's post.
+    SHARED_READ_ONLY = {"community_feeds", "circle_v2"}
 
     for block in re.finditer(
         r"(match\s+/([A-Za-z_][A-Za-z0-9_]*)/\{(\w+)\}\s*\{)(.*?)\n(\s*)\}",
@@ -773,16 +797,17 @@ else:
         body = block.group(4)
         if not re.search(r"allow\s+", body):
             continue
-        if root in SHARED_READ_ONLY:
-            continue
         for m in re.finditer(
-            r"allow\s+(?:read|write|create|update|delete)"
-            r"(?:\s*,\s*(?:read|write|create|update|delete))*"
+            r"allow\s+((?:read|write|create|update|delete)"
+            r"(?:\s*,\s*(?:read|write|create|update|delete))*)"
             r"\s*:\s*if\s+([^;{]+)",
             body,
         ):
-            condition = " ".join(m.group(1).split())
+            ops = m.group(1)
+            condition = " ".join(m.group(2).split())
             if condition == "request.auth != null":
+                if root in SHARED_READ_ONLY and ops.strip() == "read":
+                    continue
                 line = (
                     rules_src[
                         : block.start(4) + m.start()
@@ -790,87 +815,129 @@ else:
                     + 1
                 )
                 failures.append(
-                    "FIREBASE RULE at firestore/firestore.rules:%d (`/%s`) is "
+                    "FIREBASE RULE at %s:%d (`/%s`) is "
                     "gated on `request.auth != null` ALONE. That is a session "
                     "check, not an authorisation check — it grants the operation "
                     "to every signed-in user. Add an ownership condition (a path "
                     "segment bound to `request.auth.uid`); do not rely on a "
                     "document field, because the caller writes that field."
-                    % (line, root)
+                    % (rel_rules, line, root)
                 )
 
     # (b) Per-collection requirements. Two shapes, because there are two kinds of
-# collection here, and conflating them would either over- or under-enforce:
-#
-#   PRIVATE  — content only the owner may touch. `sponsor_bundles`,
-#              `sponsorBundles`, `care_alerts`. MUST bind a path segment to
-#              `request.auth.uid`. A `resource.data.<field> == request.auth.uid`
-#              test is NOT accepted: for a document the caller itself created,
-#              the caller chose that field.
-#
-#   SHARED   — `community_feeds` is a feed, not an inbox. Reads are meant to be
-#              shared, so a path partition would be wrong (it would make the
-#              Recovery Circle single-user). What must be protected instead is
-#              authorship: no client may rewrite `authorAlias`, `body`, or
-#              moderation `status` on a post it does not own. There is no
-#              authorisable moderator claim in this project (`isModerator()`
-#              reads a SharedPreferences flag, invisible to rules), so the only
-#              safe posture is that those three are IMMUTABLE remotely.
-PRIVATE_COLLECTIONS = {
-    "sponsor_bundles": "clinical step-work bundles",
-    "sponsorBundles": "the sponsor inbox (clinical step-work bundles)",
-    "care_alerts": "distress signals",
-}
-IMMUTABLE_FEED_FIELDS = ("authorAlias", "body", "status")
+    # collection here, and conflating them would either over- or under-enforce:
+    #
+    #   PRIVATE  — content only the owner may touch. `sponsor_bundles`,
+    #              `sponsorBundles`, `care_alerts`. MUST bind a path segment to
+    #              `request.auth.uid`. A `resource.data.<field> == request.auth.uid`
+    #              test is NOT accepted: for a document the caller itself created,
+    #              the caller chose that field.
+    #
+    #   SHARED   — `community_feeds` is a feed, not an inbox. Reads are meant to be
+    #              shared, so a path partition would be wrong (it would make the
+    #              Recovery Circle single-user). What must be protected instead is
+    #              authorship: no client may rewrite `authorAlias`, `body`, or
+    #              moderation `status` on a post it does not own. Moderation
+    #              itself is moderator-only in the deployed rules through the
+    #              server-issued custom claim (D0-03), so the only safe posture
+    #              for a client update is that those three are IMMUTABLE.
+    #
+    #   CIRCLE_V2 — `circle_v2` is also a shared feed, so its read is exempted
+    #              in (a) — but its DELETE is not path-bound and cannot be: the
+    #              path segment is `postId`, an auto-id, not a uid, so no
+    #              segment can equal `request.auth.uid`. Restructuring the path
+    #              to `circle_v2/{ownerUid}/...` would break every existing
+    #              client write and stored document, and is out of scope here.
+    #              The delete is therefore checked differently: it trusts the
+    #              STORED `resource.data.ownerUid` field, which the caller
+    #              cannot choose on a delete — only which document to delete —
+    #              and which was fixed at create time. So the gate pins the
+    #              backstop: the CREATE rule in the same block must bind
+    #              `request.resource.data.ownerUid == request.auth.uid`. If
+    #              that create binding is ever weakened, the delete follows it
+    #              with no gate firing — unless this check is here.
+    PRIVATE_COLLECTIONS = {
+        "sponsor_bundles": "clinical step-work bundles",
+        "sponsorBundles": "the sponsor inbox (clinical step-work bundles)",
+        "care_alerts": "distress signals",
+    }
+    IMMUTABLE_FEED_FIELDS = ("authorAlias", "body", "status")
 
-for block in re.finditer(
-    r"match\s+/([A-Za-z_][A-Za-z0-9_]*)/\{(\w+)\}\s*\{(.*?)\n\s*\}",
-    rules_src,
-    re.S,
-):
-    root, segment, body = block.group(1), block.group(2), block.group(3)
-    if not re.search(r"allow\s+(?:read|write|create|update|delete)", body):
-        continue
+    for block in re.finditer(
+        r"match\s+/([A-Za-z_][A-Za-z0-9_]*)/\{(\w+)\}\s*\{(.*?)\n\s*\}",
+        rules_src,
+        re.S,
+    ):
+        root, segment, body = block.group(1), block.group(2), block.group(3)
+        if not re.search(r"allow\s+(?:read|write|create|update|delete)", body):
+            continue
 
-    if root in PRIVATE_COLLECTIONS:
-        if ("%s == request.auth.uid" % segment) not in body:
-            failures.append(
-                "FIREBASE RULE: the `/%s/{%s}` block in "
-                "firestore/firestore.rules grants access without binding `%s` to "
-                "`request.auth.uid`. It holds %s, which is private, so the "
-                "partition must be the PATH. Checking "
-                "`resource.data.ownerUid == request.auth.uid` instead is not "
-                "equivalent: the caller writes that field." % (
-                    root, segment, segment, PRIVATE_COLLECTIONS[root])
+        if root in PRIVATE_COLLECTIONS:
+            if ("%s == request.auth.uid" % segment) not in body:
+                failures.append(
+                    "FIREBASE RULE: the `/%s/{%s}` block in "
+                    "%s grants access without binding `%s` to "
+                    "`request.auth.uid`. It holds %s, which is private, so the "
+                    "partition must be the PATH. Checking "
+                    "`resource.data.ownerUid == request.auth.uid` instead is not "
+                    "equivalent: the caller writes that field." % (
+                        root, segment, rel_rules, segment,
+                        PRIVATE_COLLECTIONS[root])
+                )
+            # `allow read, write: if <auth-only>` is already caught above, but a
+            # `write` alias can smuggle the same thing past that pass.
+            if re.search(r"allow\s+(?:read\s*,\s*)?write\s*:\s*if\s+([^;{]+)", body):
+                for m2 in re.finditer(
+                    r"allow\s+(?:read\s*,\s*)?write\s*:\s*if\s+([^;{]+)", body
+                ):
+                    if "%s == request.auth.uid" % segment not in m2.group(1):
+                        failures.append(
+                            "FIREBASE RULE: `/%s/{%s}` grants `write` on a condition "
+                            "that does not include `%s == request.auth.uid`."
+                            % (root, segment, segment)
+                        )
+
+        elif root == "circle_v2":
+            delete_m = re.search(
+                r"allow\s+delete\s*:\s*if\s+([^;{]+)", body
             )
-        # `allow read, write: if <auth-only>` is already caught above, but a
-        # `write` alias can smuggle the same thing past that pass.
-        if re.search(r"allow\s+(?:read\s*,\s*)?write\s*:\s*if\s+([^;{]+)", body):
-            for m2 in re.finditer(
-                r"allow\s+(?:read\s*,\s*)?write\s*:\s*if\s+([^;{]+)", body
+            if delete_m and (
+                "resource.data.ownerUid == request.auth.uid"
+                in " ".join(delete_m.group(1).split())
             ):
-                if "%s == request.auth.uid" % segment not in m2.group(1):
+                # Field-only delete: the path segment is `postId`, an auto-id,
+                # so there is no path binding to require. The create rule is
+                # the only backstop — pin it (see the (b) comment above).
+                if "request.resource.data.ownerUid == request.auth.uid" not in body:
                     failures.append(
-                        "FIREBASE RULE: `/%s/{%s}` grants `write` on a condition "
-                        "that does not include `%s == request.auth.uid`."
-                        % (root, segment, segment)
+                        "FIREBASE RULE: `/circle_v2/{postId}` in %s allows "
+                        "delete on `resource.data.ownerUid == request.auth.uid` "
+                        "alone, but the create rule in the same block does not "
+                        "bind `request.resource.data.ownerUid` to "
+                        "`request.auth.uid`. The stored field is only trustworthy "
+                        "because the create rule fixes it at write time; without "
+                        "that binding any caller could create a document with "
+                        "another user's ownerUid and then delete it. Either "
+                        "restore the create binding or bind the delete to a "
+                        "path-segment uid." % rel_rules
                     )
 
-    elif root == "community_feeds":
-        if re.search(r"allow\s+update\s*:", body):
-            for field in IMMUTABLE_FEED_FIELDS:
-                pin = "request.resource.data.%s == resource.data.%s" % (field, field)
-                if pin not in body:
-                    failures.append(
-                        "FIREBASE RULE: `/community_feeds/{docId}` allows update "
-                        "without pinning `%s` (`%s` absent). Without it any "
-                        "signed-in user can rewrite a post's %s — for `status` "
-                        "that means approving or hiding anyone's post, including "
-                        "their own past moderation. Moderation is local-only by "
-                        "design (pet-store-rules C5) because there is no "
-                        "authorisable moderator claim."
-                        % (field, pin, field)
-                    )
+        elif root == "community_feeds":
+            if re.search(r"allow\s+update\s*:", body):
+                for field in IMMUTABLE_FEED_FIELDS:
+                    pin = "request.resource.data.%s == resource.data.%s" % (field, field)
+                    if pin not in body:
+                        failures.append(
+                            "FIREBASE RULE: `/community_feeds/{docId}` allows update "
+                            "without pinning `%s` (`%s` absent). Without it any "
+                            "signed-in user can rewrite a post's %s — for `status` "
+                            "that means approving or hiding anyone's post, including "
+                            "their own past moderation. Moderation is moderator-only "
+                            "in the deployed rules through the server-issued custom "
+                            "claim (D0-03); a client update must leave these fields "
+                            "immutable."
+                            % (field, pin, field)
+                        )
 
 
 # ---------------------------------------------------------------------------
