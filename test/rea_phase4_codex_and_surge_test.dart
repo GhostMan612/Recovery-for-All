@@ -173,6 +173,13 @@ void main() {
     return labels;
   }
 
+  /// Semantics labels merge: a card's Texts collapse into one multi-line
+  /// node label (e.g. 'Craving Wraith\nCraving\nA cue fires…', proven by
+  /// the CI log on run 47453033566), so match by substring, never by exact
+  /// label.
+  bool hasLabel(List<String> labels, String text) =>
+      labels.any((l) => l.contains(text));
+
   test('recovery_codex.json loads 12 entries and persists scanned IDs',
       () async {
     final entries = await RecoveryCodexService.loadEntries(
@@ -235,16 +242,34 @@ void main() {
   group('RecoveryCodexScreen renders at 320dp (M22)', () {
     for (final scale in const [1.0, 2.0]) {
       testWidgets('renders without overflow at ${scale}x', (tester) async {
-        final errors = await pumpCodex(tester, scale);
+        final errors = await pumpCodex(tester, scale,
+            interact: (tester) async {
+          // The list builds lazily: cards below the fold do not exist until
+          // scrolled into view (proven by CI run 47453033566, where the
+          // 2nd/3rd cards were simply absent). Scroll through the whole
+          // list so every card is built — and any overflow in it caught.
+          // Assert top-of-list items BEFORE scrolling: once scrolled down,
+          // the chips un-build and find.text('All') would fail.
+          expect(find.text('Recovery Codex (0/3)'), findsOneWidget);
+          expect(find.text('All'), findsOneWidget);
+          expect(find.text('Craving Wraith'), findsOneWidget);
+          await tester.scrollUntilVisible(
+            find.text('Dopamine Drop After the High'),
+            200,
+          );
+          await tester.pump();
+          expect(find.text('Dopamine Drop After the High'), findsOneWidget);
+          await tester.scrollUntilVisible(
+            find.text('Sleep Debt and the 3 a.m. Negotiation'),
+            200,
+          );
+          await tester.pump();
+          expect(find.text('Sleep Debt and the 3 a.m. Negotiation'),
+              findsOneWidget);
+        });
         expect(errors, isEmpty,
             reason: 'RecoveryCodexScreen clipped at ${scale}x on 320dp.\n'
                 '${errors.join('\n---\n')}');
-        expect(find.text('Recovery Codex (0/3)'), findsOneWidget);
-        expect(find.text('Craving Wraith'), findsOneWidget);
-        expect(find.text('Dopamine Drop After the High'), findsOneWidget);
-        expect(find.text('Sleep Debt and the 3 a.m. Negotiation'),
-            findsOneWidget);
-        expect(find.text('All'), findsOneWidget);
       });
     }
 
@@ -265,6 +290,11 @@ void main() {
         await tester.pump();
         await tester.pump(const Duration(milliseconds: 100));
         expect(find.text('Craving Wraith'), findsOneWidget);
+        await tester.scrollUntilVisible(
+          find.text('Dopamine Drop After the High'),
+          200,
+        );
+        await tester.pump();
         expect(find.text('Dopamine Drop After the High'), findsOneWidget);
       });
       expect(errors, isEmpty,
@@ -277,13 +307,38 @@ void main() {
       final errors = await pumpCodex(tester, 2.0, interact: (tester) async {
         final handle = tester.ensureSemantics();
         try {
-          final labels = collectLabels(tester);
-          expect(labels, contains('All'));
-          expect(labels, contains('Craving'));
-          expect(labels, contains('Sleep'));
-          expect(labels, contains('Craving Wraith'));
-          expect(labels, contains('Sleep Debt and the 3 a.m. Negotiation'));
-          expect(labels, contains('Log Study Scan'));
+          // Labels merge per card (see hasLabel), and below-fold cards are
+          // not built until scrolled into view — so collect at the top,
+          // then scroll to each entry and collect again.
+          final topLabels = collectLabels(tester);
+          expect(hasLabel(topLabels, 'All'), isTrue);
+          expect(hasLabel(topLabels, 'Craving'), isTrue);
+          expect(hasLabel(topLabels, 'Sleep'), isTrue);
+          expect(hasLabel(topLabels, 'Craving Wraith'), isTrue);
+          expect(hasLabel(topLabels, 'Log Study Scan'), isTrue);
+
+          await tester.scrollUntilVisible(
+            find.text('Dopamine Drop After the High'),
+            200,
+          );
+          await tester.pump();
+          expect(
+            hasLabel(collectLabels(tester), 'Dopamine Drop After the High'),
+            isTrue,
+          );
+
+          await tester.scrollUntilVisible(
+            find.text('Sleep Debt and the 3 a.m. Negotiation'),
+            200,
+          );
+          await tester.pump();
+          expect(
+            hasLabel(
+              collectLabels(tester),
+              'Sleep Debt and the 3 a.m. Negotiation',
+            ),
+            isTrue,
+          );
         } finally {
           handle.dispose();
         }
@@ -296,18 +351,26 @@ void main() {
     testWidgets('studying an entry unlocks it and persists the scan',
         (tester) async {
       final errors = await pumpCodex(tester, 1.0, interact: (tester) async {
-        expect(find.text('Log Study Scan'), findsNWidgets(3));
+        // The first entry's button is above the fold; tap it before
+        // scrolling, or it stops being hittable.
         await tester.tap(find.text('Log Study Scan').first);
         for (var i = 0; i < 5; i++) {
           await tester.pump(const Duration(milliseconds: 100));
         }
-        // The studied entry loses its button; the other two keep theirs.
-        expect(find.text('Log Study Scan'), findsNWidgets(2));
         expect(find.text('Recovery Codex (1/3)'), findsOneWidget);
         expect(
           await RecoveryCodexService.getScannedIds(),
           contains('craving_wraith'),
         );
+        // The studied entry loses its button; the other two keep theirs.
+        // Scroll to the bottom first: the 3rd card is not built until it
+        // is scrolled into view.
+        await tester.scrollUntilVisible(
+          find.text('Sleep Debt and the 3 a.m. Negotiation'),
+          200,
+        );
+        await tester.pump();
+        expect(find.text('Log Study Scan'), findsNWidgets(2));
       });
       expect(errors, isEmpty,
           reason: 'studying a codex entry raised a layout error.\n'
@@ -320,6 +383,14 @@ void main() {
         tester,
         2.0,
         scannedIds: const {'craving_wraith'},
+        interact: (tester) async {
+          // Both remaining buttons sit below the fold at 2.0x.
+          await tester.scrollUntilVisible(
+            find.text('Sleep Debt and the 3 a.m. Negotiation'),
+            200,
+          );
+          await tester.pump();
+        },
       );
       expect(errors, isEmpty,
           reason: 'a scanned entry clipped at 2.0x on 320dp.\n'
@@ -330,16 +401,19 @@ void main() {
   });
 
   // M22 — screen-level 320dp / 2.0x coverage for RecoveryCodexScreen now
-  // lives in the widget group above. Same hang class as
-  // DailyScenarioScreen (see the M22 note in
-  // test/rea_phase2_daily_scenarios_test.dart): the screen starts with
-  // `_loading = true` and renders `AppScreenLoader` on frame 1, whose
-  // `AppLoadingState._pulse.repeat(reverse: true)` and
-  // `AppLoadingSkeletonCard._shimmer.repeat()` never settle, so a
-  // `pumpAndSettle` issued while the loader is mounted spins until the
-  // runner's timeout with no FlutterError. These tests dodge that trap the
-  // same way: they drive the screen through the `initialEntries` seam (no
-  // async load runs, the loader never mounts) and use bounded pumps only —
-  // never `pumpAndSettle` — the pattern from
-  // `test/avatar_dresser_text_scale_test.dart`.
+  // lives in the widget group above. What the first version of these tests
+  // got wrong, proven by CI run 47453033566 (head bd11c29): this screen
+  // never hung. All six widget tests failed FAST on two ordinary widget-test
+  // facts — (1) ListView builds lazily, so a card below the 640dp fold
+  // does not exist for find.text until scrolled into view (at 1.0x the 3rd
+  // card was absent; at 2.0x the 2nd was), and (2) a card's Texts collapse
+  // into ONE multi-line semantics node label, so TalkBack assertions must
+  // match by substring (see hasLabel). Both are handled in the widget group
+  // above with scrollUntilVisible + hasLabel. The loader's repeating
+  // pulse/shimmer (app_primitives.dart:304,426) remain a genuine
+  // pumpAndSettle hazard in principle, which is why these tests still use
+  // bounded pumps only and drive the screen through the `initialEntries`
+  // seam (no async load runs, the loader never mounts) — but they were NOT
+  // the failure here. No Flutter SDK exists on this VM; all of the above
+  // was established from CI logs.
 }
