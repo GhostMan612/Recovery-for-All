@@ -81,6 +81,10 @@ void main() {
     await tester.tap(find.text('New ticket'));
     await pumpUntil(
         tester, () => find.text('New support ticket').evaluate().isNotEmpty);
+    // The sheet text exists from the first animation frame, while the sheet
+    // is still sliding in — let the entrance animation finish so the buttons
+    // are inside the viewport before tapping them.
+    await tester.pump(const Duration(milliseconds: 500));
 
     const note = 'Need help finding a meeting near me';
     await tester.enterText(find.byType(TextField), note);
@@ -123,6 +127,9 @@ void main() {
     await tester.tap(find.byType(ListTile).first);
     await pumpUntil(tester,
         () => find.text('Need a ride to the meeting').evaluate().isNotEmpty);
+    // Same entrance-animation settle as the create sheet: the note text
+    // exists before the sheet has finished sliding in.
+    await tester.pump(const Duration(milliseconds: 500));
     expect(find.text('Status: FAQ'), findsOneWidget);
 
     const steps = <String>[
@@ -156,7 +163,10 @@ void main() {
     expect(current.reopenCount, 1);
 
     await tester.tap(find.text('Close'));
-    await tester.pump(const Duration(milliseconds: 100));
+    // The list refreshes only once the sheet has fully popped, so wait for
+    // the refreshed row instead of a single pump.
+    await pumpUntil(tester,
+        () => find.textContaining('Queued ·').evaluate().isNotEmpty);
     expect(find.textContaining('Queued ·'), findsOneWidget);
   });
 }
