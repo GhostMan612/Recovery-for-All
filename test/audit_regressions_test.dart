@@ -362,6 +362,25 @@ void main() {
         RecoveryPetService.bindDatabase(null);
         await db.close();
       });
+      // v18: `pet_events.pet_id` references `recovery_pets(id)`, so the
+      // parent pet must exist before its events (same shape as the
+      // getPetEventsSparksSince test above).
+      await db.upsertPet(RecoveryPetRow(
+        id: RecoveryPetService.defaultPetId,
+        name: 'Ash',
+        speciesOrStyle: 'wolf',
+        energy: 100,
+        bond: 0,
+        mood: 'neutral',
+        sparks: 0,
+        unlockedItems: '["starter_glow"]',
+        equippedOutfit: 'starter_glow',
+        lastFedAt: DateTime.now().millisecondsSinceEpoch,
+        createdAt: DateTime.now().millisecondsSinceEpoch,
+        equippedSlotsJson: '{}',
+        pathLevel: 1,
+        pathXp: 0,
+      ));
       await db.addPetEvent(PetEventRow(
         id: 'pet_event_seed_146',
         petId: RecoveryPetService.defaultPetId,
@@ -382,6 +401,25 @@ void main() {
         RecoveryPetService.bindDatabase(null);
         await db.close();
       });
+      // v18: `pet_events.pet_id` references `recovery_pets(id)`, so the
+      // parent pet must exist before its events (same shape as the
+      // getPetEventsSparksSince test above).
+      await db.upsertPet(RecoveryPetRow(
+        id: RecoveryPetService.defaultPetId,
+        name: 'Ash',
+        speciesOrStyle: 'wolf',
+        energy: 100,
+        bond: 0,
+        mood: 'neutral',
+        sparks: 0,
+        unlockedItems: '["starter_glow"]',
+        equippedOutfit: 'starter_glow',
+        lastFedAt: DateTime.now().millisecondsSinceEpoch,
+        createdAt: DateTime.now().millisecondsSinceEpoch,
+        equippedSlotsJson: '{}',
+        pathLevel: 1,
+        pathXp: 0,
+      ));
       await db.addPetEvent(PetEventRow(
         id: 'pet_event_seed_150',
         petId: RecoveryPetService.defaultPetId,

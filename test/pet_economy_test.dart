@@ -200,6 +200,26 @@ group('ensureHatched idle decay (Drift-backed)', () {
     test('partial grant right under the cap', () async {
       // Seed the single Drift ledger at 146 (was: the retired prefs
       // string `recovery_pet_earn_day_v1`).
+      //
+      // v18: `pet_events.pet_id` references `recovery_pets(id)`, so the
+      // parent pet must exist before its events. Seeded with 0 Sparks so
+      // the grant below lands on the same total a fresh hatch would have.
+      await db.upsertPet(RecoveryPetRow(
+        id: RecoveryPetService.defaultPetId,
+        name: 'Ash',
+        speciesOrStyle: 'wolf',
+        energy: 100,
+        bond: 0,
+        mood: 'neutral',
+        sparks: 0,
+        unlockedItems: '["starter_glow"]',
+        equippedOutfit: 'starter_glow',
+        lastFedAt: DateTime.now().millisecondsSinceEpoch,
+        createdAt: DateTime.now().millisecondsSinceEpoch,
+        equippedSlotsJson: '{}',
+        pathLevel: 1,
+        pathXp: 0,
+      ));
       await db.addPetEvent(PetEventRow(
         id: 'pet_event_seed_146',
         petId: RecoveryPetService.defaultPetId,
@@ -414,6 +434,27 @@ group('ensureHatched idle decay (Drift-backed)', () {
       );
       // Seed the single Drift ledger at the cap (was: the retired prefs
       // string `recovery_pet_earn_day_v1`).
+      //
+      // v18: `pet_events.pet_id` references `recovery_pets(id)`, so the
+      // parent pet must exist before its events. Seeded with 0 Sparks so
+      // the capped grant below lands on the same total a fresh hatch
+      // would have.
+      await db.upsertPet(RecoveryPetRow(
+        id: RecoveryPetService.defaultPetId,
+        name: 'Ash',
+        speciesOrStyle: 'wolf',
+        energy: 100,
+        bond: 0,
+        mood: 'neutral',
+        sparks: 0,
+        unlockedItems: '["starter_glow"]',
+        equippedOutfit: 'starter_glow',
+        lastFedAt: DateTime.now().millisecondsSinceEpoch,
+        createdAt: DateTime.now().millisecondsSinceEpoch,
+        equippedSlotsJson: '{}',
+        pathLevel: 1,
+        pathXp: 0,
+      ));
       await db.addPetEvent(PetEventRow(
         id: 'pet_event_seed_150',
         petId: RecoveryPetService.defaultPetId,
