@@ -72,8 +72,8 @@ service cloud.firestore {
                       && resource.data.actorUid == request.auth.uid;
       }
 
-      // Reports subcollection: Client cannot read reports; reporters can only create their own.
-      // Bounded validated payloads.
+      // Reports subcollection: Moderator-only read (D0-03 server-issued
+      // claim); reporters can only create their own. Bounded validated payloads.
       match /reports/{reporterUid} {
         allow read: if isModerator();
 
