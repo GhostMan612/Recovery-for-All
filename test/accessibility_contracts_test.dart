@@ -712,21 +712,27 @@ void main() {
               () => find.text('Your Body & Brain Are Healing')
                   .evaluate()
                   .isNotEmpty);
-          // The sheet is a new modal route: asserting on the tree the
-          // moment its header text appears is too early. The first CI run
-          // saw only the route's barrier ("Scrim") and shell ("Dialog")
-          // with the sheet content still unattached. Let the entrance
-          // animation finish and the semantics tree catch up first.
-          await tester.pump(const Duration(milliseconds: 300));
-          await tester.pump(const Duration(milliseconds: 300));
-          await tester.pump(const Duration(milliseconds: 300));
+          // The sheet is a new modal route: its semantics attach a frame or
+          // two after its widgets do — the first CI run saw only the
+          // route's barrier ("Scrim") and shell ("Dialog") when asserted
+          // immediately. Wait for the milestone node itself, bounded, with
+          // plain pumps that do not advance fake time: advancing the clock
+          // here with `tester.pump(Duration)` hung this test for the full
+          // 10-minute timeout in the second CI run, so never do that
+          // inside this wait.
+          const milestoneLabel =
+              '30 day milestone, Liver fat drops measurably; clearer mood regulation, reached';
+          for (var i = 0; i < 30; i++) {
+            await tester.pump();
+            if (_allNodes(tester)
+                .any((n) => n.label == milestoneLabel)) break;
+          }
 
           // 40 days in, the 30-day alcohol milestone is reached. Before the
           // fix the node read "30 day milestone, Liver fat drops measurably;
           // clearer mood regulation, reached. 30d • Liver fat drops
           // measurably; clearer mood regulation".
-          _nodeWithLabel(tester,
-              '30 day milestone, Liver fat drops measurably; clearer mood regulation, reached');
+          _nodeWithLabel(tester, milestoneLabel);
         });
       } finally {
         RecoveryPetService.bindDatabase(previousDb);
