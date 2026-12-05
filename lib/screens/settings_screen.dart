@@ -1127,7 +1127,7 @@ class SettingsScreenState extends ConsumerState<SettingsScreen> {
                 trailing: TextButton(
                   onPressed: () async {
                     await CompanionGuideService.instance.resetAllProgress();
-                    if (!mounted) return;
+                    if (!context.mounted) return;
                     ScaffoldMessenger.of(context).showSnackBar(
                       const SnackBar(
                         content: Text('Guide progress reset — welcome step is next'),
