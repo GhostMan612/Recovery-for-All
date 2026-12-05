@@ -10,71 +10,11 @@ import 'package:shared_preferences/shared_preferences.dart';
 
 import '../core/theme/app_colors.dart';
 import '../database/recovery_database.dart';
-import '../services/meeting_finder_service.dart';
-import '../services/ollama_service.dart';
-import '../services/safety_guardrail_service.dart';
-import '../services/sos_notification_service.dart';
 
 final databaseProvider = Provider<RecoveryDatabase>((ref) {
   final db = RecoveryDatabase();
   ref.onDispose(() => db.close());
   return db;
-});
-
-final ollamaServiceProvider = Provider<OllamaService>((ref) {
-  return OllamaService();
-});
-
-final meetingFinderServiceProvider = Provider<MeetingFinderService>((ref) {
-  return MeetingFinderService();
-});
-
-final safetyGuardrailServiceProvider = Provider<SafetyGuardrailService>((ref) {
-  return SafetyGuardrailService();
-});
-
-final sosNotificationServiceProvider = Provider<SosNotificationService>((ref) {
-  return SosNotificationService();
-});
-
-/// Restores the persistent SOS lifeline from the stored profile.
-///
-/// Named to make the side effect explicit. This used to be called
-/// `startSosFromProfileProvider` and returned void, so it read like a query —
-/// the natural next edit was `ref.watch(...)` for a bool, which would have
-/// fired the crisis notification. `main.dart` already performs this same
-/// restore at boot, so wiring it up would have started the lifeline twice.
-/// Keep it opt-in.
-final restoreSosLifelineProvider = FutureProvider.autoDispose((ref) async {
-  final db = ref.watch(databaseProvider);
-  final profile = await db.getProfile('active_user_profile');
-  if (profile == null) return false;
-
-  await SosNotificationService.startPersistentSos(
-    sponsorPhone: profile.sponsorPhone,
-    customHelpPhone: profile.customHelpPhone,
-  );
-  return true;
-});
-
-final countersProvider = StreamProvider.autoDispose((ref) {
-  final db = ref.watch(databaseProvider);
-  return db.watchAllCounters();
-});
-
-final recentJournalsProvider = StreamProvider.autoDispose((ref) {
-  final db = ref.watch(databaseProvider);
-  return db.watchRecentJournals();
-});
-
-final constellationPointsProvider = StreamProvider.autoDispose((ref) {
-  final db = ref.watch(databaseProvider);
-  return db.watchConstellationPoints();
-});
-
-final weeklyGoalsProvider = StreamProvider.autoDispose((ref) {
-  final db = ref.watch(databaseProvider);
-  return db.watchAllWeeklyGoals();
 });
 
 final activeProfileProvider = FutureProvider.autoDispose((ref) async {
