@@ -52,7 +52,14 @@ class EncryptedOutboxService {
       throw ArgumentError.value(ownerKeyHash, 'ownerKeyHash',
           'must be a 32-byte base64 Ed25519 public key, never an alias');
     }
-    final key = overrideKey ?? await JournalCryptoService.loadMasterKey();
+    final key = overrideKey ??
+        await JournalCryptoService.loadMasterKey(
+          // Any stored row for this owner means a key was minted before: a
+          // missing key must throw rather than mint a replacement that would
+          // orphan old deltas. A fresh install has no rows, so the first
+          // append still mints its key.
+          hasExistingEntries: await countForOwner(db, ownerKeyHash) > 0,
+        );
     final ciphertext = await JournalCryptoService.encrypt(deltaJson, key);
     final sequence = await nextSequence(db, ownerKeyHash);
     final entry = SyncOutboxEntriesCompanion.insert(
@@ -95,7 +102,10 @@ class EncryptedOutboxService {
     SyncOutboxEntry entry, {
     Uint8List? overrideKey,
   }) async {
-    final key = overrideKey ?? await JournalCryptoService.loadMasterKey();
+    // The entry carries ciphertext, so history exists by construction: a
+    // missing key must throw rather than mint a replacement.
+    final key = overrideKey ??
+        await JournalCryptoService.loadMasterKey(hasExistingEntries: true);
     return (await JournalCryptoService.decrypt(entry.deltaEncrypted, key)) ?? '';
   }
 

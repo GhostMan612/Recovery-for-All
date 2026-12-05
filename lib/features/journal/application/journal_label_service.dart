@@ -32,7 +32,13 @@ class JournalLabelService {
     Iterable<JournalLabel> labels, {
     Uint8List? overrideKey,
   }) async {
-    final key = overrideKey ?? await JournalCryptoService.loadMasterKey();
+    final key = overrideKey ??
+        await JournalCryptoService.loadMasterKey(
+          // The labelled entry is itself journal history: a missing key must
+          // throw rather than mint a replacement that would orphan it. A
+          // missing entry has no history, so the key may still be minted.
+          hasExistingEntries: await _entryExists(db, entryId),
+        );
     final ids = labels.map((l) => l.name).toList()..sort();
     final payload = await JournalCryptoService.encrypt(jsonEncode(ids), key);
     await (db.update(db.journalEntries)..where((t) => t.id.equals(entryId)))
@@ -52,7 +58,11 @@ class JournalLabelService {
         .get();
     if (rows.isEmpty || rows.first.labelsEncrypted == null) return <JournalLabel>{};
     try {
-      final key = overrideKey ?? await JournalCryptoService.loadMasterKey();
+      // rows.first.labelsEncrypted is non-null here (checked above), so
+      // ciphertext history exists: a missing key must throw rather than
+      // mint a replacement.
+      final key = overrideKey ??
+          await JournalCryptoService.loadMasterKey(hasExistingEntries: true);
       final plain = (await JournalCryptoService.decrypt(
           rows.first.labelsEncrypted!, key)) ?? '';
       final decoded = jsonDecode(plain);
@@ -67,6 +77,14 @@ class JournalLabelService {
     } catch (_) {
       return <JournalLabel>{};
     }
+  }
+
+  static Future<bool> _entryExists(RecoveryDatabase db, String entryId) async {
+    final rows = await (db.select(db.journalEntries)
+          ..where((t) => t.id.equals(entryId))
+          ..limit(1))
+        .get();
+    return rows.isNotEmpty;
   }
 
   static Future<List<JournalEntry>> filter(
