@@ -92,8 +92,11 @@ void main() {
     expect(find.text('${note.length} / 280'), findsOneWidget);
 
     await tester.tap(find.text('Create ticket'));
+    // Wait for the list row itself: 'Safety' also matches the dropdown's
+    // selected value while the sheet is still popping, so it cannot be the
+    // wait condition — the 'FAQ ·' subtitle exists only in the list.
     await pumpUntil(tester,
-        () => find.text('Safety').evaluate().isNotEmpty);
+        () => find.textContaining('FAQ ·').evaluate().isNotEmpty);
     expect(find.textContaining('FAQ ·'), findsOneWidget);
 
     // The stored note is encrypted, never plaintext.
