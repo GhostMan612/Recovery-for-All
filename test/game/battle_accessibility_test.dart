@@ -29,7 +29,7 @@ void main() {
   RecoveryDatabase? previousDb;
   late ProviderContainer container;
 
-  BattleState _battleState() {
+  BattleState battleState() {
     return BattleState(
       sessionId: 'test_a11y',
       seed: 42,
@@ -54,7 +54,7 @@ void main() {
     // battle view, not the lobby, and skip the first-run tutorial sheet.
     SharedPreferences.setMockInitialValues({
       'seen_trials_tutorial': true,
-      'pet_trials_active_session_v1': jsonEncode(_battleState().toJson()),
+      'pet_trials_active_session_v1': jsonEncode(battleState().toJson()),
     });
 
     db = RecoveryDatabase.forTesting(NativeDatabase.memory() as QueryExecutor);
@@ -96,7 +96,7 @@ void main() {
   /// status rows, battle log and ability buttons — at [scale] on a
   /// phone-sized surface. Bounded pumps only: `_breath.repeat()` never
   /// settles, so `pumpAndSettle` would time out.
-  Future<void> _pumpBattleAt(
+  Future<void> pumpBattleAt(
     WidgetTester tester,
     Size size,
     double scale,
@@ -175,7 +175,7 @@ void main() {
         final (size, scale) = entry;
         testWidgets('${size.width.toInt()}x${size.height.toInt()} at ${scale}x text',
             (tester) async {
-          await _pumpBattleAt(tester, size, scale);
+          await pumpBattleAt(tester, size, scale);
 
           // The real status widgets, with their real strings.
           expect(find.text('Craving Wraith'), findsOneWidget);
