@@ -4,9 +4,12 @@
 // The Future Dictates the Past and the Past is Always Present.
 // ============================================================
 
+import 'dart:convert';
+
 import 'package:drift/native.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:recovery_for_all/database/recovery_database.dart';
+import 'package:recovery_for_all/features/progression/application/recovery_action_coordinator.dart';
 import 'package:recovery_for_all/features/progression/domain/recovery_action.dart';
 import 'package:recovery_for_all/features/progression/domain/reward_policy.dart';
 import 'package:recovery_for_all/features/quests/application/quest_progressor.dart';
@@ -112,6 +115,51 @@ void main() {
       final legacyQuest = await RecoveryPetService.todayQuest();
       expect(legacyQuest.done, isTrue,
           reason: 'Legacy todayQuest must reflect completed status');
+    });
+
+    test('Journal action via coordinator with enableQuests advances daily_reflection (M5)', () async {
+      // Seed today's active quest as daily_reflection regardless of the
+      // deterministic day-of-year rotation, so this test is date-independent.
+      // Key mirrors QuestProgressor._keyQuestInstances + dateKey().
+      final today = QuestProgressor.dateKey();
+      final prefs = await SharedPreferences.getInstance();
+      final seeded = QuestInstance(
+        instanceId: 'quest_${today}_daily_reflection',
+        definitionId: QuestCatalog.dailyReflection.id,
+        definitionVersion: QuestCatalog.dailyReflection.version,
+        dateBucket: today,
+        status: QuestStatus.active,
+        currentProgress: 0,
+        targetCount: QuestCatalog.dailyReflection.targetCount,
+      );
+      await prefs.setString(
+        'recovery_quest_instances_v1_$today',
+        jsonEncode([seeded.toJson()]),
+      );
+
+      // Drive the action exactly as JournalScreen does after this fix.
+      final coordinator = RecoveryActionCoordinator(
+        database: db,
+        enableQuests: true,
+      );
+      final result = await coordinator.processAction(
+        RecoveryAction(
+          eventId: 'test_journal_advances_daily_reflection',
+          actionType: RecoveryActionType.journal,
+          createdAtUtcMs: DateTime.now().toUtc().millisecondsSinceEpoch,
+          origin: ActionOrigin.localUi,
+          proofTier: ProofTier.selfReported,
+        ),
+      );
+      expect(result.outcome, RewardOutcome.granted);
+
+      final quests = await progressor.getActiveQuests();
+      final reflection = quests.firstWhere(
+        (q) => q.definitionId == 'daily_reflection',
+      );
+      expect(reflection.isCompleted, isTrue,
+          reason: 'Journal action must complete the daily_reflection quest');
+      expect(reflection.currentProgress, reflection.targetCount);
     });
   });
 }

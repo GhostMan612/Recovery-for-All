@@ -5,6 +5,8 @@
 import 'package:flutter/material.dart';
 import 'dart:convert';
 import '../database/recovery_database.dart';
+import '../features/progression/application/recovery_action_coordinator.dart';
+import '../features/progression/domain/recovery_action.dart';
 import '../services/recovery_pet_service.dart';
 import '../services/journal_crypto_service.dart';
 import '../widgets/cosmetic_icon_painter.dart';
@@ -88,7 +90,21 @@ class _GratitudeEntryScreenState extends State<GratitudeEntryScreen> {
 
       final sparksBefore = (await RecoveryPetService.ensureHatched()).sparks;
       await widget.database.addJournalEntry(entry);
-      await RecoveryPetService.logGratitude();
+      // Route gratitude through the coordinator (M5) so the
+      // `daily_gratitude` quest advances instead of only awarding Sparks.
+      await RecoveryActionCoordinator(
+        database: widget.database,
+        enableQuests: true,
+      ).processAction(
+        RecoveryAction(
+          eventId: 'gratitude_${entry.timestamp}',
+          actionType: RecoveryActionType.gratitude,
+          createdAtUtcMs: DateTime.now().toUtc().millisecondsSinceEpoch,
+          origin: ActionOrigin.localUi,
+          proofTier: ProofTier.selfReported,
+          redactedMeta: const RedactedActionMeta(intentId: 'daily_gratitude'),
+        ),
+      );
       final sparksDelta =
           (await RecoveryPetService.ensureHatched()).sparks - sparksBefore;
 

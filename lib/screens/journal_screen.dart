@@ -257,7 +257,10 @@ class _JournalScreenState extends State<JournalScreen> with WidgetsBindingObserv
           .into(widget.database.journalEntries)
           .insertOnConflictUpdate(entry);
 
-      final coordinator = RecoveryActionCoordinator(database: widget.database);
+      final coordinator = RecoveryActionCoordinator(
+        database: widget.database,
+        enableQuests: true,
+      );
       final action = RecoveryAction(
         eventId: eventId,
         actionType: RecoveryActionType.journal,
