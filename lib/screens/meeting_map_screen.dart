@@ -124,6 +124,10 @@ class _MeetingMapScreenState extends ConsumerState<MeetingMapScreen> {
   ];
 
   String? _weatherChip;
+  // Vector icon for the weather chip, from WeatherService.weatherIcon.
+  // The chip label is text only; the condition is drawn as an Icon, never
+  // a system glyph (invariant 12).
+  IconData? _weatherIcon;
   String _locationDebug = '';
   bool _downloading = false;
   List<Marker> _cachedMarkers = [];
@@ -357,7 +361,12 @@ class _MeetingMapScreenState extends ConsumerState<MeetingMapScreen> {
   Future<void> _loadWeather() async {
     final consent = ref.read(privacyCapabilityProvider).isGranted(PrivacyCapability.remoteWeather);
     if (!consent) {
-      if (mounted) setState(() => _weatherChip = 'Weather off');
+      if (mounted) {
+        setState(() {
+          _weatherChip = 'Weather off';
+          _weatherIcon = null;
+        });
+      }
       return;
     }
     try {
@@ -367,11 +376,20 @@ class _MeetingMapScreenState extends ConsumerState<MeetingMapScreen> {
       final result = await WeatherService.fetchWeather(lat: lat, lng: lng);
       if (!mounted) return;
       if (result.isAvailable) {
-        setState(() => _weatherChip = '${result.weatherEmoji} ${result.temperatureF?.round()}°F');
+        setState(() {
+          _weatherChip = '${result.temperatureF?.round()}°F';
+          _weatherIcon = result.weatherIcon;
+        });
       } else if (result.isDisabled) {
-        setState(() => _weatherChip = 'Weather off');
+        setState(() {
+          _weatherChip = 'Weather off';
+          _weatherIcon = null;
+        });
       } else {
-        setState(() => _weatherChip = 'Weather unavailable');
+        setState(() {
+          _weatherChip = 'Weather unavailable';
+          _weatherIcon = null;
+        });
       }
     } catch (_) {}
   }
@@ -2193,6 +2211,7 @@ final proceed = await showDialog<bool>(
             top: 12,
             child: _MapChip(
               label: _weatherChip!,
+              icon: _weatherIcon,
               onTap: _weatherChip == 'Weather off' ? _promptEnableWeather : null,
             ),
           ),
@@ -2613,9 +2632,10 @@ class _ReflectionData {
 
 class _MapChip extends StatelessWidget {
   final String label;
+  final IconData? icon;
   final Color? color;
   final VoidCallback? onTap;
-  const _MapChip({required this.label, this.color, this.onTap});
+  const _MapChip({required this.label, this.icon, this.color, this.onTap});
 
   @override
   Widget build(BuildContext context) {
@@ -2628,10 +2648,24 @@ class _MapChip extends StatelessWidget {
         borderRadius: BorderRadius.circular(20),
         border: Border.all(color: color ?? Theme.of(context).colorScheme.outlineVariant),
       ),
-      child: Text(label,
-          maxLines: onTap != null ? 2 : 1,
-          overflow: TextOverflow.ellipsis,
-          style: TextStyle(color: Theme.of(context).colorScheme.onSurface, fontSize: 11)),
+      child: icon == null
+          ? Text(label,
+              maxLines: onTap != null ? 2 : 1,
+              overflow: TextOverflow.ellipsis,
+              style: TextStyle(color: Theme.of(context).colorScheme.onSurface, fontSize: 11))
+          : Row(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                Icon(icon, size: 14, color: Theme.of(context).colorScheme.onSurface),
+                const SizedBox(width: 4),
+                Flexible(
+                  child: Text(label,
+                      maxLines: onTap != null ? 2 : 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: TextStyle(color: Theme.of(context).colorScheme.onSurface, fontSize: 11)),
+                ),
+              ],
+            ),
     );
     if (onTap == null) return chip;
     return Semantics(

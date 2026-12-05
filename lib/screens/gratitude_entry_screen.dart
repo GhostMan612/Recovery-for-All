@@ -7,6 +7,7 @@ import 'dart:convert';
 import '../database/recovery_database.dart';
 import '../services/recovery_pet_service.dart';
 import '../services/journal_crypto_service.dart';
+import '../widgets/cosmetic_icon_painter.dart';
 
 class GratitudeEntryScreen extends StatefulWidget {
   final RecoveryDatabase database;
@@ -28,12 +29,17 @@ class _GratitudeEntryScreenState extends State<GratitudeEntryScreen> {
   
   bool _isSaving = false;
 
-  final List<Map<String, dynamic>> _moods = const [
-    {'rating': 1, 'emoji': '🥺', 'label': 'Struggling'},
-    {'rating': 2, 'emoji': '😐', 'label': 'Okay'},
-    {'rating': 3, 'emoji': '🙂', 'label': 'Good'},
-    {'rating': 4, 'emoji': '😊', 'label': 'Great'},
-    {'rating': 5, 'emoji': '😌', 'label': 'Serene'},
+  // Mood faces are painted vectors (PetMoodGlyphPainter), never font
+  // glyphs: a glyph is a per-device font dependency and renders as tofu on
+  // the low-end builds the reduced-motion path exists for (invariant 12).
+  // The painter draws only three faces, so adjacent ratings share one —
+  // the label still carries the exact mood.
+  static const List<({int rating, PetMoodX mood, String label})> _moods = [
+    (rating: 1, mood: PetMoodX.sad, label: 'Struggling'),
+    (rating: 2, mood: PetMoodX.neutral, label: 'Okay'),
+    (rating: 3, mood: PetMoodX.neutral, label: 'Good'),
+    (rating: 4, mood: PetMoodX.happy, label: 'Great'),
+    (rating: 5, mood: PetMoodX.happy, label: 'Serene'),
   ];
 
   @override
@@ -140,11 +146,11 @@ class _GratitudeEntryScreenState extends State<GratitudeEntryScreen> {
                 spacing: 8,
                 runSpacing: 8,
                 children: _moods.map((mood) {
-                  final isSelected = _selectedMood == mood['rating'];
+                  final isSelected = _selectedMood == mood.rating;
                   return GestureDetector(
                     onTap: () {
                       setState(() {
-                        _selectedMood = mood['rating'] as int;
+                        _selectedMood = mood.rating;
                       });
                     },
                     child: Container(
@@ -159,10 +165,16 @@ class _GratitudeEntryScreenState extends State<GratitudeEntryScreen> {
                       ),
                       child: Column(
                         children: [
-                          Text(mood['emoji'] as String, style: const TextStyle(fontSize: 24)),
+                          SizedBox(
+                            height: 24,
+                            width: 24,
+                            child: CustomPaint(
+                              painter: PetMoodGlyphPainter(mood: mood.mood),
+                            ),
+                          ),
                           const SizedBox(height: 4),
                           Text(
-                            mood['label'] as String,
+                            mood.label,
                             textAlign: TextAlign.center,
                             style: TextStyle(
                               // onPrimary when selected, not Colors.white:
