@@ -4,9 +4,9 @@
 // The Future Dictates the Past and the Past is Always Present.
 // ============================================================
 
-import { existsSync, readFileSync, realpathSync } from 'fs';
-import { dirname, isAbsolute, relative, resolve } from 'path';
-import { fileURLToPath } from 'url';
+import { existsSync, readFileSync, realpathSync } from 'node:fs';
+import { dirname, isAbsolute, relative, resolve } from 'node:path';
+import { fileURLToPath } from 'node:url';
 
 const repoRoot = resolve(dirname(fileURLToPath(import.meta.url)), '..');
 const keyPath = process.env.GOOGLE_APPLICATION_CREDENTIALS;
