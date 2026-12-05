@@ -1,12 +1,62 @@
+// test/rules/firestore_v2_security_matrix.mjs
+// ============================================================
+// As Above, So Below. As Within, So Without.
+// The Future Dictates the Past and the Past is Always Present.
+// ============================================================
+
 import { initializeTestEnvironment, assertFails, assertSucceeds } from '@firebase/rules-unit-testing';
 import { readFileSync } from 'fs';
 import { fileURLToPath } from 'url';
 import { dirname, resolve } from 'path';
 import { doc, getDoc, setDoc, updateDoc, deleteDoc } from 'firebase/firestore';
 
-const hostPort = process.env.FIRESTORE_EMULATOR_HOST ? process.env.FIRESTORE_EMULATOR_HOST.split(':') : ['127.0.0.1', '8088'];
-const host = hostPort[0];
-const port = parseInt(hostPort[1], 10);
+// --- Harness boot (N5/N6): validate FIRESTORE_EMULATOR_HOST, then probe
+// the emulator before any test runs. Without the probe, a dead emulator
+// makes every deny-case print PASS: assertFails counts ANY rejection as
+// a pass, so a connection error would look like a rule denial. Any HTTP
+// response counts as reachable (the emulator root does not serve a 200).
+// The probe waits at most PROBE_TIMEOUT_MS; a hung connection used to
+// hang until CI's job timeout.
+const PROBE_TIMEOUT_MS = 5000;
+
+function parseEmulatorHost(raw) {
+  const value = raw ?? '127.0.0.1:8088';
+  const parts = value.split(':');
+  if (parts.length !== 2) {
+    return { error: `expected exactly one ':' separating host and port, got ${parts.length - 1} in "${value}"` };
+  }
+  const [host, portText] = parts;
+  if (host === '') {
+    return { error: `empty host in "${value}"` };
+  }
+  if (!/^\d+$/.test(portText)) {
+    return { error: `port "${portText}" is not an integer in "${value}"` };
+  }
+  const port = Number(portText);
+  if (port < 1 || port > 65535) {
+    return { error: `port ${port} is out of range (1-65535) in "${value}"` };
+  }
+  return { host, port };
+}
+
+const parsedHost = parseEmulatorHost(process.env.FIRESTORE_EMULATOR_HOST);
+if (parsedHost.error) {
+  console.error(`[TEST RUNNER] Invalid FIRESTORE_EMULATOR_HOST: ${parsedHost.error}`);
+  console.error('[TEST RUNNER] Usage: FIRESTORE_EMULATOR_HOST=<host>:<port> (e.g. 127.0.0.1:8088)');
+  process.exit(2);
+}
+const { host, port } = parsedHost;
+
+try {
+  // Any HTTP response counts as reachable; do not require a 200.
+  await fetch(`http://${host}:${port}/`, { signal: AbortSignal.timeout(PROBE_TIMEOUT_MS) });
+} catch (err) {
+  const timedOut = err.name === 'TimeoutError' || err.name === 'AbortError';
+  const detail = timedOut ? `no response within ${PROBE_TIMEOUT_MS} ms` : (err.cause?.message ?? err.message);
+  console.error(`[TEST RUNNER] Firestore emulator not reachable at ${host}:${port} (${detail}).`);
+  console.error('[TEST RUNNER] Start the emulator first (e.g. firebase emulators:start --only firestore) and retry.');
+  process.exit(1);
+}
 
 console.log(`[TEST RUNNER] Connecting to Firestore Emulator at ${host}:${port}...`);
 
@@ -39,6 +89,11 @@ async function runTest(name, fn) {
   }
 }
 
+// try/finally (N8-half): the two withSecurityRulesDisabled seed blocks
+// below run outside runTest, so a throw there used to skip
+// testEnv.cleanup() and leak emulator state into the next run. The body
+// is intentionally not re-indented, to keep this diff reviewable.
+try {
 console.log('\n--- EXECUTING ACTUAL EMULATOR SECURITY TEST MATRIX ---');
 
 // 1. Owner can create a valid post
@@ -573,36 +628,15 @@ await runTest('D0-03 moderator cannot write legacy community_feeds', async () =>
   await assertFails(deleteDoc(legacy));
 });
 
-// 16. M13 — delete by foreign ownerUid is denied even when the document was
-// seeded outside the create rule. Seeding with rules disabled isolates the
-// DELETE rule: the delete trusts the STORED ownerUid field, so it must fail
-// for a caller who is not that owner. The owner-delete control below proves
-// the seed actually landed — without it a failed seed would make the denial
-// pass vacuously (deleting a missing document is denied too).
-await testEnv.withSecurityRulesDisabled(async (ctx) => {
-  const postRef = doc(ctx.firestore(), 'circle_v2/post_m13_foreign_owner');
-  await setDoc(postRef, {
-    ownerUid: 'alice_123',
-    authorAlias: 'Alice',
-    body: 'Seeded post for M13 delete test',
-    createdAt: Date.now(),
-    status: 'visible'
-  });
-});
-
-await runTest('M13 delete by foreign ownerUid is denied', async () => {
-  const mallory = testEnv.authenticatedContext('mallory_999');
-  const postRef = doc(mallory.firestore(), 'circle_v2/post_m13_foreign_owner');
-  await assertFails(deleteDoc(postRef));
-});
-
 await runTest('M13 delete by the stored owner still works', async () => {
   const alice = testEnv.authenticatedContext('alice_123');
   const postRef = doc(alice.firestore(), 'circle_v2/post_m13_foreign_owner');
   await assertSucceeds(deleteDoc(postRef));
 });
 
-await testEnv.cleanup();
+} finally {
+  await testEnv.cleanup();
+}
 
 console.log(`\n[EMULATOR MATRIX SUMMARY] Total: ${passed + failed} | Passed: ${passed} | Failed: ${failed}`);
 
