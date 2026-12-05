@@ -16,6 +16,8 @@ import '../services/narrative_export_service.dart';
 import '../services/recovery_pet_service.dart';
 import '../widgets/app_primitives.dart';
 import '../widgets/chronicle_share_card.dart';
+import '../features/journal/application/journal_label_service.dart';
+import '../features/journal/ui/journal_label_widgets.dart';
 import '../features/progression/application/recovery_action_coordinator.dart';
 import '../features/progression/domain/recovery_action.dart';
 
@@ -46,6 +48,23 @@ class _JournalScreenState extends State<JournalScreen> with WidgetsBindingObserv
   bool _pinError = false;
   bool _resettingBiometric = false;
   bool _isSaving = false;
+
+  /// Labels picked in the write pane for the next entry. Cleared on save.
+  final Set<JournalLabel> _selectedLabels = <JournalLabel>{};
+
+  /// Active list filter (`null` = All). Filtering is in-memory against
+  /// [_labelsByEntry], so switching labels never re-decrypts.
+  JournalLabel? _labelFilter;
+
+  /// Decrypted labels per entry id, loaded in one pass per list emission
+  /// (see [_scheduleLabelsRefresh]). Empty until the first load lands.
+  Map<String, Set<JournalLabel>> _labelsByEntry =
+      <String, Set<JournalLabel>>{};
+
+  /// Signature of the last emission labels were loaded for
+  /// (`id=labelsEncrypted` per entry). Guards the post-frame reload so a
+  /// rebuild alone never re-decrypts.
+  String _labelsSignature = '';
 
   @override
   void initState() {
@@ -227,6 +246,10 @@ class _JournalScreenState extends State<JournalScreen> with WidgetsBindingObserv
       _gate = _JournalGate.unlock;
       _contentController.clear();
       _pinController.clear();
+      _selectedLabels.clear();
+      _labelFilter = null;
+      _labelsByEntry = <String, Set<JournalLabel>>{};
+      _labelsSignature = '';
     });
   }
 
@@ -257,6 +280,20 @@ class _JournalScreenState extends State<JournalScreen> with WidgetsBindingObserv
           .into(widget.database.journalEntries)
           .insertOnConflictUpdate(entry);
 
+      // Labels ride the existing crypto path: same master key as the entry
+      // content, AES-GCM ciphertext in labelsEncrypted, never plaintext.
+      // Written only when the picker has a selection; an unlabelled entry
+      // keeps a null column.
+      final key = _masterKey;
+      if (key != null && _selectedLabels.isNotEmpty) {
+        await JournalLabelService.setLabels(
+          widget.database,
+          entryId,
+          _selectedLabels,
+          overrideKey: key,
+        );
+      }
+
       final coordinator = RecoveryActionCoordinator(
         database: widget.database,
         enableQuests: true,
@@ -272,6 +309,7 @@ class _JournalScreenState extends State<JournalScreen> with WidgetsBindingObserv
       _contentController.clear();
       setState(() {
         _selectedMood = 3;
+        _selectedLabels.clear();
       });
 
       if (mounted) {
@@ -310,6 +348,65 @@ class _JournalScreenState extends State<JournalScreen> with WidgetsBindingObserv
       return JournalPresentationFormatter.format(plain);
     }
     return '[Encrypted entry could not be opened with this key]';
+  }
+
+  /// One-pass label load for the current list emission. Called from the
+  /// list builder via [_scheduleLabelsRefresh]; the signature guard means a
+  /// rebuild alone never re-decrypts, and a filter change never decrypts
+  /// at all (it reads [_labelsByEntry] in memory).
+  void _scheduleLabelsRefresh(List<JournalEntry> entries) {
+    final signature = entries
+        .map((e) => '${e.id}=${e.labelsEncrypted}')
+        .join('|');
+    if (signature == _labelsSignature) return;
+    _labelsSignature = signature;
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      _refreshLabels();
+    });
+  }
+
+  Future<void> _refreshLabels() async {
+    final key = _masterKey;
+    if (key == null) return;
+    final labels = await JournalLabelService.labelsForAll(
+      widget.database,
+      overrideKey: key,
+    );
+    if (!mounted) return;
+    setState(() => _labelsByEntry = labels);
+  }
+
+  /// Opens the edit sheet for an entry. Decrypts the raw (unformatted)
+  /// content so saving stores back exactly what was typed, and seeds the
+  /// label picker from the labels already loaded for the list.
+  Future<void> _showEditEntrySheet(JournalEntry entry) async {
+    final key = _masterKey;
+    if (key == null) return;
+    final plain = await JournalCryptoService.decrypt(entry.contentEncrypted, key);
+    if (!mounted) return;
+    if (plain == null) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(
+            content: Text('This entry could not be opened with the current key.')),
+      );
+      return;
+    }
+    await showModalBottomSheet<void>(
+      context: context,
+      isScrollControlled: true,
+      backgroundColor: Theme.of(context).colorScheme.surface,
+      shape: const RoundedRectangleBorder(
+        borderRadius: BorderRadius.vertical(top: Radius.circular(24)),
+      ),
+      builder: (_) => _JournalEntryEditSheet(
+        database: widget.database,
+        masterKey: key,
+        entry: entry,
+        initialText: plain,
+        initialLabels:
+            _labelsByEntry[entry.id] ?? const <JournalLabel>{},
+      ),
+    );
   }
 
   Future<void> _showChronicleGenerator(BuildContext context) async {
@@ -583,6 +680,7 @@ class _JournalScreenState extends State<JournalScreen> with WidgetsBindingObserv
       ),
       body: Column(
         children: [
+          _buildLabelFilterRow(),
           Expanded(
             child: StreamBuilder<List<JournalEntry>>(
               stream: widget.database.watchRecentJournals(),
@@ -594,6 +692,7 @@ class _JournalScreenState extends State<JournalScreen> with WidgetsBindingObserv
                 }
 
                 final List<JournalEntry> entries = snapshot.data ?? [];
+                _scheduleLabelsRefresh(entries);
 
                 if (entries.isEmpty) {
                   return const AppEmptyState(
@@ -603,13 +702,34 @@ class _JournalScreenState extends State<JournalScreen> with WidgetsBindingObserv
                   );
                 }
 
+                // In-memory filter against the one-pass label map: switching
+                // labels costs no decryption. Before the first label load
+                // lands, a filtered view is transiently empty.
+                final List<JournalEntry> visibleEntries = _labelFilter == null
+                    ? entries
+                    : entries
+                        .where((e) =>
+                            _labelsByEntry[e.id]?.contains(_labelFilter) ??
+                            false)
+                        .toList();
+
+                if (visibleEntries.isEmpty) {
+                  return const AppEmptyState(
+                    icon: Icons.label_off_outlined,
+                    title: 'No reflections with this label',
+                    message: 'Try another label or clear the filter.',
+                  );
+                }
+
                 return ListView.builder(
                   padding: const EdgeInsets.all(16),
-                  itemCount: entries.length,
+                  itemCount: visibleEntries.length,
                   itemBuilder: (context, index) {
-                    final entry = entries[index];
+                    final entry = visibleEntries[index];
                     final date = DateTime.fromMillisecondsSinceEpoch(entry.timestamp);
                     final formattedDate = DateFormat('MMMM d, yyyy - h:mm a').format(date);
+                    final entryLabels =
+                        _labelsByEntry[entry.id] ?? const <JournalLabel>{};
 
                     return Card(
                       color: Theme.of(context).colorScheme.surfaceContainer,
@@ -618,27 +738,56 @@ class _JournalScreenState extends State<JournalScreen> with WidgetsBindingObserv
                         side: BorderSide(color: Theme.of(context).colorScheme.outlineVariant),
                       ),
                       margin: const EdgeInsets.only(bottom: 12),
-                      child: Padding(
-                        padding: const EdgeInsets.all(16.0),
-                        child: Column(
-                          crossAxisAlignment: CrossAxisAlignment.start,
-                          children: [
-                            Row(
-                              mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                              children: [
-                                Text(
-                                  formattedDate,
-                                  style: TextStyle(color: Theme.of(context).colorScheme.outline, fontSize: 11),
-                                ),
-                                _buildMoodBadge(entry.moodRating),
+                      child: InkWell(
+                        onTap: () => _showEditEntrySheet(entry),
+                        borderRadius: BorderRadius.circular(12),
+                        child: Padding(
+                          padding: const EdgeInsets.all(16.0),
+                          child: Column(
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            children: [
+                              Row(
+                                mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                                children: [
+                                  Flexible(
+                                    child: Text(
+                                      formattedDate,
+                                      overflow: TextOverflow.ellipsis,
+                                      style: TextStyle(color: Theme.of(context).colorScheme.outline, fontSize: 11),
+                                    ),
+                                  ),
+                                  Row(
+                                    mainAxisSize: MainAxisSize.min,
+                                    children: [
+                                      _buildMoodBadge(entry.moodRating),
+                                      const SizedBox(width: 4),
+                                      IconButton(
+                                        icon: Icon(
+                                          Icons.edit_outlined,
+                                          size: 18,
+                                          color: Theme.of(context).colorScheme.onSurfaceVariant,
+                                        ),
+                                        tooltip: 'Edit reflection',
+                                        visualDensity: VisualDensity.compact,
+                                        constraints: const BoxConstraints(),
+                                        padding: const EdgeInsets.all(4),
+                                        onPressed: () => _showEditEntrySheet(entry),
+                                      ),
+                                    ],
+                                  ),
+                                ],
+                              ),
+                              const SizedBox(height: 12),
+                              _EntryText(
+                                future:
+                                    _decryptContent(entry.contentEncrypted),
+                              ),
+                              if (entryLabels.isNotEmpty) ...[
+                                const SizedBox(height: 10),
+                                JournalLabelChips(labels: entryLabels),
                               ],
-                            ),
-                            const SizedBox(height: 12),
-                            _EntryText(
-                              future:
-                                  _decryptContent(entry.contentEncrypted),
-                            ),
-                          ],
+                            ],
+                          ),
                         ),
                       ),
                     );
@@ -650,6 +799,48 @@ class _JournalScreenState extends State<JournalScreen> with WidgetsBindingObserv
           _buildWritePane(),
         ],
       ),
+    );
+  }
+
+  /// Horizontal All + 6-label filter above the list. Single-select:
+  /// tapping the active chip clears back to All.
+  Widget _buildLabelFilterRow() {
+    return Container(
+      width: double.infinity,
+      padding: const EdgeInsets.fromLTRB(16, 12, 16, 4),
+      child: SingleChildScrollView(
+        scrollDirection: Axis.horizontal,
+        child: Row(
+          children: [
+            _filterChip(null, 'All'),
+            for (final label in JournalLabel.values)
+              Padding(
+                padding: const EdgeInsets.only(left: 8),
+                child: _filterChip(label, label.displayName),
+              ),
+          ],
+        ),
+      ),
+    );
+  }
+
+  Widget _filterChip(JournalLabel? label, String text) {
+    final scheme = Theme.of(context).colorScheme;
+    final isSelected = _labelFilter == label;
+    return ChoiceChip(
+      label: Text(
+        text,
+        style: TextStyle(
+          color: isSelected ? scheme.onPrimary : scheme.onSurfaceVariant,
+          fontSize: 12,
+        ),
+      ),
+      selected: isSelected,
+      onSelected: (_) {
+        setState(() => _labelFilter = isSelected ? null : label);
+      },
+      backgroundColor: scheme.surfaceContainer,
+      selectedColor: scheme.primary,
     );
   }
 
@@ -739,6 +930,17 @@ class _JournalScreenState extends State<JournalScreen> with WidgetsBindingObserv
             }),
           ),
           const SizedBox(height: 12),
+          JournalLabelPicker(
+            selected: _selectedLabels,
+            onChanged: (next) {
+              setState(() {
+                _selectedLabels
+                  ..clear()
+                  ..addAll(next);
+              });
+            },
+          ),
+          const SizedBox(height: 12),
           Row(
             children: [
               Expanded(
@@ -804,6 +1006,164 @@ class _EntryText extends StatelessWidget {
               TextStyle(color: Theme.of(context).colorScheme.onSurface, fontSize: 14, height: 1.4),
         );
       },
+    );
+  }
+}
+
+/// Edit sheet for an existing journal entry. Text and mood are saved back
+/// re-encrypted with the session master key; labels go through
+/// [JournalLabelService.setLabels] so they stay AES-GCM ciphertext.
+/// Editing never re-runs the reward coordinator: no Sparks/XP on edit.
+class _JournalEntryEditSheet extends StatefulWidget {
+  final RecoveryDatabase database;
+  final Uint8List masterKey;
+  final JournalEntry entry;
+  final String initialText;
+  final Set<JournalLabel> initialLabels;
+
+  const _JournalEntryEditSheet({
+    required this.database,
+    required this.masterKey,
+    required this.entry,
+    required this.initialText,
+    required this.initialLabels,
+  });
+
+  @override
+  State<_JournalEntryEditSheet> createState() => _JournalEntryEditSheetState();
+}
+
+class _JournalEntryEditSheetState extends State<_JournalEntryEditSheet> {
+  late final TextEditingController _controller;
+  late int _mood;
+  late Set<JournalLabel> _labels;
+  bool _isSaving = false;
+
+  @override
+  void initState() {
+    super.initState();
+    _controller = TextEditingController(text: widget.initialText);
+    _mood = widget.entry.moodRating;
+    _labels = Set<JournalLabel>.of(widget.initialLabels);
+  }
+
+  @override
+  void dispose() {
+    _controller.dispose();
+    super.dispose();
+  }
+
+  Future<void> _save() async {
+    final text = _controller.text.trim();
+    if (text.isEmpty || _isSaving) return;
+    setState(() => _isSaving = true);
+    try {
+      final encrypted =
+          await JournalCryptoService.encrypt(text, widget.masterKey);
+      final updated = widget.entry.copyWith(
+        contentEncrypted: encrypted,
+        moodRating: _mood,
+      );
+      await widget.database.updateJournalEntry(updated);
+      await JournalLabelService.setLabels(
+        widget.database,
+        widget.entry.id,
+        _labels,
+        overrideKey: widget.masterKey,
+      );
+      if (!mounted) return;
+      Navigator.of(context).pop();
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(content: Text('Reflection updated')),
+      );
+    } finally {
+      if (mounted) setState(() => _isSaving = false);
+    }
+  }
+
+  Widget _moodButton(int rating, IconData icon, Color color) {
+    final isSelected = _mood == rating;
+    return IconButton(
+      tooltip: 'Mood $rating of 5',
+      isSelected: isSelected,
+      icon: Icon(icon, size: 26),
+      color: isSelected ? color : Theme.of(context).colorScheme.outline,
+      onPressed: () {
+        setState(() => _mood = rating);
+      },
+    );
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final scheme = Theme.of(context).colorScheme;
+    return SingleChildScrollView(
+      key: const ValueKey('journal-edit-sheet'),
+      child: Padding(
+        padding: EdgeInsets.only(
+          left: 24.0,
+          right: 24.0,
+          top: 24.0,
+          bottom: MediaQuery.of(context).viewInsets.bottom + 24.0,
+        ),
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Text(
+              'Edit reflection',
+              style: TextStyle(
+                  color: scheme.onSurface,
+                  fontSize: 18,
+                  fontWeight: FontWeight.bold),
+            ),
+            const SizedBox(height: 16),
+            Row(
+              mainAxisAlignment: MainAxisAlignment.spaceEvenly,
+              children: [
+                _moodButton(1, Icons.sentiment_very_dissatisfied,
+                    AppColors.moodNeedHelp),
+                _moodButton(
+                    2, Icons.sentiment_dissatisfied, AppColors.moodStruggling),
+                _moodButton(3, Icons.sentiment_neutral,
+                    scheme.onSurfaceVariant),
+                _moodButton(
+                    4, Icons.sentiment_satisfied, AppColors.moodGood),
+                _moodButton(5, Icons.sentiment_very_satisfied,
+                    scheme.tertiary),
+              ],
+            ),
+            const SizedBox(height: 12),
+            TextField(
+              controller: _controller,
+              minLines: 3,
+              maxLines: 6,
+              style: TextStyle(color: scheme.onSurface, fontSize: 14),
+              decoration: InputDecoration(
+                hintText: 'Enter your thoughts, triggers, or victories...',
+                hintStyle: TextStyle(color: scheme.outline),
+                border: OutlineInputBorder(
+                  borderRadius: BorderRadius.circular(12),
+                  borderSide: BorderSide(color: scheme.outlineVariant),
+                ),
+              ),
+            ),
+            const SizedBox(height: 12),
+            JournalLabelPicker(
+              selected: _labels,
+              onChanged: (next) => setState(() => _labels = next),
+            ),
+            const SizedBox(height: 16),
+            SizedBox(
+              width: double.infinity,
+              child: FilledButton(
+                onPressed: _isSaving ? null : _save,
+                child: Text(_isSaving ? 'Saving…' : 'Save changes'),
+              ),
+            ),
+          ],
+        ),
+      ),
     );
   }
 }

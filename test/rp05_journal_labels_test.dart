@@ -66,6 +66,25 @@ void main() {
     );
   });
 
+  test('labelsForAll returns one map entry per row in a single pass', () async {
+    await JournalLabelService.setLabels(
+      db,
+      'j1',
+      const <JournalLabel>[JournalLabel.work],
+      overrideKey: key,
+    );
+    await db.into(db.journalEntries).insert(JournalEntriesCompanion.insert(
+          id: 'j2',
+          timestamp: 2000,
+          moodRating: 3,
+          contentEncrypted: 'ENC2_fake',
+        ));
+    final all = await JournalLabelService.labelsForAll(db, overrideKey: key);
+    expect(all['j1'], <JournalLabel>{JournalLabel.work});
+    expect(all['j2'], isEmpty);
+    expect(all.keys, <String>{'j1', 'j2'});
+  });
+
   test('malformed or unknown label payloads fail soft to an empty set', () async {
     await (db.update(db.journalEntries)..where((t) => t.id.equals('j1')))
         .write(const JournalEntriesCompanion(
