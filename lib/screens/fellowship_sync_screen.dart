@@ -65,6 +65,12 @@ class _FellowshipSyncScreenState extends State<FellowshipSyncScreen> {
   /// confirm they are looking at each other's real code.
   String _myFingerprint = '????';
 
+  /// This device's own public key (base64) — the install identity used to
+  /// tell a self-scan from a peer scan. The display alias cannot do that job:
+  /// it defaults to 'Anonymous' when the user skipped the alias question, so
+  /// two strangers who both skipped it would both be 'Anonymous'.
+  String? _myPublicKeyB64;
+
   String _payload = '';
   ExchangeStage _stage = ExchangeStage.idle;
 
@@ -133,6 +139,7 @@ class _FellowshipSyncScreenState extends State<FellowshipSyncScreen> {
     if (!mounted) return;
     setState(() {
       _alias = resolved;
+      _myPublicKeyB64 = keyB64;
       _myFingerprint = keyB64 == null
           ? '????'
           : FellowshipAttestationService.shortFingerprint(keyB64);
@@ -296,8 +303,26 @@ class _FellowshipSyncScreenState extends State<FellowshipSyncScreen> {
 
       final peer = result.payload!;
       final safeAlias = FellowshipAttestationService.sanitizeAlias(peer.alias);
-      if (safeAlias.isEmpty || safeAlias == _alias) {
-        _toast('That code has no usable name, or it is your own.');
+      // Self-scan is decided by DEVICE IDENTITY, not the display alias. The
+      // alias defaults to 'Anonymous' when the profile has none, so two users
+      // who both skipped the alias question are both 'Anonymous' — comparing
+      // aliases rejected a legitimate peer scan as a self-scan. The public
+      // key cannot be renamed and two devices never share one, so it is the
+      // identity that distinguishes "my own code" from "a stranger's code".
+      // The key is normally loaded in `_loadAlias`; the lazy fill covers a
+      // keystore that was locked at startup and became available later (a
+      // refresh can produce a signed payload after `_loadAlias` saw null).
+      // When this device genuinely has no identity the exchange cannot
+      // proceed anyway — `_payload` is empty and the handler returned above —
+      // so a null key here only ever means the identity is unavailable, never
+      // "this is a peer".
+      _myPublicKeyB64 ??= await _safePublicKey();
+      final isOwnCode =
+          _myPublicKeyB64 != null && peer.publicKeyB64 == _myPublicKeyB64;
+      if (safeAlias.isEmpty || isOwnCode) {
+        _toast(isOwnCode
+            ? 'That is your own code.'
+            : 'That code has no usable name.');
         unawaited(_scannerController?.start());
         return;
       }
@@ -336,7 +361,16 @@ class _FellowshipSyncScreenState extends State<FellowshipSyncScreen> {
         // We are the INVITER. The peer signed a nonce that only a scan of our
         // own live offer could have revealed, so their presence is proven. We
         // now hand back a confirmation so THEY can prove the same about us.
-        await _completeHandshake(peerAlias: safeAlias, peerKey: peer.publicKeyB64, role: 'inviter');
+        // A cooldown block returns false: no row, no XP, and the exchange
+        // must NOT advance — signing the confirm and showing "Done" with
+        // nothing recorded would be a false success on this side while the
+        // peer is paid. The camera restarts so another peer can be scanned.
+        final recorded = await _completeHandshake(
+            peerAlias: safeAlias, peerKey: peer.publicKeyB64, role: 'inviter');
+        if (!recorded) {
+          unawaited(_scannerController?.start());
+          return;
+        }
 
         final confirm = await _sign(
           AttestationRole.confirm,
@@ -356,8 +390,16 @@ class _FellowshipSyncScreenState extends State<FellowshipSyncScreen> {
       }
 
       // We are the INVITEE and the peer confirmed our answer: both nonces are
-      // now signed by both keys, so our own presence is proven too.
-      await _completeHandshake(peerAlias: safeAlias, peerKey: peer.publicKeyB64, role: 'invitee');
+      // now signed by both keys, so our own presence is proven too. A
+      // cooldown block returns false: the stage must stay `answered` and the
+      // payload must stay put, so the exchange is not shown as complete with
+      // nothing recorded. The camera restarts so another code can be scanned.
+      final recorded = await _completeHandshake(
+          peerAlias: safeAlias, peerKey: peer.publicKeyB64, role: 'invitee');
+      if (!recorded) {
+        unawaited(_scannerController?.start());
+        return;
+      }
       if (!mounted) return;
       setState(() {
         _peerAlias = safeAlias;
@@ -383,7 +425,15 @@ class _FellowshipSyncScreenState extends State<FellowshipSyncScreen> {
   ///
   /// Reached only from [FellowshipAttestationService.verify] returning
   /// `verified == true`, so by construction the peer has signed both nonces.
-  Future<void> _completeHandshake({
+  ///
+  /// Returns `true` when the handshake was recorded and paid, `false` when
+  /// the 24-hour cooldown blocked it. The caller MUST check the result: the
+  /// old `void` return let a cooldown hit toast "Already connected" and then
+  /// fall through, so the caller signed the `confirm` and showed "Done —
+  /// both sides verified" with no row recorded and no XP paid on this side,
+  /// while the peer's side completed and was paid — asymmetric completion
+  /// with a false success state.
+  Future<bool> _completeHandshake({
     required String peerAlias,
     required String peerKey,
     required String role,
@@ -403,13 +453,13 @@ class _FellowshipSyncScreenState extends State<FellowshipSyncScreen> {
     if (byKey.isNotEmpty) {
       _toast('Already connected with ${byKey.first.peerAlias} in the last '
           '24 hours.');
-      return;
+      return false;
     }
     final byAlias =
         await widget.database.getRecentFellowshipSyncsForPeer(peerAlias, cutoff);
     if (byAlias.isNotEmpty) {
       _toast('Already connected with $peerAlias in the last 24 hours.');
-      return;
+      return false;
     }
 
     // The XP grant goes through XpEngineService, not a raw `save()`. The
@@ -445,7 +495,12 @@ class _FellowshipSyncScreenState extends State<FellowshipSyncScreen> {
       role: role,
     ));
 
-    if (!mounted) return;
+    // Both `mounted` exits below are AFTER the row is written and the XP is
+    // granted, so the handshake WAS recorded: return true, not false. The
+    // caller checks `mounted` itself before touching any state, so returning
+    // true here only skips the snackbar and the history refresh on a dead
+    // widget — it never advances an unrecorded exchange.
+    if (!mounted) return true;
     // The dashboard reads pet state from a one-shot snapshot held by a plain
     // `Notifier`, and the nav shell is an `IndexedStack`, so returning here
     // does not rebuild it and the XP bar kept showing the pre-handshake value
@@ -455,7 +510,7 @@ class _FellowshipSyncScreenState extends State<FellowshipSyncScreen> {
     // Re-read from the database rather than trusting local state: the grant is
     // transactional, so what the history shows is exactly what was stored.
     await _loadHistory();
-    if (!mounted) return;
+    if (!mounted) return true;
 
     ScaffoldMessenger.of(context).showSnackBar(
       SnackBar(
@@ -467,6 +522,7 @@ class _FellowshipSyncScreenState extends State<FellowshipSyncScreen> {
         ),
       ),
     );
+    return true;
   }
 
   void _toast(String msg) {

@@ -289,6 +289,107 @@ void main() {
     });
   });
 
+  group('M2 — the default-alias collision and the cooldown early-return', () {
+    /// Body of `_completeHandshake`, by brace balance.
+    ///
+    /// The signature opens a NAMED-parameter list with `{` before the body
+    /// does, so the body brace is the one after the parameter list closes —
+    /// starting at the first `{` would return only the parameter list.
+    String completeHandshakeBody() {
+      final start = src.indexOf('Future<bool> _completeHandshake');
+      expect(start, greaterThan(-1),
+          reason: '_completeHandshake disappeared from $_screenPath');
+      final paramsClose = src.indexOf(') async', start);
+      expect(paramsClose, greaterThan(start));
+      var depth = 0;
+      var i = src.indexOf('{', paramsClose);
+      final openAt = i;
+      for (; i < src.length; i++) {
+        if (src[i] == '{') depth++;
+        if (src[i] == '}') {
+          depth--;
+          if (depth == 0) return src.substring(openAt, i + 1);
+        }
+      }
+      fail('unbalanced braces in _completeHandshake');
+    }
+
+    test('a peer with the same default alias is not rejected as a self-scan',
+        () {
+      // The alias defaults to 'Anonymous' when the user skipped the alias
+      // question, so two strangers who both skipped it are both
+      // 'Anonymous' — comparing aliases rejected a legitimate peer scan as
+      // a self-scan. Only the device identity decides that: the public key
+      // cannot be renamed and two devices never share one.
+      final body = handlerBody();
+      expect(body, isNot(contains('safeAlias == _alias')),
+          reason: 'the self-scan check still compares display aliases, so '
+              'two Anonymous users still reject each other');
+      expect(body, contains('peer.publicKeyB64 == _myPublicKeyB64'),
+          reason: 'the self-scan check must compare the peer public key '
+              'against this device\'s own public key');
+    });
+
+    test('this device\'s own public key is kept for the self-scan check', () {
+      // The comparison needs the key on hand: it is stored when the alias
+      // loads, and lazily filled if the keystore was locked at startup and
+      // became available later (a refresh can produce a signed payload
+      // after the load saw null).
+      expect(src, contains('_myPublicKeyB64 = keyB64'));
+      expect(handlerBody(),
+          contains('_myPublicKeyB64 ??= await _safePublicKey()'));
+    });
+
+    test('a cooldown hit reports failure instead of returning void', () {
+      // The old `Future<void>` return let a cooldown hit toast "Already
+      // connected" and then fall through, so the caller signed the confirm
+      // and showed "Done" with nothing recorded. The bool carries the
+      // outcome: false on a cooldown hit, true only once the row is written.
+      final body = completeHandshakeBody();
+      expect(body, contains('return false;'));
+      expect(body.indexOf('return false'),
+          lessThan(body.indexOf('XpEngineService.grantXp')),
+          reason: 'a cooldown block must return before any XP is granted');
+      expect(body.indexOf('return true'),
+          greaterThan(body.indexOf('addFellowshipSync')),
+          reason: 'success is reported only after the row is written');
+    });
+
+    test('neither caller advances the exchange on a cooldown block', () {
+      // Both legs — inviter signing the confirm, invitee clearing the
+      // payload — must stop when `_completeHandshake` reports false, or
+      // the inviter shows "Done — both sides verified" with no row recorded
+      // while the invitee records and is paid.
+      final body = handlerBody();
+      var from = 0;
+      var guarded = 0;
+      while (true) {
+        final callAt = body.indexOf('_completeHandshake', from);
+        if (callAt == -1) break;
+        final guardAt = body.indexOf('if (!recorded)', callAt);
+        final completeAt =
+            body.indexOf('_stage = ExchangeStage.complete', callAt);
+        expect(guardAt, greaterThan(-1),
+            reason: 'a _completeHandshake call with no result check — a '
+                'cooldown hit falls through to completion');
+        expect(guardAt, lessThan(completeAt),
+            reason: 'the exchange is marked complete before the cooldown '
+                'result is checked');
+        // The blocked path restarts the camera so another code can be
+        // scanned, instead of leaving the scanner stopped on a live stage.
+        final startAt = body.indexOf(
+            'unawaited(_scannerController?.start())', guardAt);
+        expect(startAt, greaterThan(guardAt));
+        expect(startAt, lessThan(completeAt));
+        guarded++;
+        from = completeAt + 1;
+      }
+      expect(guarded, 2,
+          reason: 'both the inviter and the invitee legs must guard on the '
+              'cooldown result');
+    });
+  });
+
   group('the stage machine is total', () {
     test('every ExchangeStage has a scan instruction and an expected role', () {
       // A switch expression over an enum is exhaustive or it will not compile,
