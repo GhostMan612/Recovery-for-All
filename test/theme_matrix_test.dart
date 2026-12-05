@@ -329,9 +329,27 @@ void main() {
     /// still mounted leaves the stream open, so db.close() deadlocks until
     /// the 10-minute test timeout. Unmounting is harmless for the other
     /// screens, so every case does it.
+    ///
+    /// The follow-up pump MUST advance fake time (a zero-duration pump does
+    /// not fire a timer created during the unmount frame — the timer is due
+    /// exactly at the current fake time, and only a forward step fires it).
     Future<void> unmountScreen(WidgetTester tester) async {
       await tester.pumpWidget(const SizedBox.shrink());
-      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 100));
+    }
+
+    /// Like `expect(tester.takeException(), isNull)`, but when an overflow
+    /// IS reported it dumps the render tree first. The one-line expect
+    /// summary never names the overflowing widget, and the framework prints
+    /// no rendering-library dump for it in this suite — the tree dump is
+    /// the only way to see which RenderFlex overflowed.
+    void expectNoOverflow(WidgetTester tester, String reason) {
+      final Object? error = tester.takeException();
+      if (error != null) {
+        debugPrint('OVERFLOW_DIAGNOSTIC ($reason): $error');
+        debugDumpRenderTree();
+      }
+      expect(error, isNull, reason: reason);
     }
 
     final cases = <(Widget Function(RecoveryDatabase), String, String)>[
@@ -353,8 +371,8 @@ void main() {
               size: const Size(320, 568), scale: scale);
           expect(find.text(title), findsOneWidget,
               reason: '$name must render, not silently drop, at ${scale}x');
-          expect(tester.takeException(), isNull,
-              reason: 'overflow in $name at 320dp / ${scale}x');
+          expectNoOverflow(
+              tester, 'overflow in $name at 320dp / ${scale}x');
           await unmountScreen(tester);
         });
       }
@@ -362,8 +380,7 @@ void main() {
         await pumpScreen(tester, build(db),
             size: const Size(411, 731), scale: 2.0);
         expect(find.text(title), findsOneWidget);
-        expect(tester.takeException(), isNull,
-            reason: 'overflow in $name at 411dp / 2.0x');
+        expectNoOverflow(tester, 'overflow in $name at 411dp / 2.0x');
         await unmountScreen(tester);
       });
     }
@@ -374,7 +391,7 @@ void main() {
           size: const Size(320, 568), scale: 2.0);
       expect(find.text('Alcohol'), findsOneWidget,
           reason: 'the populated card, not the empty state, is under test');
-      expect(tester.takeException(), isNull);
+      expectNoOverflow(tester, 'overflow in seeded SobrietyCounter card');
       await unmountScreen(tester);
     });
   });
