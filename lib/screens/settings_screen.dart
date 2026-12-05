@@ -33,6 +33,7 @@ import '../services/sponsor_link_service.dart';
 import 'seventh_tradition_screen.dart';
 import '../services/sos_notification_service.dart';
 import 'sponsor_mode_screen.dart';
+import 'support_tickets_screen.dart';
 
 class SettingsScreen extends ConsumerStatefulWidget {
   final RecoveryDatabase database;
@@ -1720,6 +1721,30 @@ class SettingsScreenState extends ConsumerState<SettingsScreen> {
                   context,
                   MaterialPageRoute(
                       builder: (context) => const SeventhTraditionScreen()),
+                ),
+              ),
+              ListTile(
+                contentPadding: EdgeInsets.zero,
+                leading: Container(
+                  padding: const EdgeInsets.all(8),
+                  decoration: BoxDecoration(
+                    color: Theme.of(context).colorScheme.primaryContainer,
+                    borderRadius: BorderRadius.circular(10),
+                  ),
+                  child: Icon(Icons.support_agent_outlined,
+                      color: Theme.of(context).colorScheme.onPrimaryContainer, size: 22),
+                ),
+                title: Text('Support tickets',
+                    style: TextStyle(color: Theme.of(context).colorScheme.onSurface, fontSize: 15, fontWeight: FontWeight.w600)),
+                subtitle: Text(
+                  'Ask for help — stored only on this device, never sent anywhere',
+                  style: TextStyle(color: Theme.of(context).colorScheme.onSurfaceVariant, fontSize: 12)),
+                trailing: Icon(Icons.chevron_right, color: Theme.of(context).colorScheme.outline),
+                onTap: () => Navigator.push(
+                  context,
+                  MaterialPageRoute(
+                      builder: (context) =>
+                          SupportTicketsScreen(database: widget.database)),
                 ),
               ),
               const SizedBox(height: 24),
