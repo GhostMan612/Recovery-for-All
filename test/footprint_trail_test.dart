@@ -30,9 +30,17 @@ void main() {
         ),
       );
 
-      double opacityOf(int index) => tester
-          .widget<Opacity>(find.byKey(ValueKey('footprint-opacity-$index')))
-          .opacity;
+      // Opacity lives in the paint alpha now (no Opacity widget, so no
+      // saveLayer per footprint per frame); read it off the painter.
+      double opacityOf(int index) => (tester
+              .widget<CustomPaint>(find.byKey(ValueKey('footprint-$index')))
+              .painter as FootprintPainter)
+          .color
+          .a;
+
+      // Regression guard for the saveLayer fix: no Opacity widget may
+      // wrap any footprint.
+      expect(find.byType(Opacity), findsNothing);
 
       final first = opacityOf(0);
       // A quarter-cycle later the travelling wave has moved on: at least
@@ -58,9 +66,12 @@ void main() {
 
       for (var i = 0; i < 5; i++) {
         expect(
-          tester
-              .widget<Opacity>(find.byKey(ValueKey('footprint-opacity-$i')))
-              .opacity,
+          (tester
+                      .widget<CustomPaint>(
+                          find.byKey(ValueKey('footprint-$i')))
+                      .painter as FootprintPainter)
+                  .color
+                  .a,
           1.0,
         );
       }
