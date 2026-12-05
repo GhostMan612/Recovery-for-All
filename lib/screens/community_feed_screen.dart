@@ -607,6 +607,11 @@ class _CommunityFeedScreenState extends ConsumerState<CommunityFeedScreen> {
     return Semantics(
       button: isEnabled,
       label: isEnabled ? '$label, $count' : '$label, $count (reactions paused)',
+      // UI/UX 6, ToolCard pattern: the row below repeats the count and the
+      // label, so without this the label is read twice. `onTap` is repeated
+      // because excluding the InkWell also drops its action.
+      excludeSemantics: true,
+      onTap: onTap,
       child: InkWell(
         key: Key('reaction_${label}_button'),
         onTap: onTap,

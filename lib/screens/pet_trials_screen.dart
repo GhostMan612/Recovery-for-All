@@ -873,6 +873,9 @@ class _PetTrialsScreenState extends ConsumerState<PetTrialsScreen>
                 children: [
                   Semantics(
                     label: 'Resolve ${battle.resolve} of ${battle.maxResolve}',
+                    // UI/UX 6: the row below repeats "Resolve" and the
+                    // numbers, so without this the label is read twice.
+                    excludeSemantics: true,
                     child: Row(
                       mainAxisAlignment: MainAxisAlignment.spaceBetween,
                       children: [
@@ -932,11 +935,18 @@ class _PetTrialsScreenState extends ConsumerState<PetTrialsScreen>
                   const SizedBox(height: 10),
                   Semantics(
                     label: 'Focus ${battle.focus} of 5',
+                    // UI/UX 6, adapted: the shield chip nested in this row
+                    // carries its OWN label ("Shield active, blocks the next
+                    // hit"), so excluding the whole subtree would silence a
+                    // gameplay state. The two duplicative Texts are excluded
+                    // individually instead; the dots are already excluded.
                     child: Row(
                       children: [
-                        Text('Focus',
-                            style: TextStyle(
-                                color: Theme.of(context).colorScheme.onSurfaceVariant, fontSize: 11)),
+                        ExcludeSemantics(
+                          child: Text('Focus',
+                              style: TextStyle(
+                                  color: Theme.of(context).colorScheme.onSurfaceVariant, fontSize: 11)),
+                        ),
                         const SizedBox(width: 8),
                         for (var i = 0; i < 5; i++)
                           ExcludeSemantics(
@@ -965,14 +975,19 @@ class _PetTrialsScreenState extends ConsumerState<PetTrialsScreen>
                             ),
                           ),
                         const Spacer(),
-                        Text('+1 / turn',
-                            style: TextStyle(
-                                color: Theme.of(context).colorScheme.onSurfaceVariant,
-                                fontSize: 12)),
+                        ExcludeSemantics(
+                          child: Text('+1 / turn',
+                              style: TextStyle(
+                                  color: Theme.of(context).colorScheme.onSurfaceVariant,
+                                  fontSize: 12)),
+                        ),
                         if (battle.shieldActive) ...[
                           const SizedBox(width: 10),
                           Semantics(
                             label: 'Shield active, blocks the next hit',
+                            // UI/UX 6: the chip below repeats "Shield", so
+                            // without this the label is read twice.
+                            excludeSemantics: true,
                             child: Container(
                               padding: const EdgeInsets.symmetric(
                                   horizontal: 8, vertical: 3),
@@ -1223,6 +1238,11 @@ class _AbilityButton extends StatelessWidget {
       button: true,
       enabled: enabled,
       label: '${ability.name}, ${ability.focusCost} Focus',
+      // UI/UX 6, ToolCard pattern: the button below repeats the name and
+      // the cost, so without this the label is read twice. `onTap` is
+      // repeated because excluding the InkWell also drops its action.
+      excludeSemantics: true,
+      onTap: enabled ? onTap : null,
       child: InkWell(
         onTap: enabled ? onTap : null,
         borderRadius: BorderRadius.circular(12),

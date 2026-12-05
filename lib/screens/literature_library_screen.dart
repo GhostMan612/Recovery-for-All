@@ -190,24 +190,36 @@ class _LiteratureLibraryScreenState extends State<LiteratureLibraryScreen> {
                             label: dead
                                 ? '${link.title}. ${link.subtitle}. This link may be down.'
                                 : null,
+                            // UI/UX 6, adapted: `excludeSemantics` on this
+                            // node would ALSO drop the trailing call/text
+                            // buttons from the tree, and AGENTS.md forbids
+                            // excluding a subtree with nested interactive
+                            // controls. The duplicative title/subtitle are
+                            // excluded individually, only when the label
+                            // speaks (dead links). Healthy links keep the
+                            // ListTile's own single announcement.
                             child: ListTile(
                             // The link-health feature was a colour change plus
                             // a link_off glyph, so it was completely invisible
                             // to a screen reader.
                             shape: RoundedRectangleBorder(
                                 borderRadius: BorderRadius.circular(14)),
-                            title: Text(link.title,
-                                style: TextStyle(
-                                    color: Theme.of(context).colorScheme.onSurface,
-                                    fontSize: 15,
-                                    fontWeight: FontWeight.w600)),
-                            subtitle: Text(
-                                dead
-                                    ? '${link.subtitle} (last check failed)'
-                                    : link.subtitle,
-                                style: TextStyle(
-                                    color: Theme.of(context).colorScheme.onSurfaceVariant,
-                                    fontSize: 12)),
+                            title: ExcludeSemantics(
+                                excluding: dead,
+                                child: Text(link.title,
+                                    style: TextStyle(
+                                        color: Theme.of(context).colorScheme.onSurface,
+                                        fontSize: 15,
+                                        fontWeight: FontWeight.w600))),
+                            subtitle: ExcludeSemantics(
+                                excluding: dead,
+                                child: Text(
+                                    dead
+                                        ? '${link.subtitle} (last check failed)'
+                                        : link.subtitle,
+                                    style: TextStyle(
+                                        color: Theme.of(context).colorScheme.onSurfaceVariant,
+                                        fontSize: 12))),
                             trailing: Row(
                               mainAxisSize: MainAxisSize.min,
                               children: [
