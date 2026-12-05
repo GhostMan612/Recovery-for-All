@@ -657,16 +657,24 @@ class MeetingFinderService {
     'TC': 'Phone',
   };
 
-  Uri _buildUri(String sourceUrl, {double? lat, double? lng}) {
+  // Location sent to meeting-directory servers is rounded to 3 decimal
+  // places (~111 m) — precise enough for BMLT's geo-bounded search, and no
+  // full-precision device fix ever leaves the device in a query string.
+  static Uri _buildUri(String sourceUrl, {double? lat, double? lng}) {
     final isBmlt = sourceUrl.contains(_bmltMarker);
     if (isBmlt && lat != null && lng != null) {
       final sep = sourceUrl.contains('?') ? '&' : '?';
       return Uri.parse(
-        '$sourceUrl${sep}lat_val=$lat&long_val=$lng&geo_width=100',
+        '$sourceUrl${sep}lat_val=${lat.toStringAsFixed(3)}'
+        '&long_val=${lng.toStringAsFixed(3)}&geo_width=100',
       );
     }
     return Uri.parse(sourceUrl);
   }
+
+  @visibleForTesting
+  static Uri buildUriForTest(String sourceUrl, {double? lat, double? lng}) =>
+      _buildUri(sourceUrl, lat: lat, lng: lng);
 
   static List<RecoveryMeeting> parseTsmlFeed(
     List<dynamic> items, {

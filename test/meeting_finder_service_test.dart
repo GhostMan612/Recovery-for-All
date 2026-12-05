@@ -269,4 +269,36 @@ void main() {
     expect(sorted[1].id, 'far');
     expect(sorted.last.id, 'online');
   });
+
+  test('BMLT requests carry coordinates rounded to 3 decimals, never full precision', () {
+    const bmlt =
+        'https://bmlt.naminnesota.org/main_server/client_interface/tsml/?switcher=GetSearchResults';
+    final uri = MeetingFinderService.buildUriForTest(
+      bmlt,
+      lat: 44.977753,
+      lng: -93.265011,
+    );
+    expect(uri.queryParameters['lat_val'], '44.978');
+    expect(uri.queryParameters['long_val'], '-93.265');
+    expect(uri.toString(), isNot(contains('44.977753')));
+    expect(uri.toString(), isNot(contains('-93.265011')));
+  });
+
+  test('directory refresh without a location sends no coordinates', () {
+    const bmlt =
+        'https://bmlt.naminnesota.org/main_server/client_interface/tsml/?switcher=GetSearchResults';
+    final uri = MeetingFinderService.buildUriForTest(bmlt);
+    expect(uri.queryParameters.containsKey('lat_val'), isFalse);
+    expect(uri.queryParameters.containsKey('long_val'), isFalse);
+  });
+
+  test('non-BMLT feeds never receive coordinates', () {
+    final uri = MeetingFinderService.buildUriForTest(
+      'https://aaminnesota.org/wp-content/tsml-cache-def4723d05.json',
+      lat: 44.977753,
+      lng: -93.265011,
+    );
+    expect(uri.queryParameters.containsKey('lat_val'), isFalse);
+    expect(uri.queryParameters.containsKey('long_val'), isFalse);
+  });
 }

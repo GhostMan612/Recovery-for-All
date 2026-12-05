@@ -168,8 +168,9 @@ class PrivacyCapabilityState {
     PrivacyCapability.directoryRefresh: PrivacyDisclosure(
       title: 'Meeting Directory Updates',
       description:
-          'Downloads up-to-date meeting schedules and formats from recovery intergroups.',
-      transmittedData: 'Approximate search coordinates and feed query parameters',
+          'Downloads up-to-date meeting schedules and formats from recovery intergroups. When finding meetings near you, your location rounded to 3 decimal places (about 100 m) is sent to the meeting-directory servers; a plain directory refresh sends no location.',
+      transmittedData:
+          'Location rounded to 3 decimal places (about 100 m) when requesting nearby meetings; no location for a plain directory refresh. Feed query parameters',
       recipient: 'Local fellowship servers (Code for Recovery / BMLT)',
       fallback: 'Bundled and previously cached meeting directory remains available offline.',
     ),

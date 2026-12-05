@@ -7,7 +7,6 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:app_settings/app_settings.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
-import 'package:geolocator/geolocator.dart';
 import 'package:local_auth/local_auth.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import '../core/dashboard_providers.dart';
@@ -482,17 +481,6 @@ class SettingsScreenState extends ConsumerState<SettingsScreen> {
     });
   }
 
-  Future<(double, double)> _currentLocation() async {
-    try {
-      final pos = await Geolocator.getCurrentPosition(
-        locationSettings: const LocationSettings(accuracy: LocationAccuracy.low),
-      ).timeout(const Duration(seconds: 8));
-      return (pos.latitude, pos.longitude);
-    } catch (_) {
-      return (44.9778, -93.2650); // Minnesota-first fallback (Twin Cities)
-    }
-  }
-
   Future<void> _refreshMeetingDirectory() async {
     final isAllowed = ref.read(privacyCapabilityProvider).isGranted(PrivacyCapability.directoryRefresh);
     if (!isAllowed) {
@@ -500,11 +488,13 @@ class SettingsScreenState extends ConsumerState<SettingsScreen> {
       if (!consented || !mounted) return;
     }
     setState(() => _refreshingMeetings = true);
-    final (lat, lng) = await _currentLocation();
     var count = 0;
     var failed = false;
     try {
-      final meetings = await _meetingFinder.refresh(lat: lat, lng: lng);
+      // A directory refresh is a download, not a nearby search: it sends no
+      // location. Location is only sent (rounded to 3 decimals) when the
+      // user asks for nearby meetings via the meeting map.
+      final meetings = await _meetingFinder.refresh();
       count = meetings.length;
     } catch (_) {
       failed = true;
