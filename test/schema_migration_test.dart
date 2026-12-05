@@ -14,16 +14,16 @@
 // real users out of their own journals. That shipped to real devices through a
 // migration nobody had executed in a test.
 //
-// DESIGN: no hand-written v12 DDL.
+// DESIGN: no hand-written v16 DDL.
 //
 // The obvious way to test a migration is to paste the old CREATE TABLE
 // statements. That version of the test rots immediately: the hand-written schema
 // is a second source of truth that stops matching the real one, and then the
 // test is exercising a schema the app never had. Instead this file lets DRIFT
 // build the authoritative current schema, then subtracts precisely what the
-// `if (from < 13)` block adds. The subtraction is the exact inverse of the
+// `if (from < 17)` block adds. The subtraction is the exact inverse of the
 // migration, so the two cannot silently disagree: if someone adds a column to
-// the v13 block, these DROPs stop matching and the test fails loudly rather
+// the v17 block, these DROPs stop matching and the test fails loudly rather
 // than passing against a fiction.
 //
 // This also means v12 is the correct thing to test alongside the newer

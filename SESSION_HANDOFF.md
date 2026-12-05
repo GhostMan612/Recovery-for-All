@@ -38,7 +38,7 @@ suite, because every drift test opens a fresh in-memory database and therefore
 only ever runs `onCreate` — so the path every existing user takes on first
 launch after an update was untested. That is the same bug class as the v3→v6
 journal-PIN lockout that shipped to real users. Now covered by
-`test/schema_migration_test.dart` (v12→v13 AND v1→v13, i.e. all twelve
+`test/schema_migration_test.dart` (v16→v17 AND v1→v17, i.e. all sixteen
 blocks, itself proven to go red — see L38), and it turned up two live bugs in
 invariant 8 itself (see L39): `pet_trials_screen` held its own `RecoveryPet` (a
 second owner, and it gated the 500-Spark ability off that stale copy), the
@@ -49,7 +49,7 @@ gated. The last declared-unverified surface — the avatar dresser at large text
 — turned out to hold **three** real overflows (grid cells at 1.5x/2.0x, a long
 pet name, and a wide Spark total whose cause was 60 lines away from where it was
 reported); all fixed, pinned at a pinned 360dp surface so the test cannot pass
-for the wrong reason (L40). Suite at **645**, analyze clean,
+for the wrong reason (L40). Suite at **645** (Oct 30, 2026 snapshot — historical), analyze clean,
 **fourteen** invariants green, all links alive. Governing lessons: **L31** (a probe never shown to work where you know the answer is a guess with a colon; its corollary — *a listed-but-unscannable key is not a pin*), **L32** (*a comment describing a fix is not the fix*), **L34** (*a caller-chosen string is never a security key*) and **L35** (*a fallback is not coverage*).
 
 - **🟢🟢 DEVICE VERIFIED (this session, moto g - 2025, Android 16 / SDK 36,
@@ -123,10 +123,13 @@ for the wrong reason (L40). Suite at **645**, analyze clean,
   **production publishing has been granted**. The Play upload questionnaire is
   **complete**. `1.0.0+10` was uploaded to the **Open Testing** track (not
   production — an easy mistake, since both live in the same release list), which
-  burned versionCode 10 project-wide. A signed `1.0.1+11` release AAB is built
+  burned versionCode 10 project-wide. A signed `1.0.1+11` release AAB was built
   and signature-verified at
-`build/app/outputs/bundle/release/app-release.aab` (129.5 MB); it is the current
-upload candidate and supersedes every `+9` reference below. Device
+`build/app/outputs/bundle/release/app-release.aab` (129.5 MB); it was the
+upload candidate at the time and supersedes every `+9` reference below.
+It is no longer current: `pubspec.yaml` is now `version: 1.0.3+13`
+(+12 in `392981a`, 2026-10-07; +13 in `17ab9a9`, 2026-10-13) — check
+Play Console for the highest uploaded versionCode before the next upload. Device
   verification of the current source is owned by the user and has not been run for
   this batch.
 - **🟢 R8 optimization fixed and device-verified — `1.0.2+12`.** Play's
@@ -353,7 +356,7 @@ resume without losing progress. Update it at every session end.
   fallback → unknown redirect.
 - **PowerShell 5.1 corrupts UTF-8** — never round-trip source through
   `Get-Content | Set-Content`; use file tools or Python utf-8.
-- **Drift schema v13** - bump `schemaVersion` + migration block +
+- **Drift schema v17** - bump `schemaVersion` + migration block +
   build_runner; never hand-edit `.g.dart`.
 - **SQLCipher pin**: sqlite3 ^2.9.4 + sqlcipher_flutter_libs 0.6.8;
   drift 2.34 blocked by design until sqlite3 3.x migration path.
@@ -592,10 +595,15 @@ resume without losing progress. Update it at every session end.
 4. ~~Re-publish Firestore rules after the audit added `ownerUid`.~~ **DONE,
    same deploy.** The live rules partition by `request.auth.uid` against a path
    segment, not the caller-written field.
-5. Play upload of the `+11` AAB + publication. Human-owned. The
+5. Play upload of the current AAB + publication. Human-owned. The
    artifact is built and verified; only the console/account step remains.
-   **Use `+11`, not `+10`** — `+10` is already consumed by the Open Testing
-   upload and Play's versionCode ceiling is per-project, not per-track.
+   **Check Play Console for the highest versionCode already uploaded on the
+   target track and build above it** — `pubspec.yaml` is now `version: 1.0.3+13` (+12 in
+   `392981a`, 2026-10-07, 1.0.1+11 → 1.0.2+12; +13 in `17ab9a9`,
+   2026-10-13, 1.0.2+12 → 1.0.3+13). `+10` was already consumed by the
+   Open Testing upload. Play's versionCode constraint is per track, not
+   per project — see the retraction in `AGENTS.md`: promoting a build
+   between tracks reuses the same versionCode.
 6. **Open decision, not a task:** the deployed rules make flat-schema
    `sponsor_bundles` unreachable (deliberate), so genuine **cross-account**
    relay now needs a `sponsor_code` custom claim that does not exist yet. The
@@ -789,7 +797,8 @@ the gate will fail and Phase 10 forbids it.
   WSL2 or a CI `ubuntu` runner only.
 - **Release AAB built and verified** (historical entry, superseded): `+9`,
   129.1 MB. Kept only to show the artifact path moved and the count changed;
-  see the "Release state" line at the top for the current `+11` build and the
+  see the "Release state" line at the top for the current build (`1.0.3+13`; the
+  `+11` AAB is superseded) and the
   `+9` note below for the trap that made this necessary.
 - **The `build/` tree was deleted at some point**, so the previously-referenced
   "stale" `recovery-for-all-1.0.0+9.aab` did not exist. Anything remembered
@@ -887,7 +896,7 @@ the gate will fail and Phase 10 forbids it.
   **SUPERSEDED THREE TIMES, Oct 2026:** the `build/` tree was first deleted
   outright, then rebuilt as `+9`, then as `+10`, and is now rebuilt again as
   **`+11`** because `+10` was uploaded to Open Testing and can no longer be
-  reused. The current upload candidate is
+  reused. The Oct 2026 upload candidate was
   `build/app/outputs/bundle/release/app-release.aab` (1.0.1+11, 129.5 MB), built
   from a clean tree and shipped alongside version-named copies:
   `RecoveryForAll-v1.0.1-build11.aab` (Play upload) and
@@ -906,18 +915,25 @@ the gate will fail and Phase 10 forbids it.
   stale rebuild. All six prebuilt llama/ggml libs and `libsqlcipher.so` are
   present in the arm64-v8a slice; they are far smaller there than on disk
   because release builds run `strip`, which is expected.
-  **✅ versionCode 11 is required — the "no bump needed" note below was
-  superseded Oct 2026.**
+  **✅ versionCode 11 was required in Oct 2026 — superseded (see below).**
   This section previously read *"versionCode 10 is correct — no bump needed
   (human-confirmed)"*, reasoning that the highest AAB ever uploaded was **+8**
   (Closed Testing) and that locally-built +9 and +10 had never been uploaded.
   **That reasoning was correct when written and is now false: `+10` WAS uploaded
-  to the Open Testing track.** Play's constraint is per-project, not per-track, so
-  a versionCode consumed by Open Testing cannot be reused by Production. The next
-  upload must therefore be **`+11`** — hence `pubspec.yaml` moving to
-  `version: 1.0.1+11`.
+  to the Open Testing track.** The follow-on claim was also wrong and is
+  retracted in `AGENTS.md`: Play's versionCode constraint is per **track**,
+  not per project — promoting a build between tracks **reuses** the same
+  versionCode, and the console error that refuted the old rule named **8**
+  shadowed by **10** inside one release (fixed by deselecting 8; 10 was
+  publishable all along). The +11 bump was therefore unnecessary, but never
+  renumber downwards. Since then the version moved twice: **+12** in `392981a` (2026-10-07,
+  1.0.1+11 → 1.0.2+12) and **+13** in `17ab9a9` (2026-10-13,
+  1.0.2+12 → 1.0.3+13); `pubspec.yaml` is now `version: 1.0.3+13`. For the
+  next upload, check Play Console for the highest versionCode on the target
+  track and build above it; the console, not the build directory, is the
+  only authority.
   The general rule survives and is now load-bearing: **Play's constraint is
-  against a versionCode that has been *uploaded*, not one that has been *built*.**
+  against a versionCode that has been *uploaded to that track*, not one that has been *built*.**
   Never renumber downwards — going back to +9 or reusing +10 gains nothing and
   makes the next upload's number lower for no benefit. When an upload is
   abandoned partway, assume the versionCode is burned unless the Play Console
