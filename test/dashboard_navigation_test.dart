@@ -39,6 +39,44 @@ import 'package:recovery_for_all/services/recovery_pet_service.dart';
 import 'package:recovery_for_all/services/sos_notification_service.dart';
 import 'package:recovery_for_all/widgets/dashboard_sections.dart';
 
+/// The shell's data provider, pinned to a canned ready state.
+///
+/// The REAL `DashboardDataNotifier.build()` subscribes to a live Drift
+/// watch stream (`RecoveryPetService.watchPetStream()`). Pumping the shell
+/// against that live subscription wedged the whole CI test run twice: run
+/// 47447015879 burned 3 × 10 min on teardown stalls, and run 47453306992
+/// stalled the `flutter test` process outright 2 minutes in (job cancelled
+/// at the 45-minute timeout, no test output after 00:24:05 UTC, the five
+/// shell tests never even reported). Nothing under test here — the
+/// IndexedStack shell, PopScope back handling, the gear button, the
+/// tab-select `refreshState()` call — depends on how the pet snapshot
+/// ARRIVES, only on what it contains, so the seam is the notifier's
+/// `build()`: this subclass returns the canned state and never opens the
+/// stream. The notifier's own live-subscription behavior is covered by
+/// `test/dashboard_pet_liveness_test.dart`, which is the right place for
+/// it — it never pumps the shell.
+class _StaticDashboardDataNotifier extends DashboardDataNotifier {
+  final RecoveryPet _pet;
+
+  _StaticDashboardDataNotifier(this._pet);
+
+  @override
+  DashboardDataState build() =>
+      DashboardDataState(pet: _pet, loading: false);
+
+  @override
+  Future<void> refreshPet() async {}
+
+  @override
+  Future<void> refreshProfile() async {}
+
+  @override
+  Future<void> setPet(RecoveryPet pet) async {}
+
+  @override
+  Future<void> setRaid(ActiveRaid raid) async {}
+}
+
 void main() {
   group('DashboardDestination', () {
     test('declares exactly the four Phase 9 destinations, in shell order', () {
@@ -164,7 +202,8 @@ void main() {
     });
 
     /// Pumps the REAL shell: in-memory database, mocked prefs + secure
-    /// storage, databaseProvider overridden — the same seams
+    /// storage, databaseProvider overridden, and dashboardDataProvider
+    /// overridden with the static notifier above — the same seams
     /// dashboard_pet_liveness_test.dart and splash_and_ui_polish_test.dart
     /// use for the screens this shell hosts.
     ///
@@ -175,9 +214,32 @@ void main() {
     /// the Drift loads, the prefs reads, and the Settings profile load to
     /// land.
     Future<void> pumpShell(WidgetTester tester) async {
+      // A real pet row mapped through the real service mapper, so the
+      // shell renders against an actual pet rather than a null placeholder
+      // (same construction as dashboard_pet_liveness_test.dart).
+      final pet = RecoveryPetService.petFromRow(RecoveryPetRow(
+        id: 'active_pet',
+        name: 'Ash',
+        speciesOrStyle: 'wolf',
+        energy: 100,
+        bond: 10,
+        mood: 'content',
+        sparks: 5,
+        unlockedItems: '[]',
+        equippedOutfit: '[]',
+        lastFedAt: 0,
+        createdAt: 0,
+        equippedSlotsJson: '[]',
+        pathLevel: 1,
+        pathXp: 0,
+      ));
       await tester.pumpWidget(
         ProviderScope(
-          overrides: [databaseProvider.overrideWithValue(db)],
+          overrides: [
+            databaseProvider.overrideWithValue(db),
+            dashboardDataProvider
+                .overrideWith(() => _StaticDashboardDataNotifier(pet)),
+          ],
           child: MaterialApp(
             theme: AppColors.themeDataFor(
                 const ThemePreference(), Brightness.light),
@@ -196,24 +258,26 @@ void main() {
     /// Unmounts the shell and only then closes the database, at the end of
     /// each test body.
     ///
-    /// WHY THE ORDER MATTERS. `dashboardDataProvider` holds a LIVE Drift
-    /// watch subscription (`_petSub`, `dashboard_providers.dart:395-399`).
-    /// Closing the database while that subscription is still mounted stalls
-    /// the close in fake async, and cancelling the subscription at unmount
-    /// schedules a zero-duration Drift timer (`StreamQueryStore.markAsClosed`)
-    /// that the framework then reports as still pending after the tree is
-    /// disposed. Unmounting first cancels the subscription; the extra pump
-    /// fires the timer; the close then has nothing left to wait on. The
-    /// timeout is a backstop so a recurrence fails fast instead of burning
-    /// the 10-minute test timeout (CI run 47447015879: the first version of
-    /// these tests hung exactly that way, 3 × 10 min).
+    /// WHY THE ORDER MATTERS. Unmounting first cancels every provider
+    /// subscription the shell held; the extra pump lets any disposal
+    /// settle; the close then has nothing left to wait on. The close is
+    /// plain — no `.timeout()`: a `Future.timeout` timer runs on the
+    /// test's fake clock, so without a later pump its 10 seconds never
+    /// elapse and the backstop itself becomes the hang.
+    ///
+    /// The live-subscription hazard that made the first version of these
+    /// tests hang (CI run 47447015879: 3 × 10 min) is gone at the source:
+    /// `pumpShell` overrides `dashboardDataProvider` with the static
+    /// notifier, so no live Drift watch stream exists in the pumped tree
+    /// at all. This unmount-first order is belt-and-braces for whatever
+    /// one-shot loads the shell still holds.
     Future<void> disposeShell(WidgetTester tester) async {
       await tester.pumpWidget(const SizedBox.shrink());
       await tester.pump();
       try {
-        await db.close().timeout(const Duration(seconds: 10));
+        await db.close();
       } on Object catch (e) {
-        debugPrint('[dashboard-shell-test] db.close() stalled: $e');
+        debugPrint('[dashboard-shell-test] db.close() failed: $e');
       }
     }
 
