@@ -189,6 +189,9 @@ class _ConstellationScreenState extends State<ConstellationScreen> {
         ],
       ),
     );
+    // Dialog-local controller: the dialog reads its text on Save (before
+    // pop), so it is safe — and required — to dispose once showDialog returns.
+    controller.dispose();
     final prefs = await SharedPreferences.getInstance();
     if (name == null) return;
     if (name.isEmpty) {
@@ -362,9 +365,13 @@ ${nodes.length} stars over $spanDays nights
         ),
       ),
     );
-    if (saved != true) return;
+    if (saved != true) {
+      titleController.dispose();
+      return;
+    }
 
     final title = titleController.text.trim();
+    titleController.dispose();
     await widget.database.addConstellationPoint(ConstellationPoint(
       id: 'manual_${DateTime.now().millisecondsSinceEpoch}',
       title: title,
