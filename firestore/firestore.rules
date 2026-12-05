@@ -127,6 +127,28 @@ service cloud.firestore {
       allow read, update, delete: if false;
     }
 
+    // The dashboard writes the nested path `care_alerts/{uid}/alerts/{alertId}`;
+    // the parent rule above does not cover it, so without this block the
+    // write is denied. Same create-only, owner-bound, three-field shape as
+    // the v2 rules file. Neither path is a sponsor inbox.
+    match /care_alerts/{uid}/alerts/{alertId} {
+      allow create: if request.auth != null
+                    && uid == request.auth.uid
+                    && alertId.matches('alert_[0-9]+')
+                    && request.resource.data.keys()
+                         .hasAll(['createdAt', 'triggeredAt', 'type'])
+                    && request.resource.data.keys()
+                         .hasOnly(['createdAt', 'triggeredAt', 'type'])
+                    && request.resource.data.createdAt is int
+                    && request.resource.data.triggeredAt is int
+                    && request.resource.data.createdAt > 0
+                    && request.resource.data.triggeredAt >= request.resource.data.createdAt
+                    && request.resource.data.type == 'sos_triggered';
+
+      // No read, update or delete — including for the owner.
+      allow read, update, delete: if false;
+    }
+
     // =====================================================================
     // sponsor bundles — PRIVATE, partitioned by uid IN THE PATH
     //
