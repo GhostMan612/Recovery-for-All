@@ -63,7 +63,7 @@ class JournalLabelService {
       // mint a replacement.
       final key = overrideKey ??
           await JournalCryptoService.loadMasterKey(hasExistingEntries: true);
-      return _decodeLabels(rows.first.labelsEncrypted, key);
+      return await _decodeLabels(rows.first.labelsEncrypted, key);
     } catch (_) {
       return <JournalLabel>{};
     }
