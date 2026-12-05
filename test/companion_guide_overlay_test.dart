@@ -235,7 +235,9 @@ void main() {
       // future completes on every dismissal path, which is what mounts
       // the overlay.
       await tester.binding.handlePopRoute();
-      await tester.pump();
+      // The dialog route plays its exit transition before leaving the
+      // tree; one zero-duration pump leaves it mounted mid-animation.
+      await tester.pump(const Duration(milliseconds: 300));
       expect(find.byType(TutorialChatbotDialog), findsNothing);
 
       // The overlay's pet + tutorial load is async; give it the same

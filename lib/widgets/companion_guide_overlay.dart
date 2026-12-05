@@ -115,7 +115,12 @@ class _CompanionGuideOverlayState extends State<CompanionGuideOverlay>
     final prefs = await SharedPreferences.getInstance();
     if (!mounted) return;
     setState(() {
-      _isExpanded = !(prefs.getBool('companion_guide_collapsed') ?? false);
+      // Collapsed unless the user left it expanded: a fresh mount must
+      // show the bubble only. Expanded-by-default put the full-screen
+      // tutorial panel over the shell on open, which hid the tab bodies
+      // from hit-testing (SkyCrown / Library) and painted a second
+      // AvatarVisualLayer beside the bubble's.
+      _isExpanded = !(prefs.getBool('companion_guide_collapsed') ?? true);
       final posX = prefs.getDouble('companion_guide_pos_x') ?? 16.0;
       final posY = prefs.getDouble('companion_guide_pos_y') ?? 100.0;
       _overlayPosition = Offset(posX, posY);
