@@ -1,0 +1,1 @@
+Encryption and upgrade safety: journal entries now enforce the PIN gate with fail-closed key handling, and upgrades from older installs preserve your data with verified SQLCipher encryption. Daily reflections are encrypted, and plaintext journal fallbacks are gone.

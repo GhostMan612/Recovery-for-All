@@ -436,6 +436,29 @@ python tools/verify_resources.py                            # only if a URL actu
   - `versionCode` lives in `pubspec.yaml` and flows into Gradle automatically;
     never hardcode it in `build.gradle.kts`.
 
+### VersionCode rule (P-PB-7, Play Billing audit 2026-12-04)
+
+- **Deterministic derivation (Pack 6): `versionCode = major*10000 + minor*100 + patch`**,
+  computed from the `versionName` in `pubspec.yaml` (e.g. `1.0.3` → `10003`).
+  The hand-bumped build number after `+` in `pubspec.yaml` is retired by this
+  rule; the next release's `+` number IS the derived value.
+- **Transition (2026-12-06):** the current versionCode is `13`, but the rule
+  yields `10003` for `1.0.3`. The rule governs the NEXT release, and
+  versionCodes never decrease, so the next release takes
+  `max(current + 1, rule) = max(14, 10003) = 10003`. (The rule value is
+  computed from that release's own versionName, so a `1.0.4` release would
+  yield `10004`.) Do not "fix" this by renumbering 13 down or by uploading a
+  14 — the jump to five digits is the rule working, not a mistake.
+- **Per track, not per project** (see retraction above): the monotonic rule
+  applies per track; promotion between tracks reuses the versionCode. Before
+  any upload, still check Play Console for the highest versionCode already on
+  the target track — the rule is a floor, not a substitute for looking.
+- **Release notes:** every release gets one entry in `CHANGELOG.md` (root,
+  Keep-a-Changelog shape, one entry per release) and a
+  `fastlane/metadata/en-US/changelogs/<versionCode>.txt` file the upload lane
+  consumes with `--changelogs`. The changelog file is named after the
+  versionCode of the build it describes, not the versionName.
+
 ## Architecture (non-obvious wiring)
 
 - **Entry**: `lib/main.dart` — guarded `Firebase.initializeApp()` (works
