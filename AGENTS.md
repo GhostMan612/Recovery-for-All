@@ -94,6 +94,7 @@ dart run flutter_launcher_icons                            # after icon config/a
 python tools/generate_code_package.py                      # after code changes (see below)
 python tools/verify_no_hardcoded_colors.py                 # standing UI gate (must exit 0)
 python tools/verify_invariants.py                           # 14 architecture invariants (must exit 0)
+python tools/test_leak_scan.py                             # proves the leak gate CAN fail (must exit 0)
 python tools/selftest_invariant3.py                         # proves the prefs-key gate CAN fail (must exit 0)
 python tools/selftest_invariant7.py                         # proves the gate above CAN fail (must exit 0)
 python tools/selftest_invariant14.py                        # same, for the signing guard (must exit 0)

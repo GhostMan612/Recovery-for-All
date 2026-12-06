@@ -1,0 +1,54 @@
+#!/usr/bin/env bash
+# .githooks/pre-commit
+# ============================================================
+# As Above, So Below. As Within, So Without.
+# The Future Dictates the Past and the Past is Always Present.
+# ============================================================
+
+# Recovery for All pre-commit hook: runs tools/leak_scan.py over the STAGED diff.
+#
+# The scan is counts-only (category totals plus file:line locations; a matched string is never printed). It blocks the
+# commit on a secret, absolute-path or forbidden-path hit, and ALSO when the scan itself cannot run:
+# a gate that fails open is not a gate. Ported from IndiOSINT's .githooks/pre-commit.
+#
+# Activate once per clone (a local config change; git does not carry it in the repository):
+#   git config core.hooksPath .githooks
+# and keep this file executable in the index (chmod has no meaning on NTFS):
+#   git update-index --chmod=+x .githooks/pre-commit
+#
+# Interpreter: $LEAK_SCAN_PYTHON, then python3, then python. On Windows this runs under the Git for Windows shell
+# bundled with Git; the hook itself needs nothing beyond that and Python 3.8+.
+# `git commit --no-verify` skips this hook; do not use it (CONTRIBUTING.md), and a human should fix the lines instead.
+
+set -euo pipefail
+
+REPO_ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
+cd "$REPO_ROOT"
+
+pick_python() {
+  local candidate
+  for candidate in "${LEAK_SCAN_PYTHON:-}" python3 python; do
+    [ -n "$candidate" ] || continue
+    if "$candidate" -I -c 'import sys; sys.exit(0 if sys.version_info >= (3, 8) else 1)' >/dev/null 2>&1; then
+      printf '%s' "$candidate"
+      return 0
+    fi
+  done
+  return 1
+}
+
+if ! PYTHON="$(pick_python)"; then
+  echo "pre-commit: no working Python 3.8+ found (set LEAK_SCAN_PYTHON); refusing to commit unscanned." >&2
+  exit 1
+fi
+
+set +e
+"$PYTHON" -I tools/leak_scan.py --staged
+status=$?
+set -e
+
+if [ "$status" -ne 0 ]; then
+  echo "pre-commit: leak_scan blocked this commit (exit $status). Fix the listed file:line locations and re-stage." >&2
+  exit 1
+fi
+exit 0

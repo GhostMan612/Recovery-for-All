@@ -26,6 +26,29 @@
 4. Stage by explicit path (`git add lib/...`); never use `git add .` or `git add -A`.
 5. Open a focused PR with a change summary, verification evidence, and screenshots for UI changes.
 
+## Pre-commit leak gate
+
+Commits are scanned for secrets before they land. The scanner is
+`tools/leak_scan.py` (counts-only: category totals plus file:line locations;
+a matched string is never printed). It blocks keystore/service-account/API-key
+shapes, credential assignments, private-key blocks, real email addresses,
+absolute paths, and forbidden paths (keystores, `key.properties`,
+`google-services.json`, service-account JSON, `.env`).
+
+Activate the hook once per clone (a local Git setting; the repository cannot
+carry it for you):
+
+```bash
+git config core.hooksPath .githooks
+```
+
+The hook runs the scan over the staged diff and blocks the commit on a hit —
+and also when the scan itself cannot run. `git commit --no-verify` skips it;
+do not use it. Run the scan by hand with `python tools/leak_scan.py
+--worktree`, and prove the gate can fail with `python
+tools/test_leak_scan.py`. The CI backstop (the same scan over the committed
+diff) is applied separately.
+
 ## What We Won't Merge
 
 - Changes that reorder the chatbot safety pipeline
