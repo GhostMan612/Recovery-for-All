@@ -48,6 +48,10 @@ class GgufModelInfo {
   /// When null, verification is skipped (legacy catalog entries).
   final String? sha256Hex;
 
+  /// Parameter count in billions, used by the shared-store fit math.
+  /// Null means "derive from file size + quant bits" (approximate).
+  final double? paramsB;
+
   const GgufModelInfo({
     required this.id,
     required this.name,
@@ -58,6 +62,7 @@ class GgufModelInfo {
     required this.contextWindow,
     required this.quantization,
     this.sha256Hex,
+    this.paramsB,
   });
 
   String get fileSizeMb => '${(fileSizeBytes / (1024 * 1024)).round()} MB';
@@ -121,6 +126,7 @@ class GgufModelService {
       quantization: 'Q4_K_M',
       sha256Hex:
           '9b06391b17444a1ea4d0747145b54722b57bd32df715cc436d6011b8c356622a',
+      paramsB: 0.27,
     ),
     GgufModelInfo(
       id: 'qwen35_08b',
@@ -134,6 +140,7 @@ class GgufModelService {
       contextWindow: 8192,
       quantization: 'Q4_K_M',
       sha256Hex: 'bd258782e35f7f458f8aced1adc053e6e92e89bc735ba3be89d38a06121dc517',
+      paramsB: 0.8,
     ),
     GgufModelInfo(
       id: 'smollm2_17b',
@@ -147,6 +154,7 @@ class GgufModelService {
       contextWindow: 8192,
       quantization: 'Q4_K_M',
       sha256Hex: 'decd2598bc2c8ed08c19adc3c8fdd461ee19ed5708679d1c54ef54a5a30d4f33',
+      paramsB: 1.7,
     ),
     GgufModelInfo(
       id: 'phi4mini',
@@ -160,6 +168,7 @@ class GgufModelService {
       contextWindow: 16384,
       quantization: 'Q4_K_M',
       sha256Hex: '01999f17c39cc3074afae5e9c539bc82d45f2dd7faa3917c66cbef76fce8c0c2',
+      paramsB: 3.8,
     ),
   ];
 
@@ -546,83 +555,19 @@ class GgufModelService {
       final budgetError = await _ensureBudget(model, file.path);
       if (budgetError != null) throw Exception(budgetError);
 
-      final client = http.Client();
-      try {
-        final request =
-            http.Request('GET', Uri.parse(model.downloadUrl));
-        final response =
-            await client.send(request).timeout(const Duration(minutes: 30));
-
-        if (response.statusCode != 200) {
-          throw HttpException('Download failed: ${response.statusCode}');
-        }
-
-        final totalBytes = response.contentLength ?? model.fileSizeBytes;
-        final sink = tmpFile.openWrite();
-        var downloaded = 0;
-
-        try {
-          await for (final chunk in response.stream) {
-            if (isCancelled?.call() ?? false) {
-              await sink.flush();
-              await sink.close();
-              if (tmpFile.existsSync()) await tmpFile.delete();
-              throw Exception('Download cancelled by user');
-            }
-            sink.add(chunk);
-            downloaded += chunk.length;
-            onProgress?.call(downloaded, totalBytes);
-          }
-          await sink.flush();
-          await sink.close();
-        } catch (e) {
-          await sink.close();
-          if (tmpFile.existsSync()) await tmpFile.delete();
-          // A full volume mid-transfer is the one storage failure the budget
-          // cannot predict. Report it as such — "No space left on device"
-          // instead of a bare ENOSPC string the user cannot act on.
-          if (_isOutOfSpace(e)) {
-            throw Exception(
-                'Ran out of storage part-way through the download '
-                '(${model.fileSizeMb} MB model). Free up device space and try '
-                'again; the partial file has been deleted.');
-          }
-          rethrow;
-        }
-      } finally {
-        // Every failure path above — bad status, a mid-stream drop, a user
-        // cancel, ENOSPC — used to leave this client open, leaking the socket
-        // on a transfer that may already have moved hundreds of MB. Cancelled
-        // downloads were the common case: the user backs out of a 2.7 GB
-        // model and the connection stays established.
-        client.close();
-      }
-
-      // SHA-256 verification (Gap B).
-      //
-      // Streamed, not `readAsBytes()`. These files are up to 2.7 GB and the
-      // target devices are the 4-6 GB ones this feature exists for, so loading
-      // the whole thing into RAM to hash it is an OOM on exactly the hardware
-      // that needs it most.
-      if (model.sha256Hex != null) {
-        final digest = await sha256.bind(tmpFile.openRead()).first;
-        if (digest.toString() != model.sha256Hex) {
-          await tmpFile.delete();
-          throw Exception(
-              'SHA-256 verification failed: expected ${model.sha256Hex}, got $digest');
-        }
-        debugPrint('[gguf] SHA-256 verified for ${model.id}');
-      }
+      final ok = await downloadAndVerifyToTemp(
+        model,
+        tmpFile,
+        onProgress: onProgress,
+        isCancelled: isCancelled,
+      );
+      if (!ok) return false;
 
       // Atomic rename: .tmp -> .gguf
       await tmpFile.rename(file.path);
 
       // Mark as downloaded
-      final prefs = await SharedPreferences.getInstance();
-      final downloadedSet = await getDownloadedModels();
-      downloadedSet.add(model.id);
-      await prefs.setString(
-          _keyDownloadedModels, jsonEncode(downloadedSet.toList()));
+      await markModelDownloaded(model.id);
 
       return true;
     } catch (e) {
@@ -630,6 +575,118 @@ class GgufModelService {
       lastDownloadError = e.toString();
       return false;
     }
+  }
+
+  /// Streams [model] from its catalog URL into [tmpFile] with progress +
+  /// cancel, then SHA-256-verifies the temp file. Throws on any failure
+  /// (bad status, cancel, ENOSPC, hash mismatch) and deletes [tmpFile]
+  /// on the way out, so callers never promote a partial or tampered file.
+  /// The caller owns the destination: [downloadModel] renames it into
+  /// the app-private dir; the shared store copies it into
+  /// `.Sovereign_GGUFs` via SAF.
+  Future<bool> downloadAndVerifyToTemp(
+    GgufModelInfo model,
+    File tmpFile, {
+    void Function(int downloaded, int total)? onProgress,
+    bool Function()? isCancelled,
+  }) async {
+    if (_catalogModel(model.id) == null ||
+        _catalogModel(model.id)!.sha256Hex != model.sha256Hex) {
+      throw StateError('Only pinned catalog models may be downloaded.');
+    }
+    final client = http.Client();
+    try {
+      final request = http.Request('GET', Uri.parse(model.downloadUrl));
+      final response =
+          await client.send(request).timeout(const Duration(minutes: 30));
+
+      if (response.statusCode != 200) {
+        throw HttpException('Download failed: ${response.statusCode}');
+      }
+
+      final totalBytes = response.contentLength ?? model.fileSizeBytes;
+      final sink = tmpFile.openWrite();
+      var downloaded = 0;
+
+      try {
+        await for (final chunk in response.stream) {
+          if (isCancelled?.call() ?? false) {
+            await sink.flush();
+            await sink.close();
+            if (tmpFile.existsSync()) await tmpFile.delete();
+            throw Exception('Download cancelled by user');
+          }
+          sink.add(chunk);
+          downloaded += chunk.length;
+          onProgress?.call(downloaded, totalBytes);
+        }
+        await sink.flush();
+        await sink.close();
+      } catch (e) {
+        await sink.close();
+        if (tmpFile.existsSync()) await tmpFile.delete();
+        // A full volume mid-transfer is the one storage failure the budget
+        // cannot predict. Report it as such — "No space left on device"
+        // instead of a bare ENOSPC string the user cannot act on.
+        if (_isOutOfSpace(e)) {
+          throw Exception(
+              'Ran out of storage part-way through the download '
+              '(${model.fileSizeMb} MB model). Free up device space and try '
+              'again; the partial file has been deleted.');
+        }
+        rethrow;
+      }
+    } finally {
+      // Every failure path above — bad status, a mid-stream drop, a user
+      // cancel, ENOSPC — used to leave this client open, leaking the socket
+      // on a transfer that may already have moved hundreds of MB. Cancelled
+      // downloads were the common case: the user backs out of a 2.7 GB
+      // model and the connection stays established.
+      client.close();
+    }
+
+    // SHA-256 verification (Gap B).
+    //
+    // Streamed, not `readAsBytes()`. These files are up to 2.7 GB and the
+    // target devices are the 4-6 GB ones this feature exists for, so loading
+    // the whole thing into RAM to hash it is an OOM on exactly the hardware
+    // that needs it most.
+    if (model.sha256Hex != null) {
+      final digest = await sha256.bind(tmpFile.openRead()).first;
+      if (digest.toString() != model.sha256Hex) {
+        await tmpFile.delete();
+        throw Exception(
+            'SHA-256 verification failed: expected ${model.sha256Hex}, got $digest');
+      }
+      debugPrint('[gguf] SHA-256 verified for ${model.id}');
+    }
+    return true;
+  }
+
+  /// Records [modelId] in the downloaded set. Used by [downloadModel]
+  /// after its atomic rename, and by the shared store after a verified
+  /// copy into `.Sovereign_GGUFs`, so both destinations agree on what
+  /// is available.
+  Future<void> markModelDownloaded(String modelId) async {
+    final prefs = await SharedPreferences.getInstance();
+    final downloadedSet = await getDownloadedModels();
+    downloadedSet.add(modelId);
+    await prefs.setString(
+        _keyDownloadedModels, jsonEncode(downloadedSet.toList()));
+  }
+
+  /// Legacy `.gguf` files in the app-private models dir — the §9
+  /// migration source. Never follows symlinks.
+  Future<List<File>> listLegacyModelFiles() async {
+    final dir = await _modelDir();
+    final files = <File>[];
+    await for (final entity in dir.list(followLinks: false)) {
+      if (entity is File &&
+          entity.path.toLowerCase().endsWith('.gguf')) {
+        files.add(entity);
+      }
+    }
+    return files;
   }
 
   /// Existence and size alone cannot certify model integrity.

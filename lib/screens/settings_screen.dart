@@ -3,6 +3,8 @@
 // The Future Dictates the Past and the Past is Always Present.
 // ============================================================
 
+import 'dart:io';
+
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:app_settings/app_settings.dart';
@@ -22,7 +24,11 @@ import '../services/ambient_audio_service.dart';
 import '../services/community_feed_service.dart';
 import '../services/companion_guide_service.dart';
 import '../services/feedback_service.dart';
+import '../services/gguf_fit.dart';
+import '../services/gguf_inference_service.dart';
 import '../services/gguf_model_service.dart';
+import '../services/shared_gguf_models.dart';
+import '../services/shared_gguf_store_service.dart';
 import '../services/gentle_reminder_service.dart';
 import '../services/journal_crypto_service.dart';
 import '../services/resource_link_health.dart';
@@ -72,8 +78,19 @@ class SettingsScreenState extends ConsumerState<SettingsScreen> {
   double _ggufProgress = 0;
   // M16: set by the Cancel button (and by dispose) and read by
   // [GgufModelService.downloadModel] before each chunk, so a tap stops the
-  // transfer and the service deletes the partial `.tmp` file.
+  // transfer and the service deletes the partial `.tmp` file. (The shared
+  // store routes through the same helper; see [_downloadGgufModel].)
   bool _ggufDownloadCancelled = false;
+
+  // Shared GGUF store (spec §10): folder state, last scan, suggestion.
+  bool _sharedSetup = false;
+  bool _sharedGrantLost = false;
+  String? _sharedParentName;
+  List<SharedModelInfo> _sharedModels = [];
+  GgufSuggestion? _sharedSuggestion;
+  bool _sharedScanning = false;
+  bool _sharedMigrating = false;
+  bool _migrationPromptedThisSession = false;
   final TextEditingController _sponsorAliasController = TextEditingController();
   final TextEditingController _sponsorCodeController = TextEditingController();
   SponsorIdentity? _registeredSponsor;
@@ -172,6 +189,280 @@ class SettingsScreenState extends ConsumerState<SettingsScreen> {
       _ggufSelectedModel = selected;
       _ggufDownloaded = downloaded;
     });
+    await _loadSharedState();
+  }
+
+  /// Shared-folder state for the model screen (spec §10): setup, grant,
+  /// last scan, suggestion. A scanner failure (no channel on this
+  /// platform, I/O) leaves the legacy model list working and the shared
+  /// section shows its not-available state.
+  Future<void> _loadSharedState({bool promptMigration = true}) async {
+    final store = SharedGgufStoreService();
+    final setup = await store.isSetup();
+    var grantLost = await store.isGrantLost();
+    List<SharedModelInfo> models = [];
+    GgufSuggestion? suggestion;
+    String? parentName;
+    if (setup && !grantLost) {
+      try {
+        final folder = await store.getFolderInfo();
+        parentName = folder.parentName;
+        models = await store.scan();
+        suggestion = await store.suggest();
+      } on SharedGgufGrantLost {
+        grantLost = true;
+      } on SharedGgufUnavailable {
+        // Non-Android platform: no SAF channel; the shared section stays
+        // in its not-set-up state.
+      } catch (_) {}
+    }
+    if (!mounted) return;
+    setState(() {
+      _sharedSetup = setup;
+      _sharedGrantLost = grantLost;
+      _sharedParentName = parentName;
+      _sharedModels = models;
+      _sharedSuggestion = suggestion;
+    });
+    if (promptMigration && setup && !grantLost) {
+      _promptMigrationIfNeeded();
+    }
+  }
+
+  /// First-run flow (spec §10): system folder picker → grant → create /
+  /// adopt `.Sovereign_GGUFs`. Also the "Change folder" and grant-loss
+  /// reconnect path.
+  Future<void> _setupSharedFolder() async {
+    final store = SharedGgufStoreService();
+    try {
+      final folder = await store.pickAndSetupFolder();
+      if (folder == null) return; // user cancelled the picker
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          content: Text(
+            'Shared folder set: ${folder.parentName}/.Sovereign_GGUFs',
+          ),
+        ),
+      );
+      await _loadSharedState();
+    } on SharedGgufUnavailable {
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(
+          content: Text('The shared model folder is only available on Android.'),
+        ),
+      );
+    } catch (e) {
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(content: Text('Could not set up the shared folder: $e')),
+      );
+    }
+  }
+
+  Future<void> _rescanShared() async {
+    setState(() => _sharedScanning = true);
+    try {
+      await _loadSharedState(promptMigration: false);
+    } finally {
+      if (mounted) setState(() => _sharedScanning = false);
+    }
+  }
+
+  /// One-time migration prompt (spec §9): move legacy app-private models
+  /// into the shared folder. Per-model choice; "Not now" asks again only
+  /// on the next app update, and dismissing the dialog asks again next
+  /// time the screen loads. Shown at most once per screen lifetime.
+  Future<void> _promptMigrationIfNeeded() async {
+    if (_migrationPromptedThisSession) return;
+    _migrationPromptedThisSession = true;
+    final store = SharedGgufStoreService();
+    if (!await store.shouldPromptMigration()) return;
+    final pending = await store.pendingMigrationFiles();
+    if (pending.isEmpty || !mounted) return;
+    final rows = <({File file, String sizeLabel})>[];
+    for (final file in pending) {
+      final mb = await file.length() / (1024 * 1024);
+      rows.add((file: file, sizeLabel: '${mb.round()} MB'));
+    }
+    final selected = rows.map((r) => r.file.path).toSet();
+    if (!mounted) return;
+    final move = await showDialog<bool>(
+      context: context,
+      builder: (dialogContext) => StatefulBuilder(
+        builder: (dialogContext, setDialogState) => AlertDialog(
+          backgroundColor:
+              Theme.of(context).colorScheme.surfaceContainer,
+          title: Text(
+            'Move models to the shared folder?',
+            style: TextStyle(color: Theme.of(context).colorScheme.onSurface),
+          ),
+          content: SingleChildScrollView(
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(
+                  'Your Sovereign apps share one model folder, so each '
+                  'model is downloaded once. These models are still in '
+                  'this app\'s private folder — moving them copies each '
+                  'file, verifies it, then deletes the original.',
+                  style: TextStyle(
+                    color: Theme.of(context).colorScheme.onSurfaceVariant,
+                  ),
+                ),
+                const SizedBox(height: 8),
+                for (final row in rows)
+                  CheckboxListTile(
+                    dense: true,
+                    contentPadding: EdgeInsets.zero,
+                    title: Text(
+                      row.file.uri.pathSegments.last,
+                      style: TextStyle(
+                        color: Theme.of(context).colorScheme.onSurface,
+                        fontSize: 13,
+                      ),
+                    ),
+                    subtitle: Text(
+                      row.sizeLabel,
+                      style: TextStyle(
+                        color:
+                            Theme.of(context).colorScheme.onSurfaceVariant,
+                        fontSize: 11,
+                      ),
+                    ),
+                    value: selected.contains(row.file.path),
+                    onChanged: (value) {
+                      setDialogState(() {
+                        if (value == true) {
+                          selected.add(row.file.path);
+                        } else {
+                          selected.remove(row.file.path);
+                        }
+                      });
+                    },
+                  ),
+              ],
+            ),
+          ),
+          actions: [
+            TextButton(
+              onPressed: () => Navigator.pop(dialogContext, false),
+              child: Text(
+                'Not now',
+                style: TextStyle(
+                  color: Theme.of(context).colorScheme.onSurfaceVariant,
+                ),
+              ),
+            ),
+            ElevatedButton(
+              onPressed: () => Navigator.pop(dialogContext, true),
+              child: const Text('Move selected'),
+            ),
+          ],
+        ),
+      ),
+    );
+    if (move == true) {
+      await _migrateFiles(
+        rows
+            .where((r) => selected.contains(r.file.path))
+            .map((r) => r.file)
+            .toList(),
+      );
+    } else if (move == false) {
+      await store.declineMigration();
+    }
+    // Dismissed (null): ask again next time the screen loads.
+  }
+
+  Future<void> _migrateFiles(List<File> files) async {
+    if (files.isEmpty) return;
+    setState(() => _sharedMigrating = true);
+    final store = SharedGgufStoreService();
+    var moved = 0;
+    for (final file in files) {
+      if (await store.migrateLegacyFile(file)) moved++;
+    }
+    if (!mounted) return;
+    setState(() => _sharedMigrating = false);
+    ScaffoldMessenger.of(context).showSnackBar(
+      SnackBar(
+        content: Text(
+          moved == files.length
+              ? 'Moved $moved model${moved == 1 ? '' : 's'} to the shared folder.'
+              : 'Moved $moved of ${files.length} models. The rest stay in the app folder.',
+        ),
+      ),
+    );
+    await _loadSharedState(promptMigration: false);
+  }
+
+  /// Loads a scanned shared model for chat (spec §8, §11). A file whose
+  /// hash is unknown to this app's catalog loads only after an explicit
+  /// confirmation naming the file and its hash.
+  Future<void> _loadSharedModel(SharedModelInfo model) async {
+    final catalogKnown = model.sha256 != null &&
+        GgufModelService.catalog
+            .any((c) => c.sha256Hex == model.sha256);
+    var confirmed = true;
+    if (!catalogKnown && model.sha256 != null) {
+      confirmed = await showDialog<bool>(
+            context: context,
+            builder: (dialogContext) => AlertDialog(
+              backgroundColor:
+                  Theme.of(context).colorScheme.surfaceContainer,
+              title: Text(
+                'Load an unverified model?',
+                style:
+                    TextStyle(color: Theme.of(context).colorScheme.onSurface),
+              ),
+              content: Text(
+                'This file is not in this app\'s model catalog:\n\n'
+                '${model.file}\nSHA-256: ${model.sha256}\n\n'
+                'It was found in the shared folder but no Sovereign app '
+                'has recorded this hash. Load it only if you trust where '
+                'it came from.',
+                style: TextStyle(
+                  color: Theme.of(context).colorScheme.onSurfaceVariant,
+                ),
+              ),
+              actions: [
+                TextButton(
+                  onPressed: () => Navigator.pop(dialogContext, false),
+                  child: Text(
+                    'Cancel',
+                    style: TextStyle(
+                      color:
+                          Theme.of(context).colorScheme.onSurfaceVariant,
+                    ),
+                  ),
+                ),
+                ElevatedButton(
+                  onPressed: () => Navigator.pop(dialogContext, true),
+                  child: const Text('Load anyway'),
+                ),
+              ],
+            ),
+          ) ??
+          false;
+    }
+    if (!confirmed) return;
+    final ok = await GgufInferenceService.loadSharedModel(
+      model,
+      userConfirmedUnknownHash: !catalogKnown,
+    );
+    if (!mounted) return;
+    ScaffoldMessenger.of(context).showSnackBar(
+      SnackBar(
+        content: Text(
+          ok
+              ? '${model.name ?? model.file} loaded for deeper chat.'
+              : 'Could not load ${model.file} — verification failed.',
+        ),
+      ),
+    );
   }
 
   Future<void> _toggleGguf(bool value) async {
@@ -193,7 +484,10 @@ class SettingsScreenState extends ConsumerState<SettingsScreen> {
       _ggufProgress = 0;
       _ggufDownloadCancelled = false;
     });
-    final ok = await service.downloadModel(
+    // Routes through the shared store: into `.Sovereign_GGUFs` when set
+    // up, legacy app-private only when never set up, and a lost grant
+    // refuses instead of silently downloading privately.
+    final ok = await SharedGgufStoreService().downloadModel(
       model,
       onProgress: (d, tot) {
         if (mounted) setState(() => _ggufProgress = tot > 0 ? d / tot : 0);
@@ -1501,6 +1795,160 @@ class SettingsScreenState extends ConsumerState<SettingsScreen> {
                           }
                         },
                       ),
+                // Shared model folder (spec §10): one `.Sovereign_GGUFs`
+                // folder, picked once, shared by every Sovereign app.
+                if (_ggufEnabled) ...[
+                  const SizedBox(height: 16),
+                  const AppSectionHeader(
+                    title: 'Shared model folder',
+                  ),
+                  Text(
+                    'Your Sovereign apps share one model folder, so you '
+                    'download each model once. Pick Documents (recommended) '
+                    'and we\'ll create a hidden .Sovereign_GGUFs folder '
+                    'inside it.',
+                    style: TextStyle(
+                        color:
+                            Theme.of(context).colorScheme.onSurfaceVariant,
+                        fontSize: 12),
+                  ),
+                  const SizedBox(height: 8),
+                  if (!_sharedSetup) ...[
+                    FilledButton.icon(
+                      onPressed: _setupSharedFolder,
+                      icon: const Icon(Icons.folder_open, size: 18),
+                      label: const Text('Set up shared folder'),
+                    ),
+                  ] else ...[
+                    ListTile(
+                      dense: true,
+                      contentPadding: EdgeInsets.zero,
+                      leading: Icon(
+                        _sharedGrantLost
+                            ? Icons.folder_off_outlined
+                            : Icons.folder_shared_outlined,
+                        color: _sharedGrantLost
+                            ? Theme.of(context).colorScheme.error
+                            : Theme.of(context).colorScheme.primary,
+                        size: 22,
+                      ),
+                      title: Text(
+                        '${_sharedParentName ?? 'Documents'}/.Sovereign_GGUFs',
+                        style: TextStyle(
+                            color: Theme.of(context).colorScheme.onSurface,
+                            fontSize: 14),
+                      ),
+                      subtitle: Text(
+                        _sharedGrantLost
+                            ? 'Folder disconnected — reconnect to use shared models.'
+                            : '${_sharedModels.length} model${_sharedModels.length == 1 ? '' : 's'} found',
+                        style: TextStyle(
+                            color: Theme.of(context)
+                                .colorScheme
+                                .onSurfaceVariant,
+                            fontSize: 11,
+                            height: 1.3),
+                      ),
+                    ),
+                    Row(
+                      children: [
+                        TextButton.icon(
+                          onPressed: _setupSharedFolder,
+                          icon: const Icon(Icons.folder_open, size: 18),
+                          label: Text(
+                              _sharedGrantLost ? 'Reconnect folder' : 'Change folder'),
+                        ),
+                        TextButton.icon(
+                          onPressed:
+                              _sharedScanning ? null : _rescanShared,
+                          icon: const Icon(Icons.refresh, size: 18),
+                          label: Text(
+                              _sharedScanning ? 'Scanning…' : 'Rescan'),
+                        ),
+                      ],
+                    ),
+                    if (_sharedSuggestion != null) ...[
+                      const SizedBox(height: 4),
+                      Text(
+                        _sharedSuggestion!.hasModel
+                            ? 'Suggested: ${_sharedSuggestion!.name} — '
+                                '${_sharedSuggestion!.reason} '
+                                'About ${_sharedSuggestion!.estimatedRamGb.toStringAsFixed(1)} GB RAM.'
+                            : _sharedSuggestion!.reason,
+                        style: TextStyle(
+                            color: Theme.of(context)
+                                .colorScheme
+                                .onSurfaceVariant,
+                            fontSize: 12),
+                      ),
+                    ],
+                    if (_sharedMigrating)
+                      const Padding(
+                        padding: EdgeInsets.only(top: 8),
+                        child: LinearProgressIndicator(),
+                      ),
+                    for (final shared in _sharedModels)
+                      ListTile(
+                        dense: true,
+                        contentPadding: EdgeInsets.zero,
+                        leading: Icon(
+                          !shared.recognized
+                              ? Icons.warning_amber_outlined
+                              : shared.verified
+                                  ? Icons.check_circle
+                                  : Icons.help_outline,
+                          color: !shared.recognized
+                              ? Theme.of(context).colorScheme.error
+                              : shared.verified
+                                  ? Theme.of(context).colorScheme.tertiary
+                                  : Theme.of(context).colorScheme.primary,
+                          size: 22,
+                        ),
+                        title: Text(
+                          shared.name ?? shared.file,
+                          style: TextStyle(
+                              color: Theme.of(context).colorScheme.onSurface,
+                              fontSize: 14),
+                        ),
+                        subtitle: Text(
+                          !shared.recognized
+                              ? 'Unrecognized file — never loaded or suggested.'
+                              : '${shared.sizeLabel} · ${shared.quant ?? 'unknown quant'} · '
+                                  '${shared.verified ? 'verified' : 'hash unknown'}'
+                                  '${shared.paramsB != null ? ' · ${shared.paramsB!.toStringAsFixed(1)}B params' : ''}',
+                          style: TextStyle(
+                              color: Theme.of(context)
+                                  .colorScheme
+                                  .onSurfaceVariant,
+                              fontSize: 11,
+                              height: 1.3),
+                        ),
+                        trailing: shared.recognized
+                            ? IconButton(
+                                icon: Icon(
+                                  Icons.chat_bubble_outline,
+                                  color: Theme.of(context)
+                                      .colorScheme
+                                      .primary,
+                                  size: 20,
+                                ),
+                                tooltip: 'Load for chat',
+                                onPressed: () => _loadSharedModel(shared),
+                              )
+                            : null,
+                        onTap: () {
+                          final catalogId = GgufModelService.catalog
+                              .where((c) => c.sha256Hex == shared.sha256)
+                              .map((c) => c.id)
+                              .firstOrNull;
+                          if (catalogId != null) {
+                            GgufModelService().setSelectedModelId(catalogId);
+                            setState(() => _ggufSelectedModel = catalogId);
+                          }
+                        },
+                      ),
+                  ],
+                ],
                 if (_ggufDownloading)
                   Padding(
                     padding: const EdgeInsets.only(top: 8),

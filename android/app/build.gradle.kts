@@ -173,6 +173,13 @@ dependencies {
     implementation("org.jetbrains.kotlinx:kotlinx-coroutines-android:1.9.0")
     implementation("org.jetbrains.kotlinx:kotlinx-datetime:0.6.2")
 
+    // Shared GGUF store (Dec 2026): SharedGgufStoreChannel uses
+    // androidx.documentfile.provider.DocumentFile for the SAF tree
+    // (fromTreeUri / fromSingleUri / listFiles / createFile / delete).
+    // No Flutter plugin brings documentfile onto the compile classpath,
+    // so it is a direct dependency; 1.1.0 is the current stable (May 2025).
+    implementation("androidx.documentfile:documentfile:1.1.0")
+
     testImplementation("junit:junit:4.13.2")
     testImplementation("org.jetbrains.kotlinx:kotlinx-coroutines-test:1.9.0")
 }

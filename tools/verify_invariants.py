@@ -258,6 +258,14 @@ REQUIRED_KEYS = {
     "gguf_enabled_v1": "services/gguf_model_service.dart",
     "gguf_selected_model_v1": "services/gguf_model_service.dart",
     "gguf_downloaded_v1": "services/gguf_model_service.dart",
+    # Shared GGUF store (Dec 2026): the SAF tree URI, the setup marker
+    # (distinguishes "never set up" from "grant lost"), the JSON set of
+    # moved legacy paths, and the app version a migration decline was
+    # recorded at (declines ask again only on the next app update).
+    "gguf_shared_tree_uri_v1": "services/shared_gguf_store_service.dart",
+    "gguf_shared_setup_v1": "services/shared_gguf_store_service.dart",
+    "gguf_shared_migrated_v1": "services/shared_gguf_store_service.dart",
+    "gguf_shared_migrate_declined_v1": "services/shared_gguf_store_service.dart",
     "meeting_sources_v1": "services/meeting_finder_service.dart",
     "meeting_cache_v1": "services/meeting_finder_service.dart",
     "meeting_cache_stamp_v1": "services/meeting_finder_service.dart",
