@@ -607,6 +607,45 @@ void main() {
       expect(blocked, isEmpty);
     });
 
+    test('a row at exactly the 24-hour cutoff is outside the window (QA-A3)',
+        () async {
+      // Boundary matrix: the lookup is strictly newer-than the cutoff
+      // (`isBiggerThanValue`), so a handshake exactly 24 h old no longer
+      // blocks. This pins the boundary the `isBiggerThanValue` ->
+      // `isBiggerOrEqualToValue` mutant would flip.
+      final cutoff =
+          now.millisecondsSinceEpoch - const Duration(hours: 24).inMilliseconds;
+      await addSync(alias: 'BrightOak', key: 'KEY-1', at: cutoff);
+      expect(await db.getRecentFellowshipSyncsForPeerKey('KEY-1', cutoff),
+          isEmpty,
+          reason: 'exactly at the cutoff is exactly 24 h old, not recent');
+      expect(await db.getRecentFellowshipSyncsForPeer('BrightOak', cutoff),
+          isEmpty,
+          reason: 'the alias lookup has the same boundary');
+    });
+
+    test('a row 1 ms inside the 24-hour cutoff is still blocked (QA-A3)',
+        () async {
+      final cutoff =
+          now.millisecondsSinceEpoch - const Duration(hours: 24).inMilliseconds;
+      await addSync(alias: 'BrightOak', key: 'KEY-1', at: cutoff + 1);
+      expect(await db.getRecentFellowshipSyncsForPeerKey('KEY-1', cutoff),
+          hasLength(1));
+      expect(await db.getRecentFellowshipSyncsForPeer('BrightOak', cutoff),
+          hasLength(1));
+    });
+
+    test('a row 1 ms outside the 24-hour cutoff is allowed again (QA-A3)',
+        () async {
+      final cutoff =
+          now.millisecondsSinceEpoch - const Duration(hours: 24).inMilliseconds;
+      await addSync(alias: 'BrightOak', key: 'KEY-1', at: cutoff - 1);
+      expect(await db.getRecentFellowshipSyncsForPeerKey('KEY-1', cutoff),
+          isEmpty);
+      expect(await db.getRecentFellowshipSyncsForPeer('BrightOak', cutoff),
+          isEmpty);
+    });
+
     test('a legacy row with no key is still findable by alias', () async {
       // So a user who synced yesterday under the old protocol cannot bank a
       // second grant today just because their old row has a null key.

@@ -1,3 +1,4 @@
+// lib/screens/custom_workbook_screen.dart
 // ============================================================
 // As Above, So Below. As Within, So Without.
 // The Future Dictates the Past and the Past is Always Present.
@@ -13,6 +14,7 @@ import 'package:path_provider/path_provider.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 import '../core/resources/resource_router.dart';
+import '../services/workbook_import_validation.dart';
 import 'resource_viewer/resource_pdf_screen.dart';
 
 
@@ -84,13 +86,37 @@ class _CustomWorkbookScreenState extends State<CustomWorkbookScreen> {
       final srcFile = File(srcPath);
       if (!await srcFile.exists()) return;
 
+      // Validation-before-copy (QA-A6 / RT-C3): the picker dialog's
+      // extension filter is only a hint, so the name, the content header,
+      // and the size are all checked here, before anything is copied.
+      // The copy itself is untouched (X-M8, data-layer lane).
+      final pickedName = p.basename(srcPath);
+      final rejection = validateWorkbookImport(
+        fileName: pickedName,
+        fileSizeBytes: await srcFile.length(),
+        firstBytes: await srcFile
+            .openRead(0, pdfMagicHeader.length)
+            .expand((chunk) => chunk)
+            .toList(),
+      );
+      if (rejection != null) {
+        if (mounted) {
+          ScaffoldMessenger.of(context).showSnackBar(
+            SnackBar(content: Text(_rejectionMessage(rejection)), backgroundColor: Theme.of(context).colorScheme.surfaceContainer),
+          );
+        }
+        return;
+      }
+      // Safe: `validateWorkbookImport` returned null, so the sanitizer
+      // accepted this name.
+      final destName = sanitizeWorkbookFileName(pickedName)!;
+
       final dir = await _workbookDir();
-      final destName = p.basename(srcPath);
-      final destPath = p.join(dir.path, destName);
+      final destPath = resolveWorkbookDestPath(dir, destName);
       await srcFile.copy(destPath);
 
       final entry = {
-        'name': destName,
+        'name': p.basename(destPath),
         'path': destPath,
         'importedAt': DateTime.now().millisecondsSinceEpoch,
         'size': await File(destPath).length(),
@@ -112,6 +138,17 @@ class _CustomWorkbookScreenState extends State<CustomWorkbookScreen> {
       }
     }
   }
+  String _rejectionMessage(WorkbookImportRejection rejection) {
+    switch (rejection) {
+      case WorkbookImportRejection.badFileName:
+        return 'That file name can\'t be imported — only .pdf files with a plain file name.';
+      case WorkbookImportRejection.notPdf:
+        return 'That file isn\'t a PDF — only real PDF files can be imported.';
+      case WorkbookImportRejection.tooLarge:
+        return 'That file is too large to import (max ${maxWorkbookImportBytes ~/ (1024 * 1024)} MB).';
+    }
+  }
+
   Future<void> _delete(Map<String, dynamic> entry) async {
     final path = entry['path'] as String?;
     if (path != null) {
