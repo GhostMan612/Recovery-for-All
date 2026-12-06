@@ -267,8 +267,8 @@
     },
     {
       "path": "blueprints/category-platform/phase-4/WO-4C-PILOT-RELEASE-EVIDENCE.md",
-      "sha256": "6fe68a188ba36e1918a0c5b3bb29334f5f18970d2c176c5115d2b745897f8676",
-      "bytes": 2634
+      "sha256": "fdf299a9841f70d303bc7229e7906f10e3b4813283f8b0174479bda085456987",
+      "bytes": 2610
     },
     {
       "path": "tools/verify_category_overlay.py",
