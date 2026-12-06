@@ -22,7 +22,7 @@ Recruit actual pilot participants only with consent and appropriate research/pri
 
 ## Source-of-truth documents
 
-`README.md`, `PRIVACY_POLICY.md`, `AGENTS.md`, `SESSION_HANDOFF.md`, `blueprints/category-platform/` and root release checklists. Reconcile prior competitive absolute statements ('every other app', '100% offline', 'zero data ever sent') with evidence. The `LICENSE` is MIT at inspected main, while prior README used proprietary language; do not change without owner's legal decision.
+`README.md`, `PRIVACY_POLICY.md`, `AGENTS.md`, `SESSION_HANDOFF.md`, and `blueprints/category-platform/`. Reconcile prior competitive absolute statements ('every other app', '100% offline', 'zero data ever sent') with evidence. The `LICENSE` is MIT at inspected main, while prior README used proprietary language; do not change without owner's legal decision.
 
 ## Publication thresholds
 

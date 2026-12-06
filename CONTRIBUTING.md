@@ -49,6 +49,85 @@ do not use it. Run the scan by hand with `python tools/leak_scan.py
 tools/test_leak_scan.py`. The CI backstop (the same scan over the committed
 diff) is applied separately.
 
+## The Merge Loop
+
+This is the loop as practised in this repo. A fresh clone should be able to
+run it from this file alone.
+
+1. **PR-head green.** CI must be green on the PR head — not on `main`, not on
+   an older commit. If CI never ran (for example a PR whose base is not
+   `main`), the loop cannot be satisfied; fix the trigger first.
+2. **MERGEABLE/CLEAN.** The PR must show mergeable with no conflicts and no
+   unresolved review threads before it is merged.
+3. **Squash.** Merge with squash (`gh pr merge --squash`), one commit per PR
+   on `main`.
+4. **Verify, then prune — as two separate steps.** After merging, confirm the
+   merge commit is on `main` (`gh pr view --json state,mergeCommit` shows
+   `MERGED`) and only then delete the branch, in a separate command. Never
+   chain the delete after the merge in the same command.
+
+**Rule 11 — never chain a branch delete after a merge.** On 4 Dec 2026 a
+failed draft-PR merge was followed by a chained delete, which removed the
+PR's head branch and auto-closed the PR (restored from `pull/<n>/head` and
+reopened). The `&&` does not save it: a merge that reports success while
+failing leaves the chained delete running against a live branch. Draft PRs
+cannot be merged via the API at all — they must be marked ready for review
+first (`gh pr ready`).
+
+**Rules 9, 10, 12 — wording to come from Glenn.** The exact in-repo text for
+these rules has not been confirmed yet; it will be written here once the
+owner supplies it. Do not invent it.
+
+### Undoing a bad merge
+
+Never force-push, never rewrite public history. Undo a bad merge on `main`
+with `git revert`:
+
+```bash
+git revert <sha>            # a normal (squash) commit
+git revert -m 1 <sha>       # a true merge commit: -m 1 picks the mainline parent
+```
+
+Recent merges here are squash-shaped (one parent each), so `-m 1` is rarely
+needed — but a true merge commit reverted without `-m 1` fails outright, so
+check the parent count (`git log --pretty=%P -1 <sha>`) before reverting.
+
+### Pre-PR bleed check
+
+Before opening a PR, confirm the branch contains only the intended change:
+
+```bash
+git diff --name-only origin/main...HEAD
+```
+
+Anything unexpected in that list is a bleed from another branch — split it
+out before the PR goes up.
+
+### Folding a fix into an in-flight PR
+
+Use `--fixup` and let rebase fold it in, so the fixup never becomes its own
+commit on `main`:
+
+```bash
+git commit --fixup <sha-of-the-commit-being-fixed>
+git rebase -i --autosquash
+```
+
+### Bisecting a regression
+
+`git bisect run` needs a **single fast test file**, not the full suite — one
+full `flutter test` run per bisect step is too slow. Example (the canonical
+file is the owner's call to confirm):
+
+```bash
+git bisect start main <known-good-sha>
+git bisect run flutter test test/daily_seed_test.dart
+```
+
+Because this repo squash-merges (one commit per PR on `main`), each bisect
+step points at one PR, so a regression usually resolves in a handful of
+steps.
+
 ## What We Won't Merge
 
 - Changes that reorder the chatbot safety pipeline
