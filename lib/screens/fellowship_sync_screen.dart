@@ -640,12 +640,21 @@ class _FellowshipSyncScreenState extends State<FellowshipSyncScreen> {
             ),
           ),
           const SizedBox(height: 12),
-          Text(
-            _instruction,
-            style: TextStyle(
-                color: Theme.of(context).colorScheme.onSurfaceVariant,
-                fontSize: 13,
-                height: 1.3),
+          // liveRegion: the instruction IS the handshake's status — the
+          // stage advances and completes with no toast or dialog, so without
+          // this a screen-reader user holding the phone up to scan gets no
+          // announcement that the stage advanced or that both sides verified.
+          // Same shape as the breath pacer (grounding_screen) and the step
+          // position (onboarding_screen).
+          Semantics(
+            liveRegion: true,
+            child: Text(
+              _instruction,
+              style: TextStyle(
+                  color: Theme.of(context).colorScheme.onSurfaceVariant,
+                  fontSize: 13,
+                  height: 1.3),
+            ),
           ),
           if (_peerAlias.isNotEmpty) ...[
             const SizedBox(height: 8),

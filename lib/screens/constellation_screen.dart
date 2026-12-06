@@ -870,7 +870,7 @@ class _ConstellationCanvasState extends State<_ConstellationCanvas> with TickerP
         // to as many lines as it needs and the badge grows down over the 3D
         // toggle and the zoom slider.
         Expanded(child: Text(node.title, maxLines: 2, overflow: TextOverflow.ellipsis, style: TextStyle(color: Theme.of(context).colorScheme.onSurface, fontSize: 16, fontWeight: FontWeight.bold))),
-        IconButton(icon: Icon(Icons.close, color: Theme.of(context).colorScheme.onSurface.withValues(alpha: 0.7), size: 20), onPressed: _clearFocus),
+        IconButton(tooltip: 'Close', icon: Icon(Icons.close, color: Theme.of(context).colorScheme.onSurface.withValues(alpha: 0.7), size: 20), onPressed: _clearFocus),
       ]),
       const SizedBox(height: 8),
       Text('${node.category} · ${node.timestamp.day}/${node.timestamp.month}/${node.timestamp.year}', style: TextStyle(color: Theme.of(context).colorScheme.onSurfaceVariant, fontSize: 12)),

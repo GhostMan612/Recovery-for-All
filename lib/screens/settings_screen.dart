@@ -1722,6 +1722,7 @@ class SettingsScreenState extends ConsumerState<SettingsScreen> {
                                 child: CircularProgressIndicator(strokeWidth: 2))
                             : _ggufDownloaded.contains(model.id)
                                 ? IconButton(
+                                    tooltip: 'Delete model',
                                     icon: Icon(Icons.delete_outline,
                                         color: Theme.of(context).colorScheme.error, size: 20),
                                     onPressed: () async {
@@ -1784,6 +1785,7 @@ class SettingsScreenState extends ConsumerState<SettingsScreen> {
                                     },
                                   )
                                 : IconButton(
+                                    tooltip: 'Download model',
                                     icon: Icon(Icons.download,
                                         color: Theme.of(context).colorScheme.primary, size: 20),
                                     onPressed: () => _downloadGgufModel(model),

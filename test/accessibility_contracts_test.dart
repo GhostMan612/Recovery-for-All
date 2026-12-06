@@ -24,6 +24,7 @@
 // an accessibility service would, and it is what caught the double-announcement
 // defect below. See `_allNodes` for which owner to read and why.
 
+import 'dart:async';
 import 'dart:convert';
 import 'dart:typed_data';
 import 'dart:ui' show Tristate;
@@ -39,19 +40,30 @@ import 'package:flutter_secure_storage_platform_interface/flutter_secure_storage
 import 'package:flutter_test/flutter_test.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
+import 'package:recovery_for_all/core/dashboard_providers.dart';
+import 'package:recovery_for_all/core/motion/app_motion.dart';
 import 'package:recovery_for_all/core/privacy/privacy_capability.dart';
 import 'package:recovery_for_all/core/providers.dart' show databaseProvider;
 import 'package:recovery_for_all/core/theme/app_colors.dart';
 import 'package:recovery_for_all/database/recovery_database.dart';
 import 'package:recovery_for_all/screens/avatar_dresser_screen.dart';
+import 'package:recovery_for_all/screens/chatbot_screen.dart';
 import 'package:recovery_for_all/screens/community_feed_screen.dart';
+import 'package:recovery_for_all/screens/constellation_screen.dart';
+import 'package:recovery_for_all/screens/coping_tool_screen.dart';
 import 'package:recovery_for_all/screens/daily_reflection_screen.dart';
+import 'package:recovery_for_all/screens/dashboard_screen.dart';
+import 'package:recovery_for_all/screens/fellowship_sync_screen.dart';
 import 'package:recovery_for_all/screens/literature_library_screen.dart';
 import 'package:recovery_for_all/screens/pet_trials_screen.dart';
+import 'package:recovery_for_all/screens/settings_screen.dart';
 import 'package:recovery_for_all/screens/sobriety_counter_screen.dart';
 import 'package:recovery_for_all/services/community_feed_service.dart';
+import 'package:recovery_for_all/services/companion_guide_service.dart';
 import 'package:recovery_for_all/services/journal_crypto_service.dart';
 import 'package:recovery_for_all/services/recovery_pet_service.dart';
+import 'package:recovery_for_all/widgets/avatar_visual_layer.dart';
+import 'package:recovery_for_all/widgets/companion_guide_overlay.dart';
 import 'package:recovery_for_all/widgets/dashboard_cards.dart';
 import 'package:recovery_for_all/widgets/dashboard_sections.dart';
 import 'package:recovery_for_all/widgets/skill_tree_modal.dart';
@@ -116,6 +128,27 @@ SemanticsNode _nodeWithLabel(WidgetTester tester, String label) {
           '${_allNodes(tester).map((n) => n.label).toList()}');
   return hits.single;
 }
+
+/// The single node whose [SemanticsData.tooltip] is exactly [tooltip].
+///
+/// IconButtons carry an EMPTY label — their tooltip does not surface as a
+/// label (see the library-links group) — so the accessible name lives in
+/// the tooltip property, where the Tooltip widget puts it
+/// (`SemanticsData.tooltip`, not `label`). A tooltip of '' is the default,
+/// so an exact match against a non-empty message is unambiguous.
+SemanticsNode _nodeWithTooltip(WidgetTester tester, String tooltip) {
+  final hits = _allNodes(tester)
+      .where((n) => n.getSemanticsData().tooltip == tooltip)
+      .toList();
+  expect(hits, hasLength(1),
+      reason: 'expected exactly one node with tooltip "$tooltip"; '
+          'tooltips were: ${_allNodes(tester).map((n) => n.getSemanticsData().tooltip).where((t) => t.isNotEmpty).toList()}');
+  return hits.single;
+}
+
+/// Whether any node in the tree carries [tooltip] as its semantics tooltip.
+bool _hasTooltip(WidgetTester tester, String tooltip) =>
+    _allNodes(tester).any((n) => n.getSemanticsData().tooltip == tooltip);
 
 /// Runs [body] with semantics enabled, disposing the handle deterministically.
 ///
@@ -826,6 +859,492 @@ void main() {
       });
     });
   });
+
+  // RT-B1 + RT-D1 widget half: the 9 icon-only controls that shipped with
+  // neither a tooltip nor a semantic label. Each test pumps the real screen
+  // and asserts the tooltip lands in SemanticsData.tooltip — the property
+  // the Tooltip widget writes — not in the (empty) label. Removing any one
+  // tooltip turns its test red: the control would be an unnamed "button"
+  // to TalkBack again.
+  group('icon-only controls carry an accessible tooltip (RT-B1/RT-D1)', () {
+    testWidgets('coping tool AppBar back announces Back', (tester) async {
+      TestWidgetsFlutterBinding.ensureInitialized();
+      final db = RecoveryDatabase.forTesting(NativeDatabase.memory());
+      try {
+        await _withSemantics(tester, () async {
+          await tester.pumpWidget(
+              MaterialApp(home: CopingToolScreen(database: db)));
+          await tester.pump(const Duration(milliseconds: 100));
+
+          final node = _nodeWithTooltip(tester, 'Back');
+          expect(node.flagsCollection.isButton, isTrue);
+          expect(node.getSemanticsData().hasAction(SemanticsAction.tap),
+              isTrue);
+        });
+      } finally {
+        await db.close();
+      }
+    });
+
+    testWidgets('daily reflection AppBar back announces Back', (tester) async {
+      TestWidgetsFlutterBinding.ensureInitialized();
+      FlutterSecureStoragePlatform.instance =
+          TestFlutterSecureStoragePlatform({});
+      JournalCryptoService.lockSession();
+      final masterKey =
+          Uint8List.fromList(List<int>.generate(32, (i) => i + 10));
+      const storage = FlutterSecureStorage();
+      await storage.write(
+          key: 'journal_master_key_v1', value: base64Encode(masterKey));
+      final db = RecoveryDatabase.forTesting(NativeDatabase.memory());
+      try {
+        await _withSemantics(tester, () async {
+          await tester.pumpWidget(MaterialApp(
+            theme: AppColors.themeDataFor(
+                const ThemePreference(), Brightness.dark),
+            home: DailyReflectionScreen(database: db),
+          ));
+          await _pumpUntil(
+              tester, () => find.text('Okay').evaluate().isNotEmpty);
+
+          final node = _nodeWithTooltip(tester, 'Back');
+          expect(node.flagsCollection.isButton, isTrue);
+          expect(node.getSemanticsData().hasAction(SemanticsAction.tap),
+              isTrue);
+        });
+      } finally {
+        JournalCryptoService.lockSession();
+        await db.close();
+      }
+    });
+
+    testWidgets('chatbot send FAB announces Send message', (tester) async {
+      TestWidgetsFlutterBinding.ensureInitialized();
+      // The offline-AI prompt replaces the input row (and its FAB) once
+      // the tier check lands; dismissing it in prefs keeps the FAB in
+      // the tree so this test asserts the tooltip, not the prompt.
+      SharedPreferences.setMockInitialValues({
+        'gguf_download_dismissed_v1': true,
+      });
+      FlutterSecureStoragePlatform.instance =
+          TestFlutterSecureStoragePlatform({});
+      JournalCryptoService.lockSession();
+      JournalCryptoService.initLifecycleObserver();
+      final masterKey =
+          Uint8List.fromList(List<int>.generate(32, (i) => i * 2 + 1));
+      const storage = FlutterSecureStorage();
+      await storage.write(
+          key: 'journal_master_key_v1', value: base64Encode(masterKey));
+      final db = RecoveryDatabase.forTesting(NativeDatabase.memory());
+      final previousDb = RecoveryPetService.database;
+      RecoveryPetService.bindDatabase(db);
+      try {
+        await _withSemantics(tester, () async {
+          await tester.pumpWidget(
+              MaterialApp(home: ChatbotScreen(database: db)));
+          await tester.pump(const Duration(milliseconds: 100));
+
+          // The name is announced: the tooltip lives on the Tooltip
+          // wrapper node. It is NOT the button node — a FAB's tooltip
+          // wrapper carries no button flag, so button-ness is proven
+          // on the widget instead: the tooltip must belong to exactly
+          // one enabled FloatingActionButton (the FAB wraps its
+          // Tooltip, so the button is the tooltip's ANCESTOR).
+          _nodeWithTooltip(tester, 'Send message');
+          final fab = find.ancestor(
+            of: find.byTooltip('Send message'),
+            matching: find.byType(FloatingActionButton),
+          );
+          expect(fab, findsOneWidget);
+          expect(tester.widget<FloatingActionButton>(fab).onPressed,
+              isNotNull);
+        });
+      } finally {
+        JournalCryptoService.lockSession();
+        JournalCryptoService.disposeLifecycleObserver();
+        RecoveryPetService.bindDatabase(previousDb);
+        await db.close();
+      }
+    });
+
+    testWidgets('settings model rows announce Download and Delete model',
+        (tester) async {
+      TestWidgetsFlutterBinding.ensureInitialized();
+      SharedPreferences.setMockInitialValues({
+        'gguf_enabled_v1': true,
+        // GgufModelService._keyDownloadedModels ('gguf_downloaded_v1'):
+        // registering Gemma as downloaded renders its Delete button while
+        // the other catalog rows render Download.
+        'gguf_downloaded_v1': '["gemma3_270m"]',
+      });
+      FlutterSecureStoragePlatform.instance =
+          TestFlutterSecureStoragePlatform({});
+      final db = RecoveryDatabase.forTesting(NativeDatabase.memory());
+      try {
+        await _withSemantics(tester, () async {
+          await tester.pumpWidget(ProviderScope(
+            overrides: [databaseProvider.overrideWithValue(db)],
+            child: MaterialApp(home: SettingsScreen(database: db)),
+          ));
+          await _pumpUntil(tester,
+              () => find.text('Gemma 3 270M').evaluate().isNotEmpty);
+
+          // One row per catalog model, so neither message is unique: assert
+          // presence in the tree, not a count.
+          expect(_hasTooltip(tester, 'Delete model'), isTrue,
+              reason: 'the downloaded Gemma row must name its delete action');
+          expect(_hasTooltip(tester, 'Download model'), isTrue,
+              reason: 'the not-downloaded rows must name their download action');
+          expect(find.byTooltip('Delete model'), findsOneWidget);
+          expect(find.byTooltip('Download model'), findsWidgets);
+        });
+      } finally {
+        await db.close();
+      }
+    });
+
+    testWidgets('moderation queue close announces Close', (tester) async {
+      TestWidgetsFlutterBinding.ensureInitialized();
+      SharedPreferences.setMockInitialValues({});
+      PrivacyCapabilityService.resetForTesting();
+      CommunityFeedService.resetTestingOverrides();
+      CommunityFeedService.claimResolverForTesting =
+          () async => {'moderator': true};
+      final db = RecoveryDatabase.forTesting(
+          NativeDatabase.memory() as QueryExecutor);
+      final feed = CommunityFeedService(db);
+      try {
+        await _withSemantics(tester, () async {
+          await tester.pumpWidget(ProviderScope(
+            child: MaterialApp(
+              theme: ThemeData.dark(),
+              home: CommunityFeedScreen(database: db, feedService: feed),
+            ),
+          ));
+          await _pumpUntil(tester,
+              () => find.byTooltip('Moderation queue').evaluate().isNotEmpty);
+
+          await tester.tap(find.byTooltip('Moderation queue'));
+          await _pumpUntil(tester,
+              () => find.text('Moderation queue').evaluate().isNotEmpty);
+          // The dialog's semantics assemble one frame after its widgets
+          // first appear; without this the tree still holds no tooltips.
+          await tester.pump(const Duration(milliseconds: 100));
+
+          final node = _nodeWithTooltip(tester, 'Close');
+          expect(node.flagsCollection.isButton, isTrue);
+          expect(node.getSemanticsData().hasAction(SemanticsAction.tap),
+              isTrue);
+        });
+      } finally {
+        CommunityFeedService.claimResolverForTesting = null;
+        feed.dispose();
+        try {
+          await db.close();
+        } catch (_) {}
+        CommunityFeedService.resetTestingOverrides();
+        PrivacyCapabilityService.resetForTesting();
+      }
+    });
+
+    testWidgets('dashboard mood sheet announces each mood', (tester) async {
+      final shell = await _pumpDashboardShell(tester);
+      try {
+        await _withSemantics(tester, () async {
+          // Open the pet check-in sheet from the pet card.
+          final checkIn = find.descendant(
+            of: find.byType(CompanionSection),
+            matching: find.widgetWithText(OutlinedButton, 'Check in'),
+          );
+          await tester.ensureVisible(checkIn);
+          await tester.tap(checkIn);
+          await _pumpUntil(tester,
+              () => find.text('How are you feeling?').evaluate().isNotEmpty);
+          // The sheet is a new route: its semantics assemble one frame
+          // after its widgets first appear.
+          await tester.pump(const Duration(milliseconds: 100));
+
+          for (final mood in const ['Great', 'Okay', 'Struggling']) {
+            final node = _nodeWithTooltip(tester, mood);
+            expect(node.flagsCollection.isButton, isTrue,
+                reason: 'the $mood mood button must announce as a button');
+            expect(node.getSemanticsData().hasAction(SemanticsAction.tap),
+                isTrue);
+          }
+        });
+        // Close the sheet route before unmounting the shell: leaving a
+        // modal route open when the next test starts has hung the run
+        // (the test after the mood test stalls with both processes idle).
+        Navigator.of(tester.element(find.text('How are you feeling?')))
+            .pop();
+        await tester.pump(const Duration(milliseconds: 100));
+        await tester.pump(const Duration(milliseconds: 100));
+      } finally {
+        await _disposeDashboardShell(tester, shell.db, shell.previousDb);
+      }
+    });
+
+    testWidgets('guide overlay close announces Close', (tester) async {
+      // The overlay is pumped standalone, not inside the dashboard shell:
+      // the shell's second pump in this file stalls the run (the dashboard
+      // holds live streams the shell dispose cannot always release), and
+      // this test only needs the overlay's own Close control. The overlay
+      // loads its pet through RecoveryPetService, so the database is still
+      // bound, but no dashboard provider or section is built.
+      //
+      // The expanded panel is 1px taller than the 800x600 default
+      // viewport allows, which fails the test on a RenderFlex overflow
+      // that has nothing to do with the tooltip. Give it a phone-tall
+      // viewport for this test only.
+      tester.view.physicalSize = const Size(800, 650);
+      tester.view.devicePixelRatio = 1.0;
+      TestWidgetsFlutterBinding.ensureInitialized();
+      SharedPreferences.setMockInitialValues({});
+      FlutterSecureStoragePlatform.instance =
+          TestFlutterSecureStoragePlatform({});
+      AppMotion.debugReset();
+      CompanionGuideService.instance.debugReset();
+      final db = RecoveryDatabase.forTesting(NativeDatabase.memory());
+      final previousDb = RecoveryPetService.database;
+      RecoveryPetService.bindDatabase(db);
+      try {
+        await tester.pumpWidget(MaterialApp(
+          theme:
+              AppColors.themeDataFor(const ThemePreference(), Brightness.light),
+          home: Scaffold(
+            body: CompanionGuideOverlay(
+              guideService: CompanionGuideService.instance,
+            ),
+          ),
+        ));
+        for (var i = 0; i < 6; i++) {
+          await tester.pump(const Duration(milliseconds: 100));
+        }
+        await _withSemantics(tester, () async {
+          final bubble = find.descendant(
+            of: find.byType(CompanionGuideOverlay),
+            matching: find.byType(AvatarVisualLayer),
+          );
+          expect(bubble, findsOneWidget,
+              reason: 'the welcome tutorial must be eligible, so the bubble '
+                  'paints');
+          expect(_hasTooltip(tester, 'Close'), isFalse,
+              reason: 'collapsed, the overlay has no Close control yet');
+
+          await tester.tap(bubble);
+          for (var i = 0; i < 6; i++) {
+            await tester.pump(const Duration(milliseconds: 100));
+          }
+
+          final node = _nodeWithTooltip(tester, 'Close');
+          expect(node.flagsCollection.isButton, isTrue);
+          expect(node.getSemanticsData().hasAction(SemanticsAction.tap),
+              isTrue);
+        });
+      } finally {
+        await tester.pumpWidget(const SizedBox.shrink());
+        await tester.pump();
+        AppMotion.debugReset();
+        CompanionGuideService.instance.debugReset();
+        RecoveryPetService.bindDatabase(previousDb);
+        // Do not await db.close(): the close can wait forever when a live
+        // stream still holds the database (seen in this file's full runs,
+        // where the test stalls with both processes idle), and this is an
+        // in-memory test database the process discards anyway. Fire it
+        // and swallow errors so teardown can never hang the run.
+        unawaited(db.close().catchError((_) {}));
+        tester.view.reset();
+      }
+    });
+
+    testWidgets('constellation focused-star panel close announces Close',
+        (tester) async {
+      TestWidgetsFlutterBinding.ensureInitialized();
+      SharedPreferences.setMockInitialValues({});
+      final db = RecoveryDatabase.forTesting(NativeDatabase.memory());
+      try {
+        await db.addConstellationPoint(ConstellationPoint(
+          id: 'p1',
+          title: 'First step',
+          category: 'milestone',
+          timestamp: 1,
+          positionX: 0,
+          positionY: 0,
+        ));
+        await _withSemantics(tester, () async {
+          await tester.pumpWidget(MaterialApp(
+            theme: AppColors.themeDataFor(
+                const ThemePreference(), Brightness.dark),
+            home: ConstellationScreen(database: db),
+          ));
+          await _pumpUntil(
+              tester, () => find.text('Add Star').evaluate().isNotEmpty);
+          for (var i = 0; i < 6; i++) {
+            await tester.pump(const Duration(milliseconds: 100));
+          }
+
+          // The stars are painted, not widgets, so there is no finder for
+          // one: sweep the canvas until a tap lands on a star and the focus
+          // panel opens. The slider, the 3D toggle and the FAB are skipped
+          // by rect so a sweep tap cannot retune the zoom or leave 2D.
+          final noTap = <Rect>[
+            if (find.byType(Slider).evaluate().isNotEmpty)
+              tester.getRect(find.byType(Slider)),
+            if (find.byType(FloatingActionButton).evaluate().isNotEmpty)
+              tester.getRect(find.byType(FloatingActionButton)),
+          ];
+          var focused = false;
+          for (var y = 160; y <= 560 && !focused; y += 40) {
+            for (var x = 40; x <= 760 && !focused; x += 40) {
+              final point = Offset(x.toDouble(), y.toDouble());
+              if (noTap.any((r) => r.inflate(8).contains(point))) continue;
+              await tester.tapAt(point);
+              await tester.pump(const Duration(milliseconds: 50));
+              if (find.text('Details').evaluate().isNotEmpty) {
+                focused = true;
+              }
+            }
+          }
+          expect(focused, isTrue,
+              reason: 'the tap sweep must land on a star and open the '
+                  'focus panel');
+          // A star tap ALSO fires onStarTap -> showModalBottomSheet, so the
+          // panel opens underneath a modal sheet whose semantics hide the
+          // screen below it. Dismiss the sheet first (the sheet's text is
+          // the proof it opened), then let the panel's 500ms focus
+          // animation finish and its semantics assemble before asserting.
+          expect(find.textContaining('This star is part of'), findsOneWidget,
+              reason: 'tapping a star opens the star-details sheet');
+          Navigator.of(tester.element(find.byType(ConstellationScreen)))
+              .pop();
+          await tester.pump(const Duration(milliseconds: 100));
+          for (var i = 0; i < 6; i++) {
+            await tester.pump(const Duration(milliseconds: 100));
+          }
+          final node = _nodeWithTooltip(tester, 'Close');
+          expect(node.flagsCollection.isButton, isTrue);
+          expect(node.getSemanticsData().hasAction(SemanticsAction.tap),
+              isTrue);
+        });
+      } finally {
+        await db.close();
+      }
+    });
+
+    testWidgets('fellowship handshake stage is announced live (RT-B3)',
+        (tester) async {
+      TestWidgetsFlutterBinding.ensureInitialized();
+      FlutterSecureStoragePlatform.instance =
+          TestFlutterSecureStoragePlatform({});
+      SharedPreferences.setMockInitialValues({});
+      final db = RecoveryDatabase.forTesting(NativeDatabase.memory());
+      try {
+        await _withSemantics(tester, () async {
+          await tester.pumpWidget(MaterialApp(
+            theme: AppColors.themeDataFor(
+                const ThemePreference(), Brightness.dark),
+            home: FellowshipSyncScreen(database: db),
+          ));
+          // initState starts the exchange: idle -> offering. The
+          // instruction text changes with the stage, and the live region
+          // must carry the NEW text — that is the announcement.
+          await _pumpUntil(tester,
+              () => find.textContaining('Step 1 of 3').evaluate().isNotEmpty);
+          // Let the new instruction text reach the semantics tree.
+          await tester.pump(const Duration(milliseconds: 100));
+
+          final live = _allNodes(tester).where((n) =>
+              n.flagsCollection.isLiveRegion &&
+              n.label.contains('Step 1 of 3')).toList();
+          expect(live, hasLength(1),
+              reason: 'exactly one live-region node must carry the '
+                  'offering instruction; live-region labels were: '
+                  '${_allNodes(tester).where((n) => n.flagsCollection.isLiveRegion).map((n) => n.label).toList()}');
+        });
+      } finally {
+        await db.close();
+      }
+    });
+  });
+}
+
+/// Mirrors test/companion_guide_overlay_test.dart exactly: the real
+/// DashboardScreen's data provider pinned to a canned ready state, so the
+/// shell renders without a live Drift watch stream (which wedged CI
+/// teardown twice). Returns the database plus the previously bound one so
+/// the caller can restore it in [_disposeDashboardShell].
+class _StaticDashboardDataNotifier extends DashboardDataNotifier {
+  final RecoveryPet _pet;
+
+  _StaticDashboardDataNotifier(this._pet);
+
+  @override
+  DashboardDataState build() => DashboardDataState(pet: _pet, loading: false);
+
+  @override
+  Future<void> refreshPet() async {}
+
+  @override
+  Future<void> refreshProfile() async {}
+
+  @override
+  Future<void> setPet(RecoveryPet pet) async {}
+
+  @override
+  Future<void> setRaid(ActiveRaid raid) async {}
+}
+
+Future<({RecoveryDatabase db, RecoveryDatabase? previousDb})>
+    _pumpDashboardShell(WidgetTester tester) async {
+  TestWidgetsFlutterBinding.ensureInitialized();
+  final db = RecoveryDatabase.forTesting(NativeDatabase.memory());
+  final previousDb = RecoveryPetService.database;
+  RecoveryPetService.bindDatabase(db);
+  SharedPreferences.setMockInitialValues({});
+  FlutterSecureStoragePlatform.instance =
+      TestFlutterSecureStoragePlatform({});
+  AppMotion.debugReset();
+  CompanionGuideService.instance.debugReset();
+  await tester.pumpWidget(
+    ProviderScope(
+      overrides: [
+        databaseProvider.overrideWithValue(db),
+        dashboardDataProvider
+            .overrideWith(() => _StaticDashboardDataNotifier(_pet())),
+      ],
+      child: MaterialApp(
+        theme:
+            AppColors.themeDataFor(const ThemePreference(), Brightness.light),
+        home: DashboardScreen(database: db),
+      ),
+    ),
+  );
+  // Bounded pumps, NOT pumpAndSettle: the overlay's aura/bob tickers (and
+  // the Companion tab's Lottie loop) never settle.
+  for (var i = 0; i < 6; i++) {
+    await tester.pump(const Duration(milliseconds: 100));
+  }
+  return (db: db, previousDb: previousDb);
+}
+
+/// Unmounts the shell and only then closes the database, at the end of
+/// each test body. Same order as dashboard_navigation_test.dart:
+/// unmounting first cancels every provider subscription the shell held.
+Future<void> _disposeDashboardShell(WidgetTester tester,
+    RecoveryDatabase db, RecoveryDatabase? previousDb) async {
+  await tester.pumpWidget(const SizedBox.shrink());
+  await tester.pump();
+  // Let any route disposal the unmount triggered (the mood sheet, the
+  // guide overlay's tickers) finish before the database is closed.
+  for (var i = 0; i < 3; i++) {
+    await tester.pump(const Duration(milliseconds: 100));
+  }
+  AppMotion.debugReset();
+  CompanionGuideService.instance.debugReset();
+  RecoveryPetService.bindDatabase(previousDb);
+  try {
+    await db.close();
+  } catch (_) {}
 }
 
 /// Mirrors test/dashboard_sections_test.dart exactly, which is already proven

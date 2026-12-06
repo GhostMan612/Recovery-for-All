@@ -1051,6 +1051,7 @@ class _ModerationQueueDialog extends StatelessWidget {
                             fontWeight: FontWeight.bold)),
                   ),
                   IconButton(
+                    tooltip: 'Close',
                     icon: Icon(Icons.close,
                         color: Theme.of(context)
                             .colorScheme

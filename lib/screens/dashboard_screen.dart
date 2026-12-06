@@ -301,6 +301,7 @@ bool _showFirstRunTutorial = false;
     return Column(
       children: [
         IconButton(
+          tooltip: label,
           icon: Icon(icon, color: color, size: 40),
           onPressed: () => Navigator.pop(context, label),
         ),

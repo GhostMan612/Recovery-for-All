@@ -344,6 +344,7 @@ class _DailyReflectionScreenState extends State<DailyReflectionScreen> with Widg
           style: TextStyle(color: Theme.of(context).colorScheme.onSurface, fontWeight: FontWeight.bold),
         ),
         leading: IconButton(
+          tooltip: 'Back',
           icon: Icon(Icons.arrow_back, color: Theme.of(context).colorScheme.onSurface),
           onPressed: () => Navigator.pop(context),
         ),

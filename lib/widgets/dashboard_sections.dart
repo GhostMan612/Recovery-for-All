@@ -440,7 +440,7 @@ class CompanionSection extends StatelessWidget {
       // A duplicated announcement is a far smaller problem than an
       // unreachable daily-care action, so the trade goes this way on purpose.
       onTap: onTap,
-      child: GestureDetector(
+      child: InkWell(
         onTap: onTap,
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.stretch,

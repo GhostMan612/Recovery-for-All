@@ -163,12 +163,13 @@ class _GratitudeEntryScreenState extends State<GratitudeEntryScreen> {
                 runSpacing: 8,
                 children: _moods.map((mood) {
                   final isSelected = _selectedMood == mood.rating;
-                  return GestureDetector(
+                  return InkWell(
                     onTap: () {
                       setState(() {
                         _selectedMood = mood.rating;
                       });
                     },
+                    borderRadius: BorderRadius.circular(16),
                     child: Container(
                       padding: const EdgeInsets.all(12),
                       decoration: BoxDecoration(

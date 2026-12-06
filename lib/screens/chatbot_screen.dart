@@ -765,6 +765,7 @@ $text
                     ),
                     const SizedBox(width: 8),
                     FloatingActionButton(
+                      tooltip: 'Send message',
                       onPressed: _isLoading ? null : _sendMessage,
                       backgroundColor: Theme.of(context).colorScheme.primary,
                       foregroundColor: Theme.of(context).colorScheme.onPrimary,

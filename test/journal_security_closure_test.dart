@@ -169,7 +169,7 @@ void main() {
       await tester.enterText(inputField, 'I want to hurt myself');
       await tester.pump(const Duration(milliseconds: 50));
 
-      final sendButton = find.byIcon(Icons.send);
+      final sendButton = find.byTooltip('Send message');
       await tester.tap(sendButton);
 
       // SOS interface must still be presented immediately!
