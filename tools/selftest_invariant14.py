@@ -19,6 +19,13 @@ which is precisely why it needs a gate rather than a code review.
 Each case below mutates the real file's text and asserts the rule fires. The
 negative controls matter as much as the positives: a rule that flags everything
 would pass every "should fail" case above while being useless.
+
+PB-m2 (Dec 2026) widened the rule in two places: the release detection must
+also cover the variant-agnostic lifecycle tasks (`assemble`, `bundle`,
+`build` — they build every variant, release included, so a bare
+`gradle :app:bundle` used to skip the throw), and the debug fallback must be
+assigned only inside `if (!RELEASE_VARIANT_REQUESTED)`, never as the plain
+else of the keystore check. Both are pinned by cases below.
 """
 import io
 import sys
@@ -50,10 +57,10 @@ case(
     REAL.replace(
         """            if (!keystorePresent) {
                 if (RELEASE_VARIANT_REQUESTED) {
-                    throw GradleException(""",
+                    throw GradleException(missingKeystoreMessage)""",
         """            if (!keystorePresent) {
                 if (false) {
-                    throw GradleException(""",
+                    throw GradleException(missingKeystoreMessage)""",
     ),
     True,
 )
@@ -69,8 +76,41 @@ case(
 case(
     "release detection removed",
     REAL.replace(
-        "gradle.startParameter.taskNames.any { it.contains(\"release\", ignoreCase = true) }",
+        """    gradle.startParameter.taskNames.any {
+        it.contains("release", ignoreCase = true) ||
+            it.substringAfterLast(":").lowercase() in setOf("assemble", "bundle", "build")
+    }""",
         "true",
+    ),
+    True,
+)
+
+# --- PB-m2: bare lifecycle tasks no longer count as release -----------------
+# A bare `gradle :app:bundle` builds the release bundle too. If the
+# variant-agnostic arm is dropped, that invocation skips the throw again.
+case(
+    "bare assemble/bundle no longer counts as release",
+    REAL.replace(
+        """    gradle.startParameter.taskNames.any {
+        it.contains("release", ignoreCase = true) ||
+            it.substringAfterLast(":").lowercase() in setOf("assemble", "bundle", "build")
+    }""",
+        """    gradle.startParameter.taskNames.any {
+        it.contains("release", ignoreCase = true)
+    }""",
+    ),
+    True,
+)
+
+# --- PB-m2: debug fallback unconditional again ------------------------------
+# The fallback must be assigned only inside `if (!RELEASE_VARIANT_REQUESTED)`.
+# Reverting it to the plain else of the keystore check is the original bug
+# in its new clothes: any invocation the detection misses lands on debug.
+case(
+    "debug fallback unconditional again",
+    REAL.replace(
+        "else if (!RELEASE_VARIANT_REQUESTED) signingConfigs.getByName(\"debug\")",
+        "else signingConfigs.getByName(\"debug\")",
     ),
     True,
 )

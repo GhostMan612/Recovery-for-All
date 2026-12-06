@@ -21,8 +21,17 @@ val atlasVersion = providers.gradleProperty("atlasVersion").get()
 // task names rather than assumed, so a debug build is never blocked by an
 // absent keystore (release keys are gitignored, so a fresh clone legitimately
 // has none and must still be able to build debug).
+//
+// Variant-agnostic lifecycle tasks (assemble, bundle, build) build EVERY
+// variant, release included, so they count as release-requested too: a bare
+// `gradle :app:bundle` with no keystore used to skip the throw (no "release"
+// in the task name) and land on the debug signingConfig — the exact
+// silent-debug-signing trap this guard exists to kill (PB-m2).
 val RELEASE_VARIANT_REQUESTED: Boolean =
-    gradle.startParameter.taskNames.any { it.contains("release", ignoreCase = true) }
+    gradle.startParameter.taskNames.any {
+        it.contains("release", ignoreCase = true) ||
+            it.substringAfterLast(":").lowercase() in setOf("assemble", "bundle", "build")
+    }
 
 // Captured here because the buildTypes/buildType lambdas have their own
 // receivers; relying on `logger` resolving through that chain is exactly the
@@ -92,31 +101,41 @@ android {
             // builds cleanly, `jarsigner -verify` reports `jar verified.`, and
             // the resulting Play upload fails with an opaque signature error.
             // Every step between the mistake and finding out is green. So the
-            // fallback is kept for debug builds (where it is correct and
-            // unreachable) and made FATAL for a release build, where it is
-            // never what anyone meant.
+            // fallback is kept for debug builds (where it is correct) and made
+            // FATAL for a release build, where it is never what anyone meant.
             val keystorePresent = releaseSig.storeFile?.exists() == true
             val keystorePath = releaseSig.storeFile?.path
                 ?: "(storeFile unset — android/key.properties missing or has no storeFile)"
+            // Shared by both fail-closed sites below so the message cannot
+            // drift between them.
+            val missingKeystoreMessage = "REFUSING TO SIGN A RELEASE WITH THE DEBUG KEY.\n" +
+                "  android/key.properties points at a keystore that does not exist:\n" +
+                "  $keystorePath\n" +
+                "  The upload key (upload-keystore.jks) is gitignored and never committed.\n" +
+                "  Restore it to the repo root, fix storeFile in key.properties, or build\n" +
+                "  a debug APK instead. Not negotiable — a debug-signed release looks\n" +
+                "  exactly like a good one until Play rejects it.\n" +
+                "  See AGENTS.md §5 Build Boundary."
             if (!keystorePresent) {
                 if (RELEASE_VARIANT_REQUESTED) {
-                    throw GradleException(
-                        "REFUSING TO SIGN A RELEASE WITH THE DEBUG KEY.\n" +
-                        "  android/key.properties points at a keystore that does not exist:\n" +
-                        "  $keystorePath\n" +
-                        "  The upload key (upload-keystore.jks) is gitignored and never committed.\n" +
-                        "  Restore it to the repo root, fix storeFile in key.properties, or build\n" +
-                        "  a debug APK instead. Not negotiable — a debug-signed release looks\n" +
-                        "  exactly like a good one until Play rejects it.\n" +
-                        "  See AGENTS.md §5 Build Boundary."
-                    )
+                    throw GradleException(missingKeystoreMessage)
                 }
                 gradleLogger.warn(
                     "Release keystore not found ($keystorePath). Debug builds are unaffected; " +
                         "a RELEASE build would now fail rather than be debug-signed."
                 )
             }
-            signingConfig = if (keystorePresent) releaseSig else signingConfigs.getByName("debug")
+            // The debug fallback is legal ONLY for a non-release invocation:
+            // a fresh clone has no keystore and must still build debug. It is
+            // assigned inside `if (!RELEASE_VARIANT_REQUESTED)` — never as
+            // the plain else of the keystore check — so no invocation that
+            // produces a release artifact can reach it (PB-m2). The final
+            // else is unreachable in practice (the throw above fires first);
+            // it exists so the assignment itself is fail-closed rather than
+            // name-shaped.
+            signingConfig = if (keystorePresent) releaseSig
+                else if (!RELEASE_VARIANT_REQUESTED) signingConfigs.getByName("debug")
+                else throw GradleException(missingKeystoreMessage)
             isMinifyEnabled = true
             proguardFiles(getDefaultProguardFile("proguard-android-optimize.txt"), "proguard-rules.pro")
         }

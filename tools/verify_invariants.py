@@ -1487,6 +1487,31 @@ def check_release_signing(gradle_src):
                 "GradleException (invariant 14): expected the guarded branch "
                 "in android/app/build.gradle.kts to throw a GradleException."
             )
+    # PB-m2: variant-agnostic lifecycle tasks (assemble/bundle/build) build
+    # every variant, release included, so they must count as
+    # release-requested. A bare `gradle :app:bundle` with no keystore used to
+    # skip the throw because no task name contained "release".
+    if 'in setOf("assemble", "bundle", "build")' not in flat:
+        out.append(
+            "RELEASE DETECTION NO LONGER COVERS BARE LIFECYCLE TASKS "
+            "(invariant 14, PB-m2): RELEASE_VARIANT_REQUESTED must treat "
+            "`assemble`, `bundle` and `build` as release-requested — those "
+            "tasks build every variant, release included. Without that arm a "
+            "bare `gradle :app:bundle` with no keystore skips the throw and "
+            "debug-signs the release artifact."
+        )
+    # PB-m2: the debug fallback must be assigned only inside
+    # `if (!RELEASE_VARIANT_REQUESTED)`, never as the plain else of the
+    # keystore check — otherwise any invocation the detection misses lands
+    # on the debug key.
+    if "else if (!RELEASE_VARIANT_REQUESTED)" not in flat:
+        out.append(
+            "DEBUG FALLBACK IS NO LONGER GATED ON NON-RELEASE (invariant 14, "
+            "PB-m2): the release buildType must assign the debug "
+            "signingConfig only inside `if (!RELEASE_VARIANT_REQUESTED)`. An "
+            "unconditional `else debug` lets any invocation the release "
+            "detection misses silently debug-sign a release artifact."
+        )
     return out
 
 
