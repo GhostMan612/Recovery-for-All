@@ -69,6 +69,7 @@ class _CopingToolScreenState extends State<CopingToolScreen> {
         elevation: 0,
         title: Text('Urge Coping Tools', style: TextStyle(color: Theme.of(context).colorScheme.onSurface, fontWeight: FontWeight.bold)),
         leading: IconButton(
+          tooltip: 'Back',
           icon: Icon(Icons.arrow_back, color: Theme.of(context).colorScheme.onSurface),
           onPressed: () => Navigator.pop(context),
         ),
@@ -95,8 +96,9 @@ class _CopingToolScreenState extends State<CopingToolScreen> {
             itemCount: _copingTools.length,
             itemBuilder: (context, index) {
               final tool = _copingTools[index];
-              return GestureDetector(
+              return InkWell(
                 onTap: () => setState(() => _selectedToolIndex = index),
+                borderRadius: BorderRadius.circular(12),
                 child: Container(
                   margin: const EdgeInsets.only(bottom: 12),
                   padding: const EdgeInsets.all(16),

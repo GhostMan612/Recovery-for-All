@@ -97,8 +97,9 @@ class _NativeResourcesGridState extends State<NativeResourcesGrid> {
       itemBuilder: (context, index) {
         final resource = _resources[index];
         final distance = _calculateDistance(resource.latitude, resource.longitude);
-        return GestureDetector(
+        return InkWell(
           onTap: widget.onResourceTap,
+          borderRadius: BorderRadius.circular(16),
           child: Container(
             margin: const EdgeInsets.only(bottom: 16.0),
             padding: const EdgeInsets.all(16.0),
