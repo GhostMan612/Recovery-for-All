@@ -47,6 +47,7 @@ import 'package:recovery_for_all/database/recovery_database.dart';
 import 'package:recovery_for_all/screens/chatbot_screen.dart';
 import 'package:recovery_for_all/screens/settings_screen.dart';
 import 'package:recovery_for_all/services/gguf_model_service.dart';
+import 'package:recovery_for_all/services/heavy_op_guard.dart';
 import 'package:recovery_for_all/services/recovery_pet_service.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
@@ -235,6 +236,12 @@ void main() {
     unawaited(chunks.close());
     await db.close();
     if (tempDir.existsSync()) tempDir.deleteSync(recursive: true);
+    // X-M2: the widget tests deliberately orphan their download (see the
+    // file header — the transfer is left awaiting a chunk the fake never
+    // sends, and its completion I/O stalls in the fake-async zone), so it
+    // never releases the shared guard slot on its own. Drop the slot here
+    // or the next test's download is refused as "already in progress".
+    HeavyOpGuard.shared.resetForTesting();
   });
 
   Future<void> pumpUntil(

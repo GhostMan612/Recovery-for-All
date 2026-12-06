@@ -12,6 +12,7 @@ import 'package:path_provider/path_provider.dart';
 
 import 'resource_policy.dart';
 import 'resource_request.dart';
+import '../../services/heavy_op_guard.dart';
 
 /// Cooperative cancellation shared between the reader screen and the fetcher.
 ///
@@ -171,7 +172,63 @@ class PdfAcquirer {
   ///
   /// Throws [PdfAcquisitionException] with a presentable message for every
   /// failure mode; a partially written file is never returned.
+  ///
+  /// X-M2: acquisition shares the single heavy-op slot with GGUF downloads
+  /// and inference, so a PDF fetch cannot overlap a multi-GB model transfer
+  /// on a 4 GB phone. A busy slot is a presentable refusal, not a crash.
+  /// `stealableWhenCancelled` is set because the reader screen cancels
+  /// then immediately re-acquires on every regeneration: without stealing,
+  /// the re-tap would be refused while the old fetch drains. That overlap
+  /// is safe here — every acquisition writes a uniquely named temp file —
+  /// unlike GGUF downloads, which share one `.tmp` path and must not
+  /// steal (see [HeavyOpGuard]).
   Future<PdfLease> acquire(
+    ResourceRequest request, {
+    void Function(PdfProgress)? onProgress,
+    CancellationToken? cancellation,
+  }) async {
+    try {
+      return await HeavyOpGuard.shared.runExclusive<PdfLease>(
+        'pdf-acquire',
+        (guardToken) async {
+          // The fetch checks one token, so the caller's token is linked
+          // into the guard token: a screen cancel stops the fetch, and a
+          // guard cancel does too. A token cancelled before this call
+          // never replays its event on a broadcast stream, so check it
+          // synchronously first.
+          if (cancellation != null) {
+            if (cancellation.isCancelled) {
+              guardToken.cancel();
+            } else {
+              unawaited(
+                cancellation.whenCancelled.then(
+                  (_) => guardToken.cancel(),
+                  onError: (_) {},
+                ),
+              );
+            }
+          }
+          return _acquireGuarded(
+            request,
+            onProgress: onProgress,
+            cancellation: guardToken,
+          );
+        },
+        stealableWhenCancelled: true,
+      );
+    } on HeavyOpBusyException {
+      throw const PdfAcquisitionException(
+        'Another download is already in progress. '
+        'Wait for it to finish, then try opening this again.',
+      );
+    }
+  }
+
+  /// The fetch itself, behind the [HeavyOpGuard] slot claimed by
+  /// [acquire]. Unchanged behaviour: HTTPS only, allowlist re-checked at
+  /// every redirect hop, streamed byte ceiling, PDF header/EOF checks,
+  /// atomic partial-file rename.
+  Future<PdfLease> _acquireGuarded(
     ResourceRequest request, {
     void Function(PdfProgress)? onProgress,
     CancellationToken? cancellation,

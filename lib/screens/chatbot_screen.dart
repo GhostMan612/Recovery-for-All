@@ -5,6 +5,8 @@
 
 // lib/screens/chatbot_screen.dart
 
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'avatar_dresser_screen.dart';
@@ -63,6 +65,23 @@ class _ChatbotScreenState extends State<ChatbotScreen> {
   // transfer and the service deletes the partial `.tmp` file.
   bool _downloadCancelled = false;
 
+  // X-M1: fingerprint (`<modelId>@<file mtime>`) of the model file whose
+  // load last failed. A failed load is reported once and not retried on
+  // every message — revalidating the digest would re-hash up to 2.7 GB
+  // per message — but a re-downloaded file (new mtime) is retried, so the
+  // Settings recovery flow the notice points at actually works.
+  //
+  // KNOWN GAP (P1 + shared-store merge, Dec 2026): the mtime comes from
+  // [GgufModelService.getModelFileModified], which stats only the legacy
+  // app-private file. A model that lives only in the shared folder has
+  // no legacy mtime, so its fingerprint is `<modelId>@null` and an
+  // in-session re-download from Settings does not reset it — the load is
+  // retried after an app restart (state resets), or after a re-download
+  // from this screen (which clears the fingerprint on success). Fixing
+  // it needs the shared scan to carry the file's lastModified (add it to
+  // `SharedModelInfo` and the channel payload); follow-up, not this PR.
+  String? _ggufLoadFailedFingerprint;
+
   @override
   void initState() {
     super.initState();
@@ -119,7 +138,14 @@ class _ChatbotScreenState extends State<ChatbotScreen> {
         _isDownloading = false;
         _needsDownload = false;
         _downloadProgress = 1;
+        // A fresh file supersedes any earlier load failure.
+        _ggufLoadFailedFingerprint = null;
       });
+      // X-M1: warm the model now, off the message path, so the next
+      // message gets a GGUF reply instead of paying the native load
+      // then. Fire-and-forget on purpose: a load failure here is not
+      // fatal — the first message retries it and reports it.
+      unawaited(GgufInferenceService.loadModel(model.id));
       if (mounted) {
         ScaffoldMessenger.of(context).showSnackBar(
           SnackBar(content: Text('${model.name} ready — offline AI enabled'), backgroundColor: Theme.of(context).colorScheme.surfaceContainer),
@@ -197,13 +223,46 @@ class _ChatbotScreenState extends State<ChatbotScreen> {
       if (await GgufModelService().isEnabled()) {
         final modelId = await GgufModelService().getSelectedModelId();
         if (modelId != null) {
-          ggufResponse = await GgufInferenceService.generate(
-            'You are a supportive recovery companion. Be warm, direct, and '
-            'hopeful. Never diagnose or prescribe. If the user mentions '
-            'suicide or self-harm, tell them to call 988 immediately.\n\n'
-            'User: $text\nAssistant:',
-            maxTokens: 256,
-          );
+          // X-M1: loadModel was never called from production code, so
+          // generate() always returned null and every message silently
+          // fell through to the scripted coach. Load lazily on the first
+          // GGUF-enabled message (and once right after a successful
+          // download, above). A failed load is reported once per model
+          // file — see [_ggufLoadFailedFingerprint] — and the message
+          // still gets its scripted-coach reply below.
+          final needsLoad = !GgufInferenceService.isLoaded ||
+              GgufInferenceService.loadedModelId != modelId;
+          var loadOk = !needsLoad;
+          if (needsLoad) {
+            final modified =
+                await GgufModelService().getModelFileModified(modelId);
+            final fingerprint =
+                '$modelId@${modified?.millisecondsSinceEpoch}';
+            if (fingerprint != _ggufLoadFailedFingerprint) {
+              loadOk = await GgufInferenceService.loadModel(modelId);
+              if (!loadOk) {
+                _ggufLoadFailedFingerprint = fingerprint;
+                if (mounted) {
+                  setState(() {
+                    _messages.add({
+                      'sender': 'bot',
+                      'text':
+                          'The offline AI model couldn\'t load, so I\'m using the built-in coach for now. You can re-download it from Settings if this keeps happening.',
+                    });
+                  });
+                }
+              }
+            }
+          }
+          if (loadOk) {
+            ggufResponse = await GgufInferenceService.generate(
+              'You are a supportive recovery companion. Be warm, direct, and '
+              'hopeful. Never diagnose or prescribe. If the user mentions '
+              'suicide or self-harm, tell them to call 988 immediately.\n\n'
+              'User: $text\nAssistant:',
+              maxTokens: 256,
+            );
+          }
 
           // Safety check on model output. The input-side guardrail above is a
           // *recall* filter — it catches known phrases. That is not enough for

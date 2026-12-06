@@ -16,6 +16,7 @@ import 'package:flutter/foundation.dart';
 import 'package:llama_cpp_dart/llama_cpp_dart.dart';
 
 import 'gguf_model_service.dart';
+import 'heavy_op_guard.dart';
 import 'shared_gguf_models.dart';
 import 'shared_gguf_store_service.dart';
 
@@ -32,6 +33,14 @@ class GgufInferenceService {
   static bool get isLoaded => _isLoaded;
   static String? get loadedModelId => _loadedModelId;
 
+  /// In-flight load shared between concurrent callers for the same model
+  /// (the `coach_tflite_intent_service.dart` `_inFlightLoad ??=` shape):
+  /// two messages racing the first load must not build two native
+  /// contexts. A load for a *different* model while one is in flight is
+  /// refused — the caller retries on its next message.
+  static Future<bool>? _inFlightLoad;
+  static String? _inFlightLoadModelId;
+
   /// Loads a GGUF model for inference. Returns true on success.
   ///
   /// A verified file in the shared folder is preferred over the legacy
@@ -40,22 +49,78 @@ class GgufInferenceService {
   /// there is one loader, not two. A shared store that is unavailable
   /// (never set up, grant lost, no channel) falls through to the legacy
   /// path; the settings screen is where grant loss is surfaced.
+  ///
+  /// Returns false, without touching the loaded model, when a generation
+  /// is in progress, when another model's load is already in flight, or
+  /// when the heavy-op slot is held by a download or PDF fetch (X-M2).
   static Future<bool> loadModel(String modelId) async {
     if (_isLoaded && _loadedModelId == modelId) return true;
-    try {
-      final sharedFd =
-          await SharedGgufStoreService().resolveSharedFd(modelId);
-      if (sharedFd != null) {
-        return await _loadFromFdPath(sharedFd, modelId);
-      }
-    } catch (_) {
-      // Shared store unavailable — fall through to the legacy path.
+    if (_busy) {
+      debugPrint(
+        '[gguf] loadModel refused for $modelId: generation in progress',
+      );
+      return false;
     }
-    await unload();
+    final inFlight = _inFlightLoad;
+    if (inFlight != null) {
+      if (_inFlightLoadModelId == modelId) return inFlight;
+      debugPrint(
+        '[gguf] loadModel refused for $modelId: '
+        'load of $_inFlightLoadModelId already in flight',
+      );
+      return false;
+    }
+    final future = _loadModelOnce(modelId);
+    _inFlightLoad = future;
+    _inFlightLoadModelId = modelId;
     try {
-      final modelFile = await GgufModelService().getModelPath(modelId);
-      if (modelFile == null) return false;
-      return await _loadFromPath(modelFile.path, modelId);
+      return await future;
+    } finally {
+      if (_inFlightLoad == future) {
+        _inFlightLoad = null;
+        _inFlightLoadModelId = null;
+      }
+    }
+  }
+
+  /// The load itself, behind the [HeavyOpGuard] slot: a download must not
+  /// rewrite the model file while the native context is being built, and
+  /// a second inference op must not run alongside it. The shared fd path
+  /// is tried first, then the legacy app-private file — both feed the
+  /// single [_loadFromPath] construction.
+  static Future<bool> _loadModelOnce(String modelId) async {
+    try {
+      return await HeavyOpGuard.shared.runExclusive<bool>(
+        'gguf-inference',
+        (_) async {
+          // Refused while a generation runs: unload() would dispose the
+          // native context the generation is still pulling tokens from.
+          // loadModel() already checked [_busy] before starting this, so
+          // a refusal here means a generation started in between — the
+          // load is abandoned, not forced through.
+          if (!await unload()) return false;
+          try {
+            final sharedFd =
+                await SharedGgufStoreService().resolveSharedFd(modelId);
+            if (sharedFd != null) {
+              return await _loadFromFdPath(sharedFd, modelId);
+            }
+          } catch (_) {
+            // Shared store unavailable — fall through to the legacy path.
+          }
+          final modelFile = await GgufModelService().getModelPath(modelId);
+          if (modelFile == null) {
+            debugPrint(
+              '[gguf] model load failed: no verified file for $modelId',
+            );
+            return false;
+          }
+          return await _loadFromPath(modelFile.path, modelId);
+        },
+      );
+    } on HeavyOpBusyException catch (e) {
+      debugPrint('[gguf] loadModel refused for $modelId: $e');
+      return false;
     } catch (e) {
       debugPrint('[gguf] model load failed: $e');
       _isLoaded = false;
@@ -70,6 +135,13 @@ class GgufInferenceService {
   /// [userConfirmedUnknownHash] after showing that confirmation.
   /// A shared file matching a catalog model keeps the catalog id, so the
   /// selected-model state and the chatbot keep working.
+  ///
+  /// Guarded like [loadModel]: a download must not rewrite the file
+  /// while the native context is being built, and a load must not start
+  /// while a generation is running. The guard (not the [_inFlightLoad]
+  /// dedup, which is keyed on catalog ids) serialises this against a
+  /// concurrent [loadModel] — a second load while one holds the slot is
+  /// refused and the caller retries.
   static Future<bool> loadSharedModel(
     SharedModelInfo model, {
     bool userConfirmedUnknownHash = false,
@@ -84,13 +156,28 @@ class GgufInferenceService {
     }
     final loadId = catalogId ?? 'shared:${model.file}';
     if (_isLoaded && _loadedModelId == loadId) return true;
-    try {
-      final fd = await SharedGgufStoreService().openModelFdFor(
-        model,
-        userConfirmedUnknownHash: userConfirmedUnknownHash,
+    if (_busy) {
+      debugPrint(
+        '[gguf] loadSharedModel refused for $loadId: generation in progress',
       );
-      if (fd == null) return false;
-      return await _loadFromFdPath(fd, loadId);
+      return false;
+    }
+    try {
+      return await HeavyOpGuard.shared.runExclusive<bool>(
+        'gguf-inference',
+        (_) async {
+          if (!await unload()) return false;
+          final fd = await SharedGgufStoreService().openModelFdFor(
+            model,
+            userConfirmedUnknownHash: userConfirmedUnknownHash,
+          );
+          if (fd == null) return false;
+          return await _loadFromFdPath(fd, loadId);
+        },
+      );
+    } on HeavyOpBusyException catch (e) {
+      debugPrint('[gguf] loadSharedModel refused for $loadId: $e');
+      return false;
     } catch (e) {
       debugPrint('[gguf] shared model load failed: $e');
       _isLoaded = false;
@@ -117,11 +204,8 @@ class GgufInferenceService {
   /// The single native load: build the llama context from [path] and own
   /// the loaded state. Both the legacy file path and the shared-store fd
   /// path (`/proc/self/fd/<n>`) feed this — there is one loader, not two.
-  ///
-  /// NOTE (P1 rebase): the parallel gguf-load-guard lane wraps the load
-  /// in the HeavyOpGuard single slot with an in-flight dedup. When it
-  /// lands, its `_loadModelOnce` should call this method for the
-  /// `Llama(...)` construction instead of duplicating it.
+  /// Callers run inside the [HeavyOpGuard] slot (see [_loadModelOnce]
+  /// and [loadSharedModel]); never call this directly from a new site.
   static Future<bool> _loadFromPath(String path, String modelId) async {
     try {
       _llama = Llama(
@@ -154,46 +238,73 @@ class GgufInferenceService {
     int maxTokens = 256,
     Duration timeout = const Duration(seconds: 30),
   }) async {
-    if (!_isLoaded || _llama == null || _busy) return null;
-    _busy = true;
-    // Cancellation is cooperative. `Future.timeout` does NOT stop the underlying
-    // computation, so the old version left an orphaned `await for` still
-    // pulling tokens out of the native context while `finally` had already
-    // released `_busy`. The next generate() then called setPrompt() on a context
-    // an orphan was mutating, and unload() could dispose() it underneath — a
-    // native use-after-free (a process crash, not a Dart exception), reachable
-    // on any mid-range phone for 256 tokens.
-    var cancelled = false;
-    final timer = Timer(timeout, () {
-      cancelled = true;
-      debugPrint('[gguf] generation timed out after $timeout');
-    });
-    try {
-      _llama!.setPrompt(prompt);
-      final buffer = StringBuffer();
-      var tokenCount = 0;
-
-      await for (final token in _llama!.generateText()) {
-        if (cancelled) break;
-        buffer.write(token);
-        tokenCount++;
-        // Yield to event loop every 15 tokens — keeps watchdog happy
-        // and lets UI remain responsive on 4 GB Moto G 2025.
-        if (tokenCount % 15 == 0) {
-          await Future<void>.delayed(Duration.zero);
-        }
-        if (tokenCount >= maxTokens) break;
-      }
-
-      final result = buffer.toString().trim();
-      debugPrint('[gguf] generated $tokenCount tokens, ${result.length} chars');
-      return result.isEmpty ? null : result;
-    } catch (e) {
-      debugPrint('[gguf] generation failed: $e');
+    if (!_isLoaded || _llama == null) {
+      // X-M1: this was the silent fall-through — every message took the
+      // scripted-coach path with no log saying why. Say it, and say it
+      // differently from a generation failure (logged in the catch
+      // below), so a dead model load is visible in logs instead of
+      // looking like a quiet fallback.
+      debugPrint(
+        '[gguf] generate skipped: no model loaded — loadModel was never '
+        'called or failed; falling back to scripted coach',
+      );
       return null;
-    } finally {
-      timer.cancel();
-      _busy = false;
+    }
+    if (_busy) {
+      debugPrint(
+        '[gguf] generate skipped: a generation is already in progress',
+      );
+      return null;
+    }
+    try {
+      return await HeavyOpGuard.shared.runExclusive<String?>(
+        'gguf-inference',
+        (_) async {
+          _busy = true;
+          // Cancellation is cooperative. `Future.timeout` does NOT stop the underlying
+          // computation, so the old version left an orphaned `await for` still
+          // pulling tokens out of the native context while `finally` had already
+          // released `_busy`. The next generate() then called setPrompt() on a context
+          // an orphan was mutating, and unload() could dispose() it underneath — a
+          // native use-after-free (a process crash, not a Dart exception), reachable
+          // on any mid-range phone for 256 tokens.
+          var cancelled = false;
+          final timer = Timer(timeout, () {
+            cancelled = true;
+            debugPrint('[gguf] generation timed out after $timeout');
+          });
+          try {
+            _llama!.setPrompt(prompt);
+            final buffer = StringBuffer();
+            var tokenCount = 0;
+
+            await for (final token in _llama!.generateText()) {
+              if (cancelled) break;
+              buffer.write(token);
+              tokenCount++;
+              // Yield to event loop every 15 tokens — keeps watchdog happy
+              // and lets UI remain responsive on 4 GB Moto G 2025.
+              if (tokenCount % 15 == 0) {
+                await Future<void>.delayed(Duration.zero);
+              }
+              if (tokenCount >= maxTokens) break;
+            }
+
+            final result = buffer.toString().trim();
+            debugPrint('[gguf] generated $tokenCount tokens, ${result.length} chars');
+            return result.isEmpty ? null : result;
+          } catch (e) {
+            debugPrint('[gguf] generation failed: $e');
+            return null;
+          } finally {
+            timer.cancel();
+            _busy = false;
+          }
+        },
+      );
+    } on HeavyOpBusyException catch (e) {
+      debugPrint('[gguf] generate refused: $e');
+      return null;
     }
   }
 
@@ -204,8 +315,16 @@ class GgufInferenceService {
     } catch (_) {}
   }
 
-  /// Unloads the model to free RAM.
-  static Future<void> unload() async {
+  /// Unloads the model to free RAM. Returns false, leaving the loaded
+  /// model untouched, when a generation is in progress (X-M2): disposing
+  /// the native context mid-generation is the use-after-free the
+  /// [generate] comment documents. The caller that needs a fresh load
+  /// retries after the generation finishes.
+  static Future<bool> unload() async {
+    if (_busy) {
+      debugPrint('[gguf] unload refused: generation in progress');
+      return false;
+    }
     try {
       _llama?.dispose();
     } catch (_) {}
@@ -219,5 +338,6 @@ class GgufInferenceService {
     if (fd != null) {
       await SharedGgufStoreService().closeModelFd(fd);
     }
+    return true;
   }
 }
