@@ -361,7 +361,20 @@ python tools/verify_resources.py                            # only if a URL actu
   statement and by a ±12-line window, so a fill declared more than 12 lines from
   its text still slips past, and a raw colour inside a `CustomPainter` is
   intentionally not flagged (white on a canvas is a constant, not a tone
-  mismatch). Invariant 10 compares byte offsets, so it cannot distinguish a
+  mismatch). The statement pass additionally requires the two halves within 12
+  lines of each other *inside* the statement, because the outer call's argument
+  list joins unrelated widgets — a bottom sheet's scheme background and a nested
+  button's hardcoded foreground sit 59 lines apart in one statement
+  (`meeting_map_screen.dart`, the Zoom button on brightness-independent
+  `AppColors.brandZoom`, where white is explicitly correct). Three patterns in
+  that gate have each silently stopped matching a real shape, all fixed Dec 2026
+  and pinned by `tools/selftest_invariant9.py`, which imports the real check
+  rather than duplicating the regex: `SCHEME_PANEL` required a double dot after
+  `colorScheme` (the D4 `Colors.black` dot border shipped past it); `HARD_FG`
+  was missing the colon after `foregroundColor`, so the statement pass could
+  never fire on the canonical shape; `SCHEME_SIDE` wrote `Border.(all|side)`,
+  which never matches the real `BorderSide(` constructor. If you touch any of
+  those three patterns, run the selftest — it restores the exact missed shapes. Invariant 10 compares byte offsets, so it cannot distinguish a
   declaration from a mention of the same text; the behavioural test
   `test/constellation_3d_controls_reachable_test.dart` covers the real hit path.
   Invariant 11 is a static scan of the rules text, not a rules-unit-test — it

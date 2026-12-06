@@ -771,10 +771,21 @@ if owner_violations:
 # In every case the two properties were on ADJACENT lines inside one
 # `ElevatedButton.styleFrom(...)` call, which no same-line check can see. The
 # scan below balances parentheses instead, so the window is the whole argument
-# list — which is what "same statement" was always trying to mean.
+# list — which is what "same statement" was always trying to mean. But the
+# whole argument list of an OUTER call is too wide on its own: a bottom sheet
+# builder spans the sheet's scheme background and a nested button's hardcoded
+# foreground 59 lines apart, which are not a pairing at all. So the statement
+# pass additionally requires the two halves within 12 lines of each other
+# (see `check_paired_foreground`); the window pass below uses the same radius.
 # ---------------------------------------------------------------------------
+# NB: `foregroundColor` needs its `\s*:` like the other alternatives. Without
+# it the pattern only matches `foregroundColor Colors.white` (no colon), which
+# is not valid Dart -- so the statement pass could never fire on the
+# `foregroundColor: Colors.white` shape at all, and the four shipped pairings
+# in the header comment above would still sail past it. Pinned by
+# `tools/selftest_invariant9.py` ("statement pass" case).
 HARD_FG = re.compile(
-    r"(?:foregroundColor|labelStyle\s*:|checkmarkColor\s*:|thumbColor\s*:)"
+    r"(?:foregroundColor\s*:|labelStyle\s*:|checkmarkColor\s*:|thumbColor\s*:)"
     r"\s*(?:TextStyle\s*\([^)]*?color\s*:)?\s*Colors\.(white|black)\b",
     re.IGNORECASE,
 )
@@ -786,16 +797,34 @@ SCHEME_BG = re.compile(
 # `const TextStyle(color: Colors.white)` on a `surfaceContainer` panel — the
 # Companion Guide tutorial body and the entire Community Resources link list
 # were invisible in light mode.
+#
+# The panel colour comes in two shapes: the full
+# `Theme.of(context).colorScheme.<role>` and a bare `colorScheme.<role>` local
+# (`final colorScheme = Theme.of(context).colorScheme;`), which several
+# screens use. Both are the same panel, so both must match. (A previous
+# version of this pattern required a DOUBLE dot after `colorScheme` —
+# `colorScheme\.\.` — which never occurs in real code, so the window pass
+# below could only ever fire via APP_ACCENT_FILL, and a `Colors.black`
+# border on a `primary` dot shipped straight past it. That is the bug this
+# comment exists to prevent re-introducing: if you touch this pattern, run
+# `tools/selftest_invariant9.py`, which pins the exact missed shape.)
 SCHEME_PANEL = re.compile(
-    r"color:\s*Theme\.of\(\s*\w+\s*\)\.colorScheme\."
-    r"\.(?:surface|surfaceContainer|surfaceContainerHigh|surfaceContainerHighest"
+    r"color:\s*(?:Theme\.of\(\s*\w+\s*\)\.colorScheme\.|colorScheme\.)"
+    r"(?:surface|surfaceContainer|surfaceContainerHigh|surfaceContainerHighest"
     r"|primary|tertiary|secondary|error)"
 )
 # A `side:`/`border:` carries the same tone question as a background: it is the
 # edge of the same filled button, so a white label on a light border has the same
 # contrast problem.
+#
+# NB: the two real shapes are `Border.all(...)` and `BorderSide(...)` -- the
+# latter has NO dot between `Border` and `Side`. A previous version wrote
+# `Border\.(?:all|side)`, which matches `Border.all` and the nonexistent
+# `Border.side` but never the `BorderSide(` that real code uses, so a
+# `side: BorderSide(color: ...)` pairing was invisible to the statement pass.
+# Pinned by `tools/selftest_invariant9.py` ("side" case).
 SCHEME_SIDE = re.compile(
-    r"(?:side|border)\s*:\s*Border\.(?:all|side)\(\s*color\s*:\s*"
+    r"(?:side|border)\s*:\s*(?:Border\.all|BorderSide)\(\s*color\s*:\s*"
     r"(?:Theme\.of\(\s*\w+\s*\)\.colorScheme\.|AppColors\.)"
 )
 # Fixed, light domain fills whose only readable foreground is a dark one.
@@ -810,9 +839,12 @@ def statements(text):
     Deliberately crude: track parenthesis depth from outside-in and treat each
     return to depth 1 as the end of one call's arguments. It does not need to
     understand Dart, only to keep a multi-line `styleFrom(...)` together, which
-    is the whole job. Brace-delimited widget bodies are not separated, so a
-    `foregroundColor:` in one card and a `backgroundColor:` in the next card
-    cannot be joined — that over-reach would produce false positives.
+    is the whole job. The span it yields is the OUTER call's argument list, so
+    it CAN join unrelated widgets -- a `showModalBottomSheet(builder: ...)`
+    spans the sheet's background and every nested button's properties, because
+    the builder closure's braces do not reset paren depth. Callers must not
+    treat "same statement" as "same widget": `check_paired_foreground` pairs
+    only halves within 12 lines of each other inside the span.
     """
     depth = 0
     start = 0
@@ -831,27 +863,44 @@ def statements(text):
                 depth = 0
 
 
-paired_fg = []
-for path in sorted(LIB.rglob("*.dart")):
-    if path.name.endswith(".g.dart"):
-        continue
-    text = strip_comments(read(path))
-    # Two passes. The statement pass catches a `styleFrom(...)` whose properties
-    # span several lines. The window pass below catches the `const TextStyle(
-    # color: Colors.white)` form, where the text colour and the panel colour are
-    # in *different* constructs with no shared parentheses — so there is no
-    # statement that contains both, and only proximity can pair them.
+def check_paired_foreground(text):
+    """Return ["lineno: snippet", ...] for hardcoded white/black foregrounds
+    paired with a colorScheme panel/fill in one file's text (invariant 9).
+
+    Two passes. The statement pass catches a `styleFrom(...)` whose properties
+    span several lines. The window pass below catches the `const TextStyle(
+    color: Colors.white)` form, where the text colour and the panel colour are
+    in *different* constructs with no shared parentheses — so there is no
+    statement that contains both, and only proximity can pair them.
+    """
+    found = []
     for lineno, stmt in statements(text):
-        if HARD_FG.search(stmt) and (
-            SCHEME_BG.search(stmt)
-            or SCHEME_SIDE.search(stmt)
-            or APP_ACCENT_FILL.search(stmt)
-        ):
+        # The statement is the whole OUTER call's argument list, so on its own
+        # it joins unrelated widgets: a `showModalBottomSheet(builder: ...)`
+        # spans the sheet's scheme background AND a nested button's hardcoded
+        # foreground, 59 lines apart (meeting_map_screen, the Zoom button --
+        # white on the brightness-independent AppColors.brandZoom, explicitly
+        # correct). The four shipped pairings were on adjacent lines inside
+        # one styleFrom, so the two halves must ALSO be within 12 lines of
+        # each other -- the same radius the window pass uses for "the same
+        # widget". Without the radius, fixing HARD_FG's missing colon (which
+        # had kept this pass silently dead) immediately false-positives on
+        # that sheet.
+        for fg in HARD_FG.finditer(stmt):
+            fg_line = stmt.count("\n", 0, fg.start())
+            near = False
+            for pat in (SCHEME_BG, SCHEME_SIDE, APP_ACCENT_FILL):
+                for m in pat.finditer(stmt):
+                    if abs(stmt.count("\n", 0, m.start()) - fg_line) <= 12:
+                        near = True
+                        break
+                if near:
+                    break
+            if not near:
+                continue
             snippet = " ".join(stmt.split())
-            paired_fg.append(
-                "%s:%d: %s"
-                % (path.relative_to(ROOT).as_posix(), lineno, snippet[:110])
-            )
+            found.append("%d: %s" % (lineno, snippet[:110]))
+            break
 
     # Window pass: a hardcoded white/black text colour with a scheme panel or
     # accent fill within 12 lines, in either order. 12 is chosen to span a
@@ -867,16 +916,22 @@ for path in sorted(LIB.rglob("*.dart")):
         window = "\n".join(LINES[lo:hi])
         if not (SCHEME_PANEL.search(window) or APP_ACCENT_FILL.search(window)):
             continue
-        if path.name.endswith(".g.dart"):
-            continue
         snippet = " ".join(line.split())
-        entry = "%s:%d: %s" % (
-            path.relative_to(ROOT).as_posix(),
-            i + 1,
-            snippet[:110],
+        entry = "%d: %s" % (i + 1, snippet[:110])
+        if entry not in found:
+            found.append(entry)
+    return found
+
+
+paired_fg = []
+for path in sorted(LIB.rglob("*.dart")):
+    if path.name.endswith(".g.dart"):
+        continue
+    text = strip_comments(read(path))
+    for lineno_snippet in check_paired_foreground(text):
+        paired_fg.append(
+            "%s:%s" % (path.relative_to(ROOT).as_posix(), lineno_snippet)
         )
-        if entry not in paired_fg:
-            paired_fg.append(entry)
 
 if paired_fg:
     failures.append(
