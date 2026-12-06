@@ -73,6 +73,19 @@ flutter_launcher_icons:
   # showing as a square inside a circle.
   adaptive_icon_background: "assets/images/app_icon_circle.png"
   adaptive_icon_foreground: "assets/images/app_icon_circle.png"
+  # Web (PWA) icons — H1: the web icons were stock Flutter defaults because
+  # no web: entry existed, so they were never regenerated from the app icon.
+  # NOTE: flutter_launcher_icons only resizes the source; it does NOT
+  # composite a background onto the maskable variants, so
+  # Icon-maskable-192.png / Icon-maskable-512.png are composited onto the
+  # icon's own dark slate (#343E48, sampled from the source art) as a
+  # post-processing step, and web/favicon.png is regenerated at 32x32
+  # (the tool emits 16x16, which leaves W7-residual open).
+  web:
+    generate: true
+    image_path: "assets/images/app_icon_circle.png"
+    background_color: "#0B5CFF"
+    theme_color: "#0B5CFF"
 
 flutter:
   uses-material-design: true
