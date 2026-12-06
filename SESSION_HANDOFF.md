@@ -127,7 +127,7 @@ for the wrong reason (L40). Suite at **645** (Oct 30, 2026 snapshot — historic
   **production publishing has been granted**. The Play upload questionnaire is
   **complete**. `1.0.0+10` was uploaded to the **Open Testing** track (not
   production — an easy mistake, since both live in the same release list), which
-  burned versionCode 10 project-wide. A signed `1.0.1+11` release AAB was built
+  spent versionCode 10 on the Open Testing track; promotion reuses it per the AGENTS.md rule. A signed `1.0.1+11` release AAB was built
   and signature-verified at
 `build/app/outputs/bundle/release/app-release.aab` (129.5 MB); it was the
 upload candidate at the time and supersedes every `+9` reference below.

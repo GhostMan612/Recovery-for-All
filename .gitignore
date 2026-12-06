@@ -33,6 +33,7 @@ node_modules/
 /build/
 release_backups/
 *.aab
+*.apk
 
 # Android/Gradle local state
 **/android/**/gradle-wrapper.jar
@@ -201,8 +202,10 @@ blueprints/recovery_all_code.md
 # GitHub meta — uncomment to hide workflows from public mirror
 # .github/
 
-# Large prebuilt native libs — tracked via Git LFS on private repo;
-# uncomment to exclude from public mirror if binary size is concern
+# Large prebuilt native libs — committed directly, NOT via Git LFS.
+# (No LFS filter exists anywhere in this repo — .gitattributes declares
+# none — and the repo is public.) Do NOT "fix" this by adopting LFS —
+# direct commit is the design (see AGENTS.md: GGUF native libs are prebuilt and committed).
 # android/app/src/main/jniLibs/
 
 # Test coverage

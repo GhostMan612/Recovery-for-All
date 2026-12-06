@@ -1,0 +1,20 @@
+# Normalize line endings and protect binary assets from CRLF conversion.
+# (Git/CI-CD 10-pack audit, D-1: no .gitattributes existed; the 91 tracked
+# .pngs, force-added handbook PDFs, .mp4/.so/.lottie/.wav assets and the
+# GTFS .zip were all exposed to silent CRLF corruption on checkout.)
+* text=auto eol=lf
+
+# The repo's only Windows script(s) keep CRLF.
+*.ps1 text eol=crlf
+*.bat text eol=crlf
+
+# Binary assets: never convert, never diff as text.
+*.png binary
+*.jpg binary
+*.pdf binary
+*.mp4 binary
+*.zip binary
+*.so binary
+*.lottie binary
+*.wav binary
+*.gguf binary
