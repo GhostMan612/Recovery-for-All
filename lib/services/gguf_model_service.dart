@@ -24,6 +24,8 @@ import 'package:http/http.dart' as http;
 import 'package:path_provider/path_provider.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
+import 'heavy_op_guard.dart';
+
 // ---- device tier ----
 
 enum DeviceTier {
@@ -531,6 +533,40 @@ class GgufModelService {
   }) async {
     lastDownloadError = null;
     try {
+      // X-M2: a single slot for all heavy work (GGUF download, GGUF
+      // inference, PDF acquisition). A second download while one is in
+      // flight used to open a second writer on the same `.tmp` path; the
+      // guard rejects it instead — the caller reports the reason and the
+      // in-flight transfer is untouched.
+      return await HeavyOpGuard.shared.runExclusive<bool>(
+        'gguf-download',
+        (guardToken) => _downloadModelGuarded(
+          model,
+          onProgress: onProgress,
+          // The guard token joins the caller's cancel flag, so a
+          // [HeavyOpGuard.cancelCurrent] stops the transfer at the next
+          // chunk exactly like the Cancel button does.
+          isCancelled: () =>
+              (isCancelled?.call() ?? false) || guardToken.isCancelled,
+        ),
+      );
+    } on HeavyOpBusyException catch (e) {
+      debugPrint('[gguf] download rejected: $e');
+      lastDownloadError = e.toString();
+      return false;
+    }
+  }
+
+  /// The transfer itself, behind the [HeavyOpGuard] slot claimed by
+  /// [downloadModel]. Returns false (with [lastDownloadError] set) on any
+  /// failure instead of throwing, so both download call sites keep their
+  /// existing `if (ok)` handling.
+  Future<bool> _downloadModelGuarded(
+    GgufModelInfo model, {
+    void Function(int downloaded, int total)? onProgress,
+    bool Function()? isCancelled,
+  }) async {
+    try {
       if (_catalogModel(model.id) == null ||
           _catalogModel(model.id)!.sha256Hex != model.sha256Hex) {
         throw StateError('Only pinned catalog models may be downloaded.');
@@ -710,5 +746,21 @@ class GgufModelService {
     final dir = await _modelDir();
     final file = File('${dir.path}/$modelId.gguf');
     return file.existsSync() ? file.length() : 0;
+  }
+
+  /// Last-modified time of the downloaded model file, or null when the
+  /// file is absent. Cheap (stat only — no digest revalidation), so the
+  /// chatbot can tell a re-downloaded file from the one that failed to
+  /// load without re-hashing it on every message (X-M1).
+  Future<DateTime?> getModelFileModified(String modelId) async {
+    if (_catalogModel(modelId) == null) return null;
+    final dir = await _modelDir();
+    final file = File('${dir.path}/$modelId.gguf');
+    try {
+      if (!await file.exists()) return null;
+      return await file.lastModified();
+    } on FileSystemException {
+      return null;
+    }
   }
 }

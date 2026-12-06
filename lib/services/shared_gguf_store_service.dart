@@ -38,6 +38,7 @@ import 'gguf_fit.dart';
 import 'gguf_header.dart';
 import 'gguf_model_service.dart';
 import 'hardware_tier_service.dart';
+import 'heavy_op_guard.dart';
 import 'shared_gguf_index.dart';
 import 'shared_gguf_models.dart';
 
@@ -399,11 +400,40 @@ class SharedGgufStoreService {
   /// with no file left behind; a cancelled one leaves no partial file
   /// in the shared folder.
   ///
-  /// NOTE (P1 rebase): the parallel gguf-load-guard lane wraps
-  /// `GgufModelService.downloadModel` in the HeavyOpGuard single slot.
-  /// When it lands, wrap this method the same way so a shared download
-  /// cannot rewrite a file while inference is loading it.
+  /// Wrapped in the [HeavyOpGuard] single slot (same as
+  /// `GgufModelService.downloadModel`): a shared download must not
+  /// rewrite a file while inference is loading it, and a second
+  /// download while one is in flight is refused instead of opening a
+  /// second writer. The router calls exactly one guarded download, so
+  /// the slot is acquired once per transfer (no nesting).
   Future<bool> downloadModelToShared(
+    GgufModelInfo model, {
+    void Function(int downloaded, int total)? onProgress,
+    bool Function()? isCancelled,
+  }) async {
+    try {
+      return await HeavyOpGuard.shared.runExclusive<bool>(
+        'gguf-download',
+        (guardToken) => _downloadModelToSharedGuarded(
+          model,
+          onProgress: onProgress,
+          // The guard token joins the caller's cancel flag, so a
+          // [HeavyOpGuard.cancelCurrent] stops the transfer at the next
+          // chunk exactly like the Cancel button does.
+          isCancelled: () =>
+              (isCancelled?.call() ?? false) || guardToken.isCancelled,
+        ),
+      );
+    } on HeavyOpBusyException catch (e) {
+      debugPrint('[gguf-shared] shared download rejected: $e');
+      GgufModelService.lastDownloadError = e.toString();
+      return false;
+    }
+  }
+
+  /// The transfer itself, behind the [HeavyOpGuard] slot claimed by
+  /// [downloadModelToShared].
+  Future<bool> _downloadModelToSharedGuarded(
     GgufModelInfo model, {
     void Function(int downloaded, int total)? onProgress,
     bool Function()? isCancelled,
