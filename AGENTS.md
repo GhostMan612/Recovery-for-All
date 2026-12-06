@@ -44,12 +44,19 @@ untracked references:
   signingConfigs.getByName("debug")` — and a debug-signed bundle builds cleanly
   and passes `jarsigner -verify`. So "it built and it verified" does **not**
   prove the upload key was used. `android/app/build.gradle.kts` now computes
-  `RELEASE_VARIANT_REQUESTED` from `gradle.startParameter.taskNames` and
-  `throw`s a `GradleException` when a release build has no keystore; the debug
-  build keeps its debug fallback, because release keys are gitignored and a fresh
-  clone must still be able to build debug. Do **not** relax that throw back to a
-  `logger.warn` — a warning is not a refusal, and it is invisible anyway because
-  Flutter filters Gradle warnings unless you pass `--verbose`.
+  `RELEASE_VARIANT_REQUESTED` from `gradle.startParameter.taskNames` — counting
+  the variant-agnostic lifecycle tasks `assemble`, `bundle`, and `build` as
+  release-requested, because they build every variant, release included, so a
+  bare `gradle :app:bundle` cannot slip past the guard (PB-m2) — and `throw`s
+  a `GradleException` when a release build has no keystore; the debug
+  signingConfig is assigned only inside `if (!RELEASE_VARIANT_REQUESTED)`, and
+  the release-block assignment itself throws rather than falling through to
+  debug, so the fallback is fail-closed at the assignment, not just at the
+  detection. The debug build keeps its debug fallback, because release keys
+  are gitignored and a fresh clone must still be able to build debug. Do
+  **not** relax that throw back to a `logger.warn` — a warning is not a refusal,
+  and it is invisible anyway because Flutter filters Gradle warnings unless you
+  pass `--verbose`.
   Even so, after any release build, confirm the signer identity explicitly: it
   must be `CN=Glenn Lee Clark IV, OU=Recovery For All, O=Recovery`, never
   `CN=Android Debug`. Also note `jarsigner` is not on `PATH` — it lives at
@@ -373,10 +380,14 @@ python tools/verify_resources.py                            # only if a URL actu
   literal `if (RELEASE_VARIANT_REQUESTED)` and a `throw` *inside* that branch,
   because a rule that merely greps for the flag name and for `GradleException`
   passes both `if (false) { throw … }` and `val ignored = GradleException(…)` —
-  the original bug wearing a hat. It still cannot execute Gradle, so it cannot
-  prove the throw is on the path actually taken, and it cannot detect a keystore
-  that exists but holds the wrong key. **Only the build proves those**, which is
-  why §5 still requires reading the signer identity.
+  the original bug wearing a hat. PB-m2 (Dec 2026) added two more pins to the
+  same gate: the release detection must also cover the variant-agnostic
+  lifecycle tasks (`assemble`, `bundle`, `build`), and the debug fallback must
+  be assigned only inside `if (!RELEASE_VARIANT_REQUESTED)`. It still cannot
+  execute Gradle, so it cannot prove the throw is on the path actually taken,
+  and it cannot detect a keystore that exists but holds the wrong key. **Only
+  the build proves those**, which is why §5 still requires reading the signer
+  identity.
   **Invariant 7 covers only the
   unambiguous subset of missing-brace interpolation and cannot be widened**:
   `'$modelId.gguf'` (a file extension) and the real bug
