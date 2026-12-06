@@ -374,7 +374,11 @@ class _CompanionGuideOverlayState extends State<CompanionGuideOverlay>
                 border: Border.all(color: Theme.of(context).colorScheme.primary.withValues(alpha: 0.3)),
                 boxShadow: [
                   BoxShadow(
-                    color: Colors.black.withValues(alpha: 0.4),
+                    // colorScheme.shadow, not Colors.black: the panel is a
+                    // scheme surfaceContainer, so the shadow must come from
+                    // the scheme too — invariant 9 flags a hardcoded black
+                    // sitting on a scheme panel.
+                    color: Theme.of(context).colorScheme.shadow.withValues(alpha: 0.4),
                     blurRadius: 24,
                     offset: const Offset(0, -8),
                   ),
