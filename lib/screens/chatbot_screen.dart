@@ -24,6 +24,7 @@ import '../services/recovery_coach_service.dart';
 import '../services/coach_tflite_intent_service.dart';
 import '../services/gguf_inference_service.dart';
 import '../services/gguf_model_service.dart';
+import '../services/shared_gguf_store_service.dart';
 import '../services/ollama_service.dart';
 import '../services/recovery_pet_service.dart';
 import '../services/safety_guardrail_service.dart';
@@ -74,7 +75,8 @@ class _ChatbotScreenState extends State<ChatbotScreen> {
     await svc.ensureDefaultModelForTier();
     final tier = svc.deviceTier;
     final suggested = svc.suggestedModelForTier;
-    final needsFile = suggested != null && !(await svc.isModelDownloaded(suggested.id));
+    final needsFile = suggested != null &&
+        !(await SharedGgufStoreService().isModelAvailable(suggested.id));
     final dismissed = (await SharedPreferences.getInstance()).getBool(_keyDownloadDismissed) ?? false;
     final needs = needsFile && tier != DeviceTier.low && !dismissed;
     if (!mounted) return;
@@ -95,7 +97,10 @@ class _ChatbotScreenState extends State<ChatbotScreen> {
       _downloadError = null;
       _downloadCancelled = false;
     });
-    final ok = await svc.downloadModel(
+    // Downloads route through the shared store: into `.Sovereign_GGUFs`
+    // when set up, legacy app-private only when never set up, and a lost
+    // grant refuses instead of silently downloading privately.
+    final ok = await SharedGgufStoreService().downloadModel(
       model,
       onProgress: (done, total) {
         if (!mounted) return;

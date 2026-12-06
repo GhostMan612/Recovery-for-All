@@ -20,14 +20,20 @@ class MainActivity : FlutterFragmentActivity() {
         const val STEP_COUNTER_CHANNEL = "com.recoveryforall/step_counter"
     }
 
+    // Created in onCreate so the SAF tree picker launcher is registered
+    // before the activity starts; attached to the engine below.
+    private lateinit var sharedGgufStoreChannel: SharedGgufStoreChannel
+
     override fun onCreate(savedInstanceState: Bundle?) {
         enableEdgeToEdge()
         super.onCreate(savedInstanceState)
+        sharedGgufStoreChannel = SharedGgufStoreChannel(this)
     }
 
     override fun configureFlutterEngine(flutterEngine: FlutterEngine) {
         super.configureFlutterEngine(flutterEngine)
         setupStepCounterChannel(flutterEngine)
+        sharedGgufStoreChannel.attach(flutterEngine.dartExecutor.binaryMessenger)
         AtlasChannelAdapter.setup(this, flutterEngine.dartExecutor.binaryMessenger)
     }
 
