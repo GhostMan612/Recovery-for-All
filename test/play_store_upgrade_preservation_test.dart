@@ -207,6 +207,11 @@ Future<File> _seedPopulatedPlayStoreDb({
     // Drop v15 additions:
     await seed.customStatement('DROP INDEX IF EXISTS idx_circle_outbox_status');
     await seed.customStatement('DROP TABLE IF EXISTS circle_outbox_entries');
+  } else {
+    // Drop the v19 addition (P23): the attempt counter must not ride along
+    // in a pre-v19 database, or the v19 block would silently no-op.
+    await seed.customStatement(
+        'ALTER TABLE circle_outbox_entries DROP COLUMN attempt_count');
   }
 
   if (fromVersion < 14) {
@@ -380,7 +385,7 @@ void main() {
   });
 
   for (final sourceVersion in [12, 13, 14, 15, 16]) {
-    group('Play Store Upgrade: v$sourceVersion -> v18 Production User Data Preservation', () {
+    group('Play Store Upgrade: v$sourceVersion -> v19 Production User Data Preservation', () {
       late File dbFile;
       late RecoveryDatabase db;
       var dbClosed = false;
@@ -408,10 +413,10 @@ void main() {
         }
       });
 
-      test('database upgrades safely and lands on schema version 18', () async {
+      test('database upgrades safely and lands on schema version 19', () async {
         final versionResult = await db.customSelect('PRAGMA user_version').getSingle();
-        expect(versionResult.data['user_version'], 18);
-        expect(db.schemaVersion, 18);
+        expect(versionResult.data['user_version'], 19);
+        expect(db.schemaVersion, 19);
       });
 
       test('v14, v15, v16, and v17 tables and indexes are created without error', () async {
@@ -435,7 +440,7 @@ void main() {
         for (final entry in expectedCounts.entries) {
           final countRow = await db.customSelect('SELECT COUNT(*) AS c FROM ${entry.key}').getSingle();
           expect(countRow.read<int>('c'), entry.value,
-              reason: '${entry.key} should hold ${entry.value} row(s) after a v$sourceVersion -> v18 upgrade');
+              reason: '${entry.key} should hold ${entry.value} row(s) after a v$sourceVersion -> v19 upgrade');
         }
 
         final indexes = await db.customSelect("SELECT name FROM sqlite_master WHERE type='index'").get();
@@ -663,7 +668,7 @@ void main() {
         });
 
         final v = await reopened.customSelect('PRAGMA user_version').getSingle();
-        expect(v.data['user_version'], 18);
+        expect(v.data['user_version'], 19);
 
         // Confirm data persists across the second launch
         final reopenedPet = await reopened.getPet('active_pet');
@@ -793,7 +798,7 @@ void main() {
     });
 
     test(
-      'Authentic SQLCipher positive test: verifies cipher_version, encrypted on-disk header, wrong-key rejection, and v13 to v18 data preservation',
+      'Authentic SQLCipher positive test: verifies cipher_version, encrypted on-disk header, wrong-key rejection, and v13 to v19 data preservation',
       () async {
         const storage = FlutterSecureStorage();
         await storage.write(key: 'recovery_db_sqlcipher_key_v1', value: testDbKey);
@@ -900,7 +905,7 @@ void main() {
           'journal_master_key_v1': base64Encode(masterKey),
         });
 
-        // 4. Open with authentic SQLCipher connection: triggers v13 -> v18 upgrade
+        // 4. Open with authentic SQLCipher connection: triggers v13 -> v19 upgrade
         final upgradedDb = RecoveryDatabase.openEncrypted(
           file: dbFile,
           storage: storage,
@@ -909,7 +914,7 @@ void main() {
         await upgradedDb.customStatement('SELECT 1');
 
         final v = (await upgradedDb.customSelect('PRAGMA user_version').getSingle()).data['user_version'] as int;
-        expect(v, equals(18));
+        expect(v, equals(19));
 
         // 5. Verify all domain data preserved across upgrade under SQLCipher
         final journals = await upgradedDb.select(upgradedDb.journalEntries).get();
@@ -942,7 +947,7 @@ void main() {
           : null,
     );
 
-    test('Simulation (unencrypted engine fallback): openEncrypted connection upgrades v13 to v18, retains data, and reopens stably', () async {
+    test('Simulation (unencrypted engine fallback): openEncrypted connection upgrades v13 to v19, retains data, and reopens stably', () async {
       const storage = FlutterSecureStorage();
       await storage.write(key: 'recovery_db_sqlcipher_key_v1', value: testDbKey);
 
@@ -1013,7 +1018,7 @@ void main() {
       await upgradedDb.customStatement('SELECT 1');
 
       final v = (await upgradedDb.customSelect('PRAGMA user_version').getSingle()).data['user_version'] as int;
-      expect(v, equals(18));
+      expect(v, equals(19));
 
       // 3. Verify all recovery domains
       final journals = await upgradedDb.select(upgradedDb.journalEntries).get();

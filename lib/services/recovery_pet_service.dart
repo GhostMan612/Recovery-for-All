@@ -265,8 +265,14 @@ class PetSpeciesCatalog {
     ),
   ];
 
-  static PetSpecies byId(String id) =>
-      all.firstWhere((s) => s.id == id, orElse: () => all.first);
+  /// Fail-closed (P23/x-m8): an unknown species id returns null instead of
+  /// silently rendering the wrong pet form (the first species).
+  static PetSpecies? byId(String id) {
+    for (final s in all) {
+      if (s.id == id) return s;
+    }
+    return null;
+  }
 }
 
 class RecoveryPetService {
@@ -1145,6 +1151,12 @@ class RecoveryPetService {
       return pet;
     }
     final species = PetSpeciesCatalog.byId(speciesId);
+    if (species == null) {
+      // Fail-closed (P23/x-m8): unreachable while speciesStatus gates
+      // unknown ids to unknownItem, but adoption must never dereference a
+      // null species if that gate changes — keep the current form.
+      return pet;
+    }
     final cost = pet.speciesId == speciesId ? 0 : species.unlockSparks;
     // copyWith so pathLevel/pathXp survive — see equipCosmetic above.
     final updated = pet.copyWith(

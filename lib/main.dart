@@ -29,6 +29,13 @@ import 'services/journal_crypto_service.dart';
 
 void main() async {
   WidgetsFlutterBinding.ensureInitialized();
+  // P21 (x-m1) image decode budget: bound the in-memory image cache so
+  // full-res background/atlas decodes cannot grow it without limit on a
+  // 4 GB device. Flutter's default is 100 MB / 1000 images; this lane sets
+  // a 32 MiB cap. The P6 frame-telemetry lane owns the same cap and may
+  // retune the value once device memory profiles exist — the coordinator
+  // reconciles the duplicate at rebase.
+  PaintingBinding.instance.imageCache.maximumSizeBytes = 32 * 1024 * 1024;
   JournalCryptoService.initLifecycleObserver();
   await HardwareTierService.initialize();
   await AppMotion.initialize();

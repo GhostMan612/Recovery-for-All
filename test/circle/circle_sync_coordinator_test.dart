@@ -200,5 +200,207 @@ void main() {
       expect(loadedItem.payload['body'], 'Persisted across restarts');
       expect(loadedItem.status, CircleOutboxStatus.localDraft);
     });
+
+    test(
+      'P23: corrupt persisted rows are marked failed on load, never silently localDraft, and do not abort the load',
+      () async {
+        await db.addCircleOutboxEntry(
+          const CircleOutboxEntry(
+            outboxId: 'bad-status',
+            eventType: 'postCreate',
+            payloadJson: '{}',
+            status: 'bogus-status',
+            createdAtUtcMs: 1,
+            attemptCount: 0,
+          ),
+        );
+        await db.addCircleOutboxEntry(
+          const CircleOutboxEntry(
+            outboxId: 'bad-event',
+            eventType: 'no-such-event',
+            payloadJson: '{}',
+            status: 'queued',
+            createdAtUtcMs: 2,
+            attemptCount: 0,
+          ),
+        );
+        await db.addCircleOutboxEntry(
+          const CircleOutboxEntry(
+            outboxId: 'good-1',
+            eventType: 'postCreate',
+            payloadJson: '{"body":"fine"}',
+            status: 'queued',
+            createdAtUtcMs: 3,
+            attemptCount: 0,
+          ),
+        );
+
+        await coordinator.loadPersistedOutbox();
+
+        expect(coordinator.items.length, 3);
+        final byId = {for (final i in coordinator.items) i.outboxId: i};
+        expect(byId['bad-status']!.status, CircleOutboxStatus.failed);
+        expect(
+          byId['bad-status']!.attemptCount,
+          CircleSyncCoordinator.maxAttempts,
+        );
+        expect(
+          byId['bad-status']!.errorMessage,
+          contains('Corrupt outbox row'),
+        );
+        expect(byId['bad-event']!.status, CircleOutboxStatus.failed);
+        expect(byId['good-1']!.status, CircleOutboxStatus.queued);
+
+        // The failed rows persist as failed — a restart must not resurrect them.
+        final restarted = CircleSyncCoordinator(database: db);
+        await restarted.loadPersistedOutbox();
+        expect(
+          restarted.items.firstWhere((i) => i.outboxId == 'bad-status').status,
+          CircleOutboxStatus.failed,
+        );
+      },
+    );
+
+    test(
+      'P23: backoffMsForAttempts grows exponentially and caps at 60 minutes',
+      () {
+        expect(CircleSyncCoordinator.backoffMsForAttempts(0), 0);
+        expect(CircleSyncCoordinator.backoffMsForAttempts(1), 60 * 1000);
+        expect(CircleSyncCoordinator.backoffMsForAttempts(2), 2 * 60 * 1000);
+        expect(CircleSyncCoordinator.backoffMsForAttempts(3), 4 * 60 * 1000);
+        expect(CircleSyncCoordinator.backoffMsForAttempts(5), 16 * 60 * 1000);
+        expect(CircleSyncCoordinator.backoffMsForAttempts(7), 60 * 60 * 1000);
+        expect(CircleSyncCoordinator.backoffMsForAttempts(99), 60 * 60 * 1000);
+      },
+    );
+
+    Future<void> enableReplay() async {
+      CommunityFeedService.allowRemoteWritesForTesting = true;
+      await PrivacyCapabilityService.setConsent(
+        PrivacyCapability.cloudSync,
+        ConsentState.granted,
+      );
+      await PrivacyCapabilityService.setConsent(
+        PrivacyCapability.circleShare,
+        ConsentState.granted,
+      );
+    }
+
+    Future<void> seedQueued(String outboxId, {int attempts = 0}) async {
+      await db.addCircleOutboxEntry(
+        CircleOutboxEntry(
+          outboxId: outboxId,
+          eventType: 'postCreate',
+          payloadJson: '{"body":"x","ownerUid":"uid-1"}',
+          status: 'queued',
+          createdAtUtcMs: 1,
+          lastAttemptUtcMs: 0,
+          attemptCount: attempts,
+        ),
+      );
+      await coordinator.loadPersistedOutbox();
+    }
+
+    test(
+      'P23: a failed replay attempt increments the counter and stays queued',
+      () async {
+        await enableReplay();
+        await seedQueued('retry-1');
+        var executions = 0;
+        final completed = await coordinator.replayPendingOperations(
+          onExecuteOperation: (item) async {
+            executions++;
+            return null;
+          },
+        );
+        expect(completed, isEmpty);
+        expect(executions, 1);
+        final item = coordinator.items.single;
+        expect(item.status, CircleOutboxStatus.queued);
+        expect(item.attemptCount, 1);
+        expect(item.errorMessage, contains('attempt 1 of 5'));
+        final row = await db.getCircleOutboxEntry('retry-1');
+        expect(row!.attemptCount, 1);
+      },
+    );
+
+    test('P23: backoff skips a just-failed item on the next replay', () async {
+      await enableReplay();
+      await seedQueued('retry-2');
+      var executions = 0;
+      Future<List<CircleOutboxItem>> replay() =>
+          coordinator.replayPendingOperations(
+            onExecuteOperation: (item) async {
+              executions++;
+              return null;
+            },
+          );
+      await replay();
+      expect(executions, 1);
+      // Immediate second replay: the item is inside its 1-minute backoff.
+      await replay();
+      expect(executions, 1);
+      expect(coordinator.items.single.attemptCount, 1);
+    });
+
+    test(
+      'P23: the fifth failed attempt marks the item failed and replays stop picking it up',
+      () async {
+        await enableReplay();
+        await seedQueued('retry-3', attempts: 4);
+        var executions = 0;
+        final completed = await coordinator.replayPendingOperations(
+          onExecuteOperation: (item) async {
+            executions++;
+            return null;
+          },
+        );
+        expect(completed, isEmpty);
+        expect(executions, 1);
+        final item = coordinator.items.single;
+        expect(item.status, CircleOutboxStatus.failed);
+        expect(item.attemptCount, 5);
+        expect(item.errorMessage, contains('attempt 5 of 5'));
+        expect(item.errorMessage, contains('automatic retries stopped'));
+        expect(coordinator.failedItems.map((i) => i.outboxId), ['retry-3']);
+
+        // A further replay never executes the failed item again.
+        await coordinator.replayPendingOperations(
+          onExecuteOperation: (item) async {
+            executions++;
+            return null;
+          },
+        );
+        expect(executions, 1);
+      },
+    );
+
+    test(
+      'P23: retryFailedItems re-queues failed items with a fresh budget',
+      () async {
+        await db.addCircleOutboxEntry(
+          const CircleOutboxEntry(
+            outboxId: 'retry-4',
+            eventType: 'postCreate',
+            payloadJson: '{"body":"x","ownerUid":"uid-1"}',
+            status: 'failed',
+            createdAtUtcMs: 1,
+            lastAttemptUtcMs: 1,
+            attemptCount: 5,
+          ),
+        );
+        await coordinator.loadPersistedOutbox();
+        expect(coordinator.failedItems, hasLength(1));
+
+        final retried = await coordinator.retryFailedItems();
+        expect(retried, hasLength(1));
+        expect(retried.single.status, CircleOutboxStatus.queued);
+        expect(retried.single.attemptCount, 0);
+        expect(coordinator.failedItems, isEmpty);
+        final row = await db.getCircleOutboxEntry('retry-4');
+        expect(row!.status, 'queued');
+        expect(row.attemptCount, 0);
+      },
+    );
   });
 }

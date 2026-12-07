@@ -475,6 +475,7 @@ class _OnboardingScreenState extends State<OnboardingScreen> {
 
   void _showRule25Sheet() {
     showModalBottomSheet<void>(
+      showDragHandle: true,
       context: context,
       isScrollControlled: true,
       backgroundColor: Theme.of(context).colorScheme.surfaceContainer,

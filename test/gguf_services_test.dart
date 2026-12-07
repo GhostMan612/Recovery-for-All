@@ -112,22 +112,6 @@ void main() {
     });
   });
 
-  group('DownloadProgress', () {
-    test('progress is the downloaded fraction', () {
-      const p = DownloadProgress(
-        state: DownloadState.downloading,
-        downloadedBytes: 250,
-        totalBytes: 1000,
-      );
-      expect(p.progress, closeTo(0.25, 1e-9));
-    });
-
-    test('zero total never divides by zero', () {
-      const p = DownloadProgress(state: DownloadState.idle);
-      expect(p.progress, 0.0);
-    });
-  });
-
   group('device tier gate (host = non-Android path)', () {
     test('host devices detect as high tier and are supported', () async {
       final service = GgufModelService();

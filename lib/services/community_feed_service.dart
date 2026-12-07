@@ -1075,6 +1075,14 @@ class CommunityFeedService {
     }
   }
 
+  /// Manual retry for outbox items that exhausted their automatic replay
+  /// budget (P23/x-m9): re-queues `failed` items with a fresh attempt budget
+  /// and replays them. Wired to the Recovery Circle feed banner.
+  Future<List<CircleOutboxItem>> retryFailedOutbox() async {
+    await outboxCoordinator.retryFailedItems();
+    return await replayPendingOutbox();
+  }
+
   /// Replays pending eligible operations in the durable outbox.
   /// Respects consent, interim safeguard, and never treats persistence as delivery.
   Future<List<CircleOutboxItem>> replayPendingOutbox() async {

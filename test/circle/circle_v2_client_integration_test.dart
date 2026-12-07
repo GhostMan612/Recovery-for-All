@@ -414,6 +414,7 @@ void main() {
         payloadJson: '{"id":"$postId","ownerUid":"replay_user_999","authorAlias":"ReplayTester","kind":"story","body":"Pending queued post across restart","needsSupport":false,"status":"visible","createdAt":5000}',
         status: 'queued',
         createdAtUtcMs: 5000,
+        attemptCount: 0,
       ));
 
       // Simulate app restart with fresh service instance

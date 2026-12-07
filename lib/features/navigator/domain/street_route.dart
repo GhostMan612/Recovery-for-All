@@ -41,6 +41,12 @@ enum StreetManeuverType {
   turnSharpRight,
   continueStraight,
   uturn,
+  // P23 (x-m7): roundabout / keep-left / keep-right maneuvers, previously
+  // collapsed into continueStraight. `uturn` already existed.
+  roundaboutEnter,
+  roundaboutExit,
+  keepLeft,
+  keepRight,
   arrive;
 
   static StreetManeuverType fromValhallaType(int? type) {
@@ -69,6 +75,17 @@ enum StreetManeuverType {
         return StreetManeuverType.turnLeft;
       case 15:
         return StreetManeuverType.turnSlightLeft;
+      // P23: Valhalla stay/roundabout maneuvers (Odin maneuver types 22-26).
+      case 22:
+        return StreetManeuverType.continueStraight;
+      case 23:
+        return StreetManeuverType.keepRight;
+      case 24:
+        return StreetManeuverType.keepLeft;
+      case 25:
+        return StreetManeuverType.roundaboutEnter;
+      case 26:
+        return StreetManeuverType.roundaboutExit;
       default:
         return StreetManeuverType.continueStraight;
     }

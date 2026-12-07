@@ -84,6 +84,7 @@ class _SupportTicketsScreenState extends State<SupportTicketsScreen> {
 
   Future<void> _openDetail(SupportTicket ticket) async {
     await showModalBottomSheet<void>(
+      showDragHandle: true,
       context: context,
       isScrollControlled: true,
       builder: (context) => _TicketDetailSheet(
@@ -97,6 +98,7 @@ class _SupportTicketsScreenState extends State<SupportTicketsScreen> {
 
   Future<void> _openCreate() async {
     final created = await showModalBottomSheet<bool>(
+      showDragHandle: true,
       context: context,
       isScrollControlled: true,
       builder: (context) => _TicketCreateSheet(database: widget.database),

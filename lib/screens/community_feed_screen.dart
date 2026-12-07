@@ -4,6 +4,8 @@
 // The Future Dictates the Past and the Past is Always Present.
 // ============================================================
 
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
@@ -11,6 +13,8 @@ import '../core/privacy/privacy_capability.dart';
 import '../core/resources/external_launch_helper.dart';
 import '../core/theme/app_colors.dart';
 import '../database/recovery_database.dart';
+import '../features/circle/data/circle_sync_coordinator.dart';
+import '../features/circle/domain/circle_event.dart';
 import '../services/community_feed_service.dart';
 import '../widgets/app_primitives.dart';
 import '../widgets/sos_hub_sheet.dart';
@@ -226,6 +230,55 @@ class _CommunityFeedScreenState extends ConsumerState<CommunityFeedScreen> {
     return false;
   }
 
+  /// P23 (x-m9): surfaces outbox items that exhausted their automatic
+  /// replay budget. The post itself is safe in the local database; only the
+  /// remote publish failed. Retry re-queues with a fresh attempt budget.
+  Widget _buildFailedOutboxBanner(List<CircleOutboxItem> failed) {
+    final label = failed.length == 1
+        ? '1 post couldn\u2019t sync'
+        : '${failed.length} posts couldn\u2019t sync';
+    return Container(
+      key: const Key('circle_failed_outbox_banner'),
+      margin: const EdgeInsets.fromLTRB(16, 8, 16, 0),
+      padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
+      decoration: BoxDecoration(
+        color: Theme.of(context).colorScheme.error.withValues(alpha: 0.12),
+        borderRadius: BorderRadius.circular(10),
+        border: Border.all(
+          color: Theme.of(context).colorScheme.error.withValues(alpha: 0.4),
+        ),
+      ),
+      child: Row(
+        children: [
+          Icon(
+            Icons.cloud_off_outlined,
+            size: 18,
+            color: Theme.of(context).colorScheme.error,
+          ),
+          const SizedBox(width: 8),
+          Expanded(
+            child: Text(
+              '$label after ${CircleSyncCoordinator.maxAttempts} tries \u00b7 '
+              'saved on this device',
+              style: TextStyle(
+                color: Theme.of(context).colorScheme.onSurface,
+                fontSize: 12,
+              ),
+            ),
+          ),
+          TextButton(
+            key: const Key('retry_failed_outbox_button'),
+            onPressed: () {
+              // The outbox notifier rebuilds this banner when the retry lands.
+              unawaited(_feed.retryFailedOutbox());
+            },
+            child: const Text('Retry'),
+          ),
+        ],
+      ),
+    );
+  }
+
   Widget _buildConnectionStatusBanner(CircleConnectionStatus status) {
     switch (status) {
       case CircleConnectionStatus.localOnly:
@@ -355,6 +408,7 @@ class _CommunityFeedScreenState extends ConsumerState<CommunityFeedScreen> {
     FeedComposeResult? result;
 
     await showModalBottomSheet<void>(
+      showDragHandle: true,
       context: context,
       useSafeArea: true,
       backgroundColor: Theme.of(context).colorScheme.surfaceContainer,
@@ -521,6 +575,7 @@ class _CommunityFeedScreenState extends ConsumerState<CommunityFeedScreen> {
   /// Rule C4 \u2014 the crisis door is never buried: full-sheet, first action.
   void _showCrisisDoor() {
     showModalBottomSheet<void>(
+      showDragHandle: true,
       context: context,
       useSafeArea: true,
       isScrollControlled: true,
@@ -725,6 +780,18 @@ class _CommunityFeedScreenState extends ConsumerState<CommunityFeedScreen> {
                 valueListenable: _feed.connectionStatus,
                 builder: (context, status, _) =>
                     _buildConnectionStatusBanner(status),
+              ),
+              // P23 (x-m9): failed outbox surfacing — items that exhausted
+              // their automatic replay budget, with a manual retry.
+              ValueListenableBuilder<List<CircleOutboxItem>>(
+                valueListenable: _feed.outboxCoordinator.outboxNotifier,
+                builder: (context, items, _) {
+                  final failed = items
+                      .where((i) => i.status == CircleOutboxStatus.failed)
+                      .toList();
+                  if (failed.isEmpty) return const SizedBox.shrink();
+                  return _buildFailedOutboxBanner(failed);
+                },
               ),
               Expanded(
                 child: StreamBuilder<List<FeedPost>>(
@@ -1035,8 +1102,9 @@ class _ModerationQueueDialog extends StatelessWidget {
       backgroundColor: Theme.of(context).colorScheme.surfaceContainer,
       insetPadding: const EdgeInsets.all(20),
       child: ConstrainedBox(
-        constraints:
-            BoxConstraints(maxHeight: MediaQuery.of(context).size.height * 0.7),
+        constraints: BoxConstraints(
+          maxHeight: MediaQuery.sizeOf(context).height * 0.7,
+        ),
         child: Column(
           children: [
             Padding(

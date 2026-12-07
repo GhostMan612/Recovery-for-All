@@ -238,6 +238,7 @@ class _ConstellationScreenState extends State<ConstellationScreen> {
     final name = _skyName ?? 'My constellation';
 
     final choice = await showModalBottomSheet<String>(
+      showDragHandle: true,
       context: context,
       isScrollControlled: true,
       backgroundColor: Theme.of(context).colorScheme.surfaceContainer,
@@ -398,6 +399,7 @@ ${nodes.length} stars over $spanDays nights
     final color = _colorForCategory(node.category, Theme.of(context).colorScheme.primary);
     final date = node.timestamp;
     showModalBottomSheet<void>(
+      showDragHandle: true,
       context: context,
       isScrollControlled: true,
       backgroundColor: Theme.of(context).colorScheme.surfaceContainer,

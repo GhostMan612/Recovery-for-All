@@ -141,6 +141,18 @@ class _ThemedBackgroundState extends State<ThemedBackground>
     final isOled = isDark && scheme.surface.computeLuminance() < 0.002;
     final resolvedAsset = _resolveAsset(scheme);
 
+    // P21 (x-m1): decode the full-screen background at the display size
+    // (plus the ~1.08x Ken Burns zoom headroom) instead of its 768x1376
+    // native resolution on every screen. Clamped to >= 1: a MediaQueryData
+    // built by hand (e.g. a test that sets only textScaler) reports
+    // Size.zero, and Image asserts cacheWidth > 0.
+    final displaySize = MediaQuery.sizeOf(context);
+    final dpr = MediaQuery.devicePixelRatioOf(context);
+    final decodeWidth =
+        (displaySize.width * dpr * 1.08).ceil().clamp(1, 4096);
+    final decodeHeight =
+        (displaySize.height * dpr * 1.08).ceil().clamp(1, 4096);
+
     final baseGradient = Container(
       decoration: BoxDecoration(
         gradient: LinearGradient(
@@ -183,6 +195,8 @@ class _ThemedBackgroundState extends State<ThemedBackground>
               child: Image.asset(
                 resolvedAsset,
                 fit: BoxFit.cover,
+                cacheWidth: decodeWidth,
+                cacheHeight: decodeHeight,
                 color: !isOled && scheme.primary.g > scheme.primary.b
                     ? scheme.tertiary.withValues(alpha: 0.14)
                     : null,

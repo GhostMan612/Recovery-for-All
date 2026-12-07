@@ -5,7 +5,7 @@
 // ============================================================
 
 import 'package:flutter/material.dart';
-import 'dart:typed_data';
+import 'package:flutter/services.dart';
 import 'package:intl/intl.dart';
 import 'package:local_auth/local_auth.dart';
 import '../database/recovery_database.dart';
@@ -392,6 +392,7 @@ class _JournalScreenState extends State<JournalScreen> with WidgetsBindingObserv
       return;
     }
     await showModalBottomSheet<void>(
+      showDragHandle: true,
       context: context,
       isScrollControlled: true,
       backgroundColor: Theme.of(context).colorScheme.surface,
@@ -448,6 +449,7 @@ class _JournalScreenState extends State<JournalScreen> with WidgetsBindingObserv
 
   void _showChronicleSheet(BuildContext context, String text, RecoveryPet pet) {
     showModalBottomSheet(
+      showDragHandle: true,
       context: context,
       isScrollControlled: true,
       backgroundColor: Theme.of(context).colorScheme.surface,
@@ -659,7 +661,19 @@ class _JournalScreenState extends State<JournalScreen> with WidgetsBindingObserv
       );
     }
 
-    return Scaffold(
+    // P25 (x-m14): Ctrl+S / Ctrl+Enter saves the entry from anywhere on the
+    // unlocked journal screen. The Focus node carries the shortcuts; the
+    // write-pane TextField keeps focus (and typing) when tapped.
+    return CallbackShortcuts(
+      bindings: <ShortcutActivator, VoidCallback>{
+        const SingleActivator(LogicalKeyboardKey.keyS, control: true):
+            _saveEntry,
+        const SingleActivator(LogicalKeyboardKey.enter, control: true):
+            _saveEntry,
+      },
+      child: Focus(
+        autofocus: true,
+        child: Scaffold(
       backgroundColor: Theme.of(context).colorScheme.surface,
       appBar: AppBar(
         title: const Text('My Private Sanctuary'),
@@ -798,6 +812,8 @@ class _JournalScreenState extends State<JournalScreen> with WidgetsBindingObserv
           ),
           _buildWritePane(),
         ],
+          ),
+        ),
       ),
     );
   }
@@ -1000,10 +1016,15 @@ class _EntryText extends StatelessWidget {
             ),
           );
         }
-        return Text(
-          snapshot.data ?? '[Encrypted entry could not be opened]',
-          style:
-              TextStyle(color: Theme.of(context).colorScheme.onSurface, fontSize: 14, height: 1.4),
+        // P25 (x-m13): decrypted journal text is selectable on desktop/web.
+        // Scoped to this already-unlocked journal screen — SelectionArea is
+        // local-only selection, no exfiltration path.
+        return SelectionArea(
+          child: Text(
+            snapshot.data ?? '[Encrypted entry could not be opened]',
+            style:
+                TextStyle(color: Theme.of(context).colorScheme.onSurface, fontSize: 14, height: 1.4),
+          ),
         );
       },
     );
@@ -1097,7 +1118,14 @@ class _JournalEntryEditSheetState extends State<_JournalEntryEditSheet> {
   @override
   Widget build(BuildContext context) {
     final scheme = Theme.of(context).colorScheme;
-    return SingleChildScrollView(
+    // P25 (x-m14): Ctrl+S / Ctrl+Enter saves the edited entry. The sheet's
+    // TextField provides focus when the user is typing.
+    return CallbackShortcuts(
+      bindings: <ShortcutActivator, VoidCallback>{
+        const SingleActivator(LogicalKeyboardKey.keyS, control: true): _save,
+        const SingleActivator(LogicalKeyboardKey.enter, control: true): _save,
+      },
+      child: SingleChildScrollView(
       key: const ValueKey('journal-edit-sheet'),
       child: Padding(
         padding: EdgeInsets.only(
@@ -1163,6 +1191,7 @@ class _JournalEntryEditSheetState extends State<_JournalEntryEditSheet> {
             ),
           ],
         ),
+      ),
       ),
     );
   }

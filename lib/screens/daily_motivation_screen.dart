@@ -193,14 +193,19 @@ class _DailyMotivationScreenState extends State<DailyMotivationScreen> {
                                   animate: false,
                                 ),
                                 const SizedBox(height: 18),
-                                Text(
-                                  quote.text,
-                                  textAlign: TextAlign.center,
-                                  style: TextStyle(
-                                    color: scheme.onSurface,
-                                    fontSize: 24,
-                                    height: 1.4,
-                                    fontWeight: FontWeight.w500,
+                                // P25 (x-m13): the quote is selectable on
+                                // desktop/web (this screen previously had no
+                                // copy/share action at all).
+                                SelectionArea(
+                                  child: Text(
+                                    quote.text,
+                                    textAlign: TextAlign.center,
+                                    style: TextStyle(
+                                      color: scheme.onSurface,
+                                      fontSize: 24,
+                                      height: 1.4,
+                                      fontWeight: FontWeight.w500,
+                                    ),
                                   ),
                                 ),
                                 const SizedBox(height: 18),

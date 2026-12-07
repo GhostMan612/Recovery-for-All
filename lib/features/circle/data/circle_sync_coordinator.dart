@@ -39,16 +39,62 @@ class CircleSyncCoordinator {
   final ValueNotifier<List<CircleOutboxItem>> outboxNotifier =
       ValueNotifier<List<CircleOutboxItem>>([]);
 
+  /// P23 (x-m9): replay attempts before an item is marked `failed` and stops
+  /// being retried automatically. A manual retry (Recovery Circle banner)
+  /// re-queues with a fresh budget.
+  static const int maxAttempts = 5;
+
+  /// Exponential backoff between automatic replay attempts, in milliseconds:
+  /// 1, 2, 4, 8, 16 minutes, capped at 60 minutes. Computed from the
+  /// persisted attempt count, so it survives restarts.
+  static int backoffMsForAttempts(int attempts) {
+    if (attempts <= 0) return 0;
+    final minutes = 1 << (attempts - 1);
+    // A huge persisted attempt count overflows the 64-bit shift to 0 or
+    // negative, which must still cap — otherwise the item would retry
+    // with no backoff at all.
+    if (minutes <= 0 || minutes >= 60) return 60 * 60 * 1000;
+    return minutes * 60 * 1000;
+  }
+
   CircleSyncCoordinator({required this.database});
 
   List<CircleOutboxItem> get items => List.unmodifiable(_outbox.values);
+
+  /// Items that exhausted their replay budget (or were corrupt on load).
+  /// Surfaced in the Recovery Circle feed banner with a manual retry.
+  List<CircleOutboxItem> get failedItems => _outbox.values
+      .where((i) => i.status == CircleOutboxStatus.failed)
+      .toList();
 
   /// Load persisted outbox entries from Drift database.
   Future<void> loadPersistedOutbox() async {
     final rows = await database.getAllCircleOutboxEntries();
     _outbox.clear();
     for (final r in rows) {
-      _outbox[r.outboxId] = _rowToItem(r);
+      try {
+        _outbox[r.outboxId] = _rowToItem(r);
+      } on FormatException catch (e) {
+        // Fail-closed per row (P23/x-m8): one corrupt row must not abort the
+        // whole outbox load, and must not silently become `localDraft` (which
+        // is never replayed, so it would vanish). Mark it `failed` so it
+        // surfaces in the UI with its error instead.
+        debugPrint(
+          '[circle] Corrupt outbox row ${r.outboxId} marked failed: $e',
+        );
+        final failed = CircleOutboxItem(
+          outboxId: r.outboxId,
+          eventType: CircleEventType.postCreate,
+          payload: const {},
+          status: CircleOutboxStatus.failed,
+          createdAtUtcMs: r.createdAtUtcMs,
+          lastAttemptUtcMs: r.lastAttemptUtcMs,
+          errorMessage: 'Corrupt outbox row: $e',
+          attemptCount: maxAttempts,
+        );
+        await _persistItem(failed);
+        _outbox[r.outboxId] = failed;
+      }
     }
     _notify();
   }
@@ -189,17 +235,24 @@ class CircleSyncCoordinator {
       createdAtUtcMs: item.createdAtUtcMs,
       lastAttemptUtcMs: item.lastAttemptUtcMs,
       errorMessage: item.errorMessage,
+      attemptCount: item.attemptCount,
     ));
   }
 
+  /// Fail-closed (P23/x-m8): an unknown persisted event type or status throws
+  /// instead of silently becoming `postCreate` / `localDraft` — a corrupted
+  /// `queued` row used to become unpublishable without any trace. The caller
+  /// ([loadPersistedOutbox]) catches per row and marks it `failed`.
   CircleOutboxItem _rowToItem(CircleOutboxEntry r) {
     final eventType = CircleEventType.values.firstWhere(
       (e) => e.name == r.eventType,
-      orElse: () => CircleEventType.postCreate,
+      orElse: () =>
+          throw FormatException('Unknown CircleEventType: ${r.eventType}'),
     );
     final status = CircleOutboxStatus.values.firstWhere(
       (s) => s.name == r.status,
-      orElse: () => CircleOutboxStatus.localDraft,
+      orElse: () =>
+          throw FormatException('Unknown CircleOutboxStatus: ${r.status}'),
     );
     Map<String, dynamic> payload = {};
     try {
@@ -214,6 +267,7 @@ class CircleSyncCoordinator {
       createdAtUtcMs: r.createdAtUtcMs,
       lastAttemptUtcMs: r.lastAttemptUtcMs,
       errorMessage: r.errorMessage,
+      attemptCount: r.attemptCount,
     );
   }
 
@@ -224,7 +278,12 @@ class CircleSyncCoordinator {
   /// Replay eligible pending operations (queued or deleting).
   /// - Respects interim safeguard and consent.
   /// - Excludes localDraft (must never be silently published).
+  /// - Excludes failed (retry budget exhausted; manual retry re-queues).
+  /// - Skips items inside their exponential backoff window.
   /// - Requires authentic receipt for transitions to delivered or \deleted\.
+  /// - A failed attempt increments the persisted attempt counter; at
+  ///   [maxAttempts] the item transitions to `failed` (P23/x-m9) instead of
+  ///   retrying unboundedly on every replay with no backoff or cap.
   Future<List<CircleOutboxItem>> replayPendingOperations({
     required Future<CircleServerAckReceipt?> Function(CircleOutboxItem item) onExecuteOperation,
   }) async {
@@ -265,24 +324,41 @@ class CircleSyncCoordinator {
       }
 
       final nowMs = DateTime.now().toUtc().millisecondsSinceEpoch;
+
+      // P23 (x-m9): exponential backoff — an item that failed recently waits
+      // out its window instead of hammering the transport on every replay.
+      final lastAttempt = item.lastAttemptUtcMs;
+      if (lastAttempt != null) {
+        final backoff = backoffMsForAttempts(item.attemptCount);
+        if (backoff > 0 && nowMs - lastAttempt < backoff) {
+          debugPrint(
+            '[circle] Outbox replay skipping ${item.outboxId}: in backoff '
+            '(${item.attemptCount} attempts, ${backoff ~/ 60000}m window).',
+          );
+          continue;
+        }
+      }
+
       try {
         final receipt = await onExecuteOperation(item);
         if (receipt != null && receipt.isValid(expectedOutboxId: item.outboxId)) {
           final confirmed = await confirmServerAck(outboxId: item.outboxId, receipt: receipt);
           completed.add(confirmed);
         } else {
-          final updated = item.copyWith(
-            lastAttemptUtcMs: nowMs,
-            errorMessage: 'Server acknowledgment not received on replay attempt.',
+          final updated = _recordFailedAttempt(
+            item,
+            nowMs,
+            'Server acknowledgment not received on replay attempt.',
           );
           await _persistItem(updated);
           _outbox[item.outboxId] = updated;
           _notify();
         }
       } catch (e) {
-        final updated = item.copyWith(
-          lastAttemptUtcMs: nowMs,
-          errorMessage: 'Replay operation error: $e',
+        final updated = _recordFailedAttempt(
+          item,
+          nowMs,
+          'Replay operation error: $e',
         );
         await _persistItem(updated);
         _outbox[item.outboxId] = updated;
@@ -291,6 +367,52 @@ class CircleSyncCoordinator {
     }
 
     return completed;
+  }
+
+  /// Records one failed replay attempt: increments the persisted counter and,
+  /// at [maxAttempts], transitions the item to `failed` so automatic replays
+  /// stop picking it up. The error message always carries the attempt count
+  /// so the surfaced failure explains itself.
+  CircleOutboxItem _recordFailedAttempt(
+    CircleOutboxItem item,
+    int nowMs,
+    String reason,
+  ) {
+    final attempts = item.attemptCount + 1;
+    if (attempts >= maxAttempts) {
+      return item.copyWith(
+        status: CircleOutboxStatus.failed,
+        lastAttemptUtcMs: nowMs,
+        errorMessage:
+            '$reason (attempt $attempts of $maxAttempts — '
+            'automatic retries stopped; retry from the Recovery Circle screen.)',
+        attemptCount: attempts,
+      );
+    }
+    return item.copyWith(
+      lastAttemptUtcMs: nowMs,
+      errorMessage: '$reason (attempt $attempts of $maxAttempts)',
+      attemptCount: attempts,
+    );
+  }
+
+  /// Manual retry for items in `failed` (P23/x-m9): re-queues them with a
+  /// fresh attempt budget so the next replay picks them up. Returns the
+  /// re-queued items. Automatic replays never touch `failed` items.
+  Future<List<CircleOutboxItem>> retryFailedItems() async {
+    final retried = <CircleOutboxItem>[];
+    for (final item in failedItems) {
+      final queued = item.copyWith(
+        status: CircleOutboxStatus.queued,
+        errorMessage: 'Manually retried from the Recovery Circle screen.',
+        attemptCount: 0,
+      );
+      await _persistItem(queued);
+      _outbox[item.outboxId] = queued;
+      retried.add(queued);
+    }
+    if (retried.isNotEmpty) _notify();
+    return retried;
   }
 
   void clearForTesting() {

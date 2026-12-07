@@ -6,6 +6,7 @@
 import 'dart:async';
 
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_map/flutter_map.dart';
 import 'package:flutter_map_marker_cluster/flutter_map_marker_cluster.dart';
 import 'package:geolocator/geolocator.dart';
@@ -803,6 +804,7 @@ final proceed = await showDialog<bool>(
 
     try {
       await showModalBottomSheet<void>(
+        showDragHandle: true,
         context: context,
         isScrollControlled: true,
         backgroundColor: Colors.transparent,
@@ -1052,6 +1054,7 @@ final proceed = await showDialog<bool>(
 
   Future<void> _showStreetRouteSheet(StreetRoute route, RecoveryMeeting meeting) async {
     await showModalBottomSheet<void>(
+      showDragHandle: true,
       context: context,
       isScrollControlled: true,
       backgroundColor: Colors.transparent,
@@ -1300,6 +1303,7 @@ final proceed = await showDialog<bool>(
     final textController = TextEditingController();
 
     return showModalBottomSheet<_ReflectionData>(
+      showDragHandle: true,
       context: context,
       useSafeArea: true,
       backgroundColor: Theme.of(context).colorScheme.surfaceContainer,
@@ -1415,6 +1419,7 @@ final proceed = await showDialog<bool>(
     final live = MeetingFinderService.isInProgress(meeting, now);
     final label = MeetingFinderService.upcomingLabel(meeting, now);
     showModalBottomSheet<void>(
+      showDragHandle: true,
       context: context,
       useSafeArea: true,
       isScrollControlled: true,
@@ -1540,6 +1545,7 @@ final proceed = await showDialog<bool>(
 
   void _openLayers() {
     showModalBottomSheet<void>(
+      showDragHandle: true,
       context: context,
       useSafeArea: true,
       isScrollControlled: true,
@@ -1612,6 +1618,7 @@ final proceed = await showDialog<bool>(
 
   void _openFilters() {
     showModalBottomSheet<void>(
+      showDragHandle: true,
       context: context,
       useSafeArea: true,
       backgroundColor: Theme.of(context).colorScheme.surfaceContainer,
@@ -1906,7 +1913,17 @@ final proceed = await showDialog<bool>(
     final liveCount =
         visible.where((m) => MeetingFinderService.isInProgress(m, now)).length;
 
-    return Scaffold(
+    // P25 (x-m14): Ctrl+K opens meeting search from anywhere on the map
+    // screen. The Focus node carries the shortcut; the map itself is not
+    // focusable, so autofocus is what makes the binding reachable.
+    return CallbackShortcuts(
+      bindings: <ShortcutActivator, VoidCallback>{
+        const SingleActivator(LogicalKeyboardKey.keyK, control: true):
+            _openSearch,
+      },
+      child: Focus(
+        autofocus: true,
+        child: Scaffold(
       backgroundColor: Theme.of(context).colorScheme.surface,
       appBar: AppBar(
         backgroundColor: Theme.of(context).colorScheme.surface,
@@ -1938,6 +1955,8 @@ final proceed = await showDialog<bool>(
             : _showMapView
                 ? _buildMap(liveCount, visible)
               : _buildList(now, visible),
+        ),
+      ),
     );
   }
 
@@ -2645,7 +2664,7 @@ class _MapChip extends StatelessWidget {
     final chip = Container(
       padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
       constraints: BoxConstraints(
-          maxWidth: MediaQuery.of(context).size.width - 120),
+          maxWidth: MediaQuery.sizeOf(context).width - 120),
       decoration: BoxDecoration(
         color: Theme.of(context).colorScheme.surface.withValues(alpha: 0.85),
         borderRadius: BorderRadius.circular(20),

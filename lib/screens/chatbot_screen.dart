@@ -579,7 +579,7 @@ $text
                           margin: const EdgeInsets.only(bottom: 12),
                           padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
                           constraints: BoxConstraints(
-                            maxWidth: MediaQuery.of(context).size.width * 0.78,
+                            maxWidth: MediaQuery.sizeOf(context).width * 0.78,
                           ),
                           decoration: BoxDecoration(
                             color: isUser ? Theme.of(context).colorScheme.primary : Theme.of(context).colorScheme.surfaceContainer,

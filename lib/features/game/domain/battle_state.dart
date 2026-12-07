@@ -221,13 +221,20 @@ class BattleState {
       sessionId: json['sessionId'] as String,
       seed: (json['seed'] as num).toInt(),
       turnNumber: (json['turnNumber'] as num).toInt(),
+      // Fail-closed (P23/x-m8): a corrupt phase/difficulty string throws
+      // instead of resurrecting a terminal session as an in-progress one.
+      // The caller (BattleSessionService.loadActiveSession) catches the
+      // throw, drops the corrupt saved session, and starts fresh.
       phase: BattlePhase.values.firstWhere(
         (p) => p.name == json['phase'],
-        orElse: () => BattlePhase.playerTurn,
+        orElse: () =>
+            throw FormatException('Unknown BattlePhase: ${json['phase']}'),
       ),
       difficulty: BattleDifficulty.values.firstWhere(
         (d) => d.name == json['difficulty'],
-        orElse: () => BattleDifficulty.standard,
+        orElse: () => throw FormatException(
+          'Unknown BattleDifficulty: ${json['difficulty']}',
+        ),
       ),
       isQuietMode: json['isQuietMode'] as bool? ?? false,
       resolve: (json['resolve'] as num).toInt(),

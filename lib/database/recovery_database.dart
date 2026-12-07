@@ -286,6 +286,11 @@ class CircleOutboxEntries extends Table {
   IntColumn get createdAtUtcMs => integer()();
   IntColumn get lastAttemptUtcMs => integer().nullable()();
   TextColumn get errorMessage => text().nullable()();
+  // v19 (P23/x-m9): replay attempt counter. Backs the CircleOutboxStatus.failed
+  // retry cap — a permanently failing item stops retrying after maxAttempts
+  // instead of retrying unboundedly on every replay. Default 0 so populated
+  // databases backfill without data loss.
+  IntColumn get attemptCount => integer().withDefault(const Constant(0))();
 
   @override
   Set<Column> get primaryKey => {outboxId};
@@ -484,7 +489,7 @@ class RecoveryDatabase extends _$RecoveryDatabase {
   }
 
   @override
-  int get schemaVersion => 18;
+  int get schemaVersion => 19;
 
   @override
   MigrationStrategy get migration => MigrationStrategy(
@@ -607,6 +612,18 @@ class RecoveryDatabase extends _$RecoveryDatabase {
             // decision-gated and rides a separate migration if approved.
             if (from < 18) {
               await _applyV18ForeignKeys(m);
+            }
+            // v19 (P23/x-m9): replay attempt counter on the circle outbox.
+            // Backs the CircleOutboxStatus.failed retry cap. Nullable-safe
+            // by construction: the column carries a DEFAULT 0, and
+            // _addColumnIfMissing keeps the upgrade idempotent if a
+            // partially-migrated database already has it.
+            if (from < 19) {
+              await _addColumnIfMissing(
+                m,
+                circleOutboxEntries,
+                circleOutboxEntries.attemptCount,
+              );
             }
           });
           await customStatement('PRAGMA foreign_keys = ON');

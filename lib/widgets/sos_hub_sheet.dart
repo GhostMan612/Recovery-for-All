@@ -43,6 +43,7 @@ class SosHubSheet extends StatefulWidget {
     VoidCallback? onActivateCareAlert,
   }) {
     return showModalBottomSheet<void>(
+      showDragHandle: true,
       context: context,
       useSafeArea: true,
       isScrollControlled: true,

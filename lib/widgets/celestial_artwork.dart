@@ -82,6 +82,14 @@ class _CelestialCompassEmblemState extends State<CelestialCompassEmblem>
   Widget build(BuildContext context) {
     final scheme = Theme.of(context).colorScheme;
     final size = widget.size;
+    // P21 (x-m1): the 1024x1024 raster core is shown at 0.72x the emblem
+    // size — decode at that display size instead of full resolution.
+    // Clamped to >= 1: a zero-size emblem would otherwise pass cacheWidth
+    // 0, which Image asserts against.
+    final rasterDecode =
+        (size * 0.72 * MediaQuery.devicePixelRatioOf(context))
+            .ceil()
+            .clamp(1, 1024);
 
     return ExcludeSemantics(
       child: AnimatedBuilder(
@@ -109,6 +117,8 @@ class _CelestialCompassEmblemState extends State<CelestialCompassEmblem>
                       child: Image.asset(
                         'assets/images/app_icon_circle.png',
                         fit: BoxFit.cover,
+                        cacheWidth: rasterDecode,
+                        cacheHeight: rasterDecode,
                         errorBuilder: (_, _, _) => CustomPaint(
                           size: Size.square(size * 0.72),
                           painter: _CompassVectorPainter(

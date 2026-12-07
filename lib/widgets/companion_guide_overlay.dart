@@ -208,7 +208,7 @@ class _CompanionGuideOverlayState extends State<CompanionGuideOverlay>
     if (!_isDragging) return;
     setState(() {
       _overlayPosition += details.delta;
-      final size = MediaQuery.of(context).size;
+      final size = MediaQuery.sizeOf(context);
       _overlayPosition = Offset(
         _overlayPosition.dx.clamp(0, size.width - 100),
         _overlayPosition.dy.clamp(0, size.height - 200),
