@@ -114,11 +114,14 @@ class TicketService {
     );
   }
 
-  static TicketStatus _parse(String value) =>
-      TicketStatus.values.firstWhere(
-        (s) => s.name == value,
-        orElse: () => TicketStatus.faq,
-      );
+  // Fail-closed (P23/x-m8): a corrupt status string in the local ticket row
+  // throws instead of silently treating the ticket as an FAQ. Ticket rows
+  // are written only by this service with valid values, so an unknown value
+  // is corruption, not a legacy state.
+  static TicketStatus _parse(String value) => TicketStatus.values.firstWhere(
+    (s) => s.name == value,
+    orElse: () => throw FormatException('Unknown TicketStatus: $value'),
+  );
 
   static Future<void> _writeStatus(
     RecoveryDatabase db,

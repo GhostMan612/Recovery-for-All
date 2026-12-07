@@ -150,6 +150,13 @@ class WorksheetsRegistry {
     ),
   ];
 
-  static WorksheetEntry byId(String id) =>
-      all.firstWhere((w) => w.id == id, orElse: () => all.first);
+  /// Fail-closed (P23/x-m8): an unknown worksheet id returns null instead of
+  /// silently serving the first worksheet's content. The caller
+  /// ([WorksheetsScreen]) already renders the worksheet list for null.
+  static WorksheetEntry? byId(String id) {
+    for (final w in all) {
+      if (w.id == id) return w;
+}
+    return null;
+  }
 }

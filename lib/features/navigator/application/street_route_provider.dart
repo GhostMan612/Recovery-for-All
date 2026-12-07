@@ -412,6 +412,12 @@ class OpenRouteServiceAdapter implements StreetRouteProvider {
     }
   }
 
+  // P23 (x-m7): ORS step types per instruction-types.md (verified 6 Dec 2026
+  // against the ORS InstructionType table: 0 left, 1 right, 2 sharp left,
+  // 3 sharp right, 4 slight left, 5 slight right, 6 straight,
+  // 7 enter roundabout, 8 exit roundabout, 9 U-turn, 10 goal, 11 depart,
+  // 12 keep left, 13 keep right). Types 7/8/9/12/13 previously fell through
+  // to continueStraight, so a roundabout or U-turn rendered as "straight".
   static StreetManeuverType _mapOrsManeuverType(int type) {
     switch (type) {
       case 0:
@@ -428,10 +434,20 @@ class OpenRouteServiceAdapter implements StreetRouteProvider {
         return StreetManeuverType.turnSlightRight;
       case 6:
         return StreetManeuverType.continueStraight;
+      case 7:
+        return StreetManeuverType.roundaboutEnter;
+      case 8:
+        return StreetManeuverType.roundaboutExit;
+      case 9:
+        return StreetManeuverType.uturn;
       case 10:
         return StreetManeuverType.arrive;
       case 11:
         return StreetManeuverType.depart;
+      case 12:
+        return StreetManeuverType.keepLeft;
+      case 13:
+        return StreetManeuverType.keepRight;
       default:
         return StreetManeuverType.continueStraight;
     }

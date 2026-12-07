@@ -231,6 +231,18 @@ class GameSpriteStage extends StatefulWidget {
 
   static final Map<String, ui.Image> _atlasCache = {};
 
+  /// P21 (x-m1): the atlas cache was unbounded — every distinct sprite path
+  /// held a decoded 1024x1024 image forever. Cap it; the oldest atlas is
+  /// evicted and re-decoded from the bundle on next use.
+  static const int _maxAtlasEntries = 6;
+
+  static void _cacheAtlas(String path, ui.Image image) {
+    _atlasCache[path] = image;
+    while (_atlasCache.length > _maxAtlasEntries) {
+      _atlasCache.remove(_atlasCache.keys.first);
+    }
+  }
+
   /// Pre-populate cache or inject synthetic image for testing.
   static void cacheAtlasForTesting(String path, ui.Image image) {
     _atlasCache[path] = image;
@@ -286,11 +298,23 @@ class _GameSpriteStageState extends State<GameSpriteStage>
 
     try {
       final ByteData data = await rootBundle.load(path);
+      // P21 (x-m1): atlases are 4x4 grids of 256 px cells (1024 px native).
+      // Decode at the display size of one frame (stage width x 4 columns,
+      // scaled by device pixel ratio), never above native, instead of
+      // always decoding full-res.
+      final views = WidgetsBinding.instance.platformDispatcher.views;
+      final dpr = views.isEmpty ? 1.0 : views.first.devicePixelRatio;
+      final target = ((widget.width ?? 160.0) * 4 * dpr).ceil().clamp(
+        256,
+        1024,
+      );
       final ui.Codec codec = await ui.instantiateImageCodec(
         data.buffer.asUint8List(),
+        targetWidth: target,
+        targetHeight: target,
       );
       final ui.FrameInfo frameInfo = await codec.getNextFrame();
-      GameSpriteStage._atlasCache[path] = frameInfo.image;
+      GameSpriteStage._cacheAtlas(path, frameInfo.image);
       if (mounted) {
         setState(() {
           _image = frameInfo.image;

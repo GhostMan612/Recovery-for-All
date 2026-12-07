@@ -233,7 +233,11 @@ class MeetingDirectories {
     ...inTheRoomsMinnesota,
   ];
 
-  /// Filter by fellowship
+  /// Filter by fellowship.
+  ///
+  /// Fail-closed (P23/x-m7): an unknown fellowship string throws instead of
+  /// silently returning an empty directory — an empty list is a valid answer
+  /// for a known fellowship with no meetings, never for a typo.
   static List<RecoveryMeeting> forFellowship(String fellowship) {
     switch (fellowship) {
       case 'LifeRing':
@@ -247,7 +251,7 @@ class MeetingDirectories {
       case 'InTheRooms':
         return inTheRoomsMinnesota;
       default:
-        return [];
+        throw ArgumentError('Unknown fellowship: $fellowship');
     }
   }
 }

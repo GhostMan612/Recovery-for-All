@@ -14,27 +14,27 @@
 // real users out of their own journals. That shipped to real devices through a
 // migration nobody had executed in a test.
 //
-// DESIGN: no hand-written v16 DDL.
+// DESIGN: no hand-written old DDL.
 //
 // The obvious way to test a migration is to paste the old CREATE TABLE
 // statements. That version of the test rots immediately: the hand-written schema
 // is a second source of truth that stops matching the real one, and then the
 // test is exercising a schema the app never had. Instead this file lets DRIFT
-// build the authoritative current schema, then subtracts precisely what the
-// `if (from < 17)` block adds. The subtraction is the exact inverse of the
+// build the authoritative current schema, then subtracts precisely what each
+// `if (from < N)` block adds. The subtraction is the exact inverse of the
 // migration, so the two cannot silently disagree: if someone adds a column to
-// the v17 block, these DROPs stop matching and the test fails loudly rather
+// a migration block, these DROPs stop matching and the test fails loudly rather
 // than passing against a fiction.
 //
 // This also means v12 is the correct thing to test alongside the newer
-// sources below: v17 is the version that just shipped, and v12 is what a
+// sources below: v18 is the version that just shipped, and v12 is what a
 // large share of real installs are still sitting on, so the v12 group is the
 // path most users take. The v14, v15 and v16 groups cover the installs that
 // shipped after v12, one source version each.
 
 import 'dart:io';
 
-import 'package:drift/drift.dart' show QueryExecutor, Variable;
+import 'package:drift/drift.dart' show QueryExecutor, Value, Variable;
 import 'package:drift/native.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:recovery_for_all/database/recovery_database.dart';
@@ -143,7 +143,7 @@ Future<File> _seedPopulatedV12() async {
 
 /// Builds a database that is byte-for-byte **v1** with realistic rows in it.
 ///
-/// This is the exact inverse of all seventeen `if (from < N)` blocks, applied in
+/// This is the exact inverse of all eighteen `if (from < N)` blocks, applied in
 /// reverse dependency order:
 ///
 ///   REBUILD   the five v18 child tables without their foreign keys
@@ -410,6 +410,9 @@ Future<File> seedPopulatedV15() async {
   await seed.customStatement('DROP TABLE IF EXISTS support_tickets');
   await seed
       .customStatement('ALTER TABLE journal_entries DROP COLUMN labels_encrypted');
+  // Inverse of the v19 block: a v15 database must not carry attempt_count.
+  await seed.customStatement(
+      'ALTER TABLE circle_outbox_entries DROP COLUMN attempt_count');
   // Inverse of the v16 block.
   await seed.customStatement('DROP INDEX IF EXISTS idx_craving_ts');
   await seed.customStatement('DROP INDEX IF EXISTS idx_lapse_counter_ts');
@@ -617,8 +620,14 @@ Future<File> _seedPopulatedV17() async {
     }
   });
 
-  // Force the connection open so `onCreate` runs and the authoritative v18
+  // Force the connection open so `onCreate` runs and the authoritative v19
   // schema exists, then strip exactly the v18 constraints back out.
+  // Inverse of the v19 block: a v17 database must not carry attempt_count,
+  // or the v19 block would silently no-op and the test would pass against a
+  // fiction.
+  await seed.customStatement(
+      'ALTER TABLE circle_outbox_entries DROP COLUMN attempt_count');
+
   await seed.customStatement('SELECT 1');
   await _stripV18ForeignKeys(seed);
 
@@ -720,6 +729,9 @@ Future<File> seedPopulatedV16() async {
   await seed.customStatement('DROP TABLE IF EXISTS support_tickets');
   await seed
       .customStatement('ALTER TABLE journal_entries DROP COLUMN labels_encrypted');
+  // Inverse of the v19 block: a v16 database must not carry attempt_count.
+  await seed.customStatement(
+      'ALTER TABLE circle_outbox_entries DROP COLUMN attempt_count');
 
   await seed.customStatement(
     "INSERT INTO journal_entries (id, timestamp, mood_rating, content_encrypted) "
@@ -752,7 +764,7 @@ Future<File> seedPopulatedV16() async {
   return file;
 }
 
-group('v14 -> v18 migration on a populated database', () {
+group('v14 -> v19 migration on a populated database', () {
   late File file;
   late RecoveryDatabase db;
 
@@ -773,9 +785,9 @@ group('v14 -> v18 migration on a populated database', () {
     return r.read<int>('n');
   }
 
-  test('lands on schema version 18', () async {
+  test('lands on schema version 19', () async {
     final v = await db.customSelect('PRAGMA user_version').getSingle();
-    expect(v.data['user_version'], 18);
+    expect(v.data['user_version'], 19);
   });
 
   test('seeded v14 rows survive the v15, v16 and v17 hops', () async {
@@ -859,7 +871,7 @@ group('v14 -> v18 migration on a populated database', () {
     });
     await reopened.customStatement('SELECT 1');
     final v = await reopened.customSelect('PRAGMA user_version').getSingle();
-    expect(v.data['user_version'], 18);
+    expect(v.data['user_version'], 19);
     expect(
         (await reopened
                 .customSelect('SELECT COUNT(*) AS n FROM recovery_actions')
@@ -870,7 +882,7 @@ group('v14 -> v18 migration on a populated database', () {
   });
 });
 
-group('v15 -> v18 migration on a populated database', () {
+group('v15 -> v19 migration on a populated database', () {
   late File file;
   late RecoveryDatabase db;
 
@@ -891,9 +903,9 @@ group('v15 -> v18 migration on a populated database', () {
     return r.read<int>('n');
   }
 
-  test('lands on schema version 18', () async {
+  test('lands on schema version 19', () async {
     final v = await db.customSelect('PRAGMA user_version').getSingle();
-    expect(v.data['user_version'], 18);
+    expect(v.data['user_version'], 19);
   });
 
   test('seeded v14 rows survive the v16 and v17 hops', () async {
@@ -968,7 +980,7 @@ group('v15 -> v18 migration on a populated database', () {
     });
     await reopened.customStatement('SELECT 1');
     final v = await reopened.customSelect('PRAGMA user_version').getSingle();
-    expect(v.data['user_version'], 18);
+    expect(v.data['user_version'], 19);
     expect(
         (await reopened
                 .customSelect(
@@ -992,7 +1004,7 @@ group('v15 -> v18 migration on a populated database', () {
 // not evidence of anything. If the v17 block is ever edited, re-prove it the
 // same way — delete one v17 statement at a time and confirm a test in the
 // v14/v15/v16 groups above goes red before restoring it.
-group('v16 -> v18 migration on a populated database', () {
+group('v16 -> v19 migration on a populated database', () {
   late File file;
   late RecoveryDatabase db;
 
@@ -1006,9 +1018,9 @@ group('v16 -> v18 migration on a populated database', () {
     await db.close();
   });
 
-  test('lands on schema version 18', () async {
+  test('lands on schema version 19', () async {
     final v = await db.customSelect('PRAGMA user_version').getSingle();
-    expect(v.data['user_version'], 18);
+    expect(v.data['user_version'], 19);
   });
 
   test('seeded v16 rows survive the v17 hop', () async {
@@ -1104,11 +1116,11 @@ group('v16 -> v18 migration on a populated database', () {
     });
     await reopened.customStatement('SELECT 1');
     final v = await reopened.customSelect('PRAGMA user_version').getSingle();
-    expect(v.data['user_version'], 18);
+    expect(v.data['user_version'], 19);
   });
 });
 
-group('v17 -> v18 migration on a populated database', () {
+group('v17 -> v19 migration on a populated database', () {
   late File file;
   late RecoveryDatabase db;
 
@@ -1144,10 +1156,10 @@ group('v17 -> v18 migration on a populated database', () {
     return rows.map((r) => r.data).toList();
   }
 
-  test('lands on schema version 18', () async {
+  test('lands on schema version 19', () async {
     final v = await db.customSelect('PRAGMA user_version').getSingle();
-    expect(v.data['user_version'], 18);
-    expect(db.schemaVersion, 18);
+    expect(v.data['user_version'], 19);
+    expect(db.schemaVersion, 19);
   });
 
   test('keeps every pre-existing row — no data loss', () async {
@@ -1359,12 +1371,128 @@ group('v17 -> v18 migration on a populated database', () {
     });
     await reopened.customStatement('SELECT 1');
     final v = await reopened.customSelect('PRAGMA user_version').getSingle();
-    expect(v.data['user_version'], 18);
+    expect(v.data['user_version'], 19);
     expect(await countRowsOf(reopened, 'pet_events'), 2);
   });
 });
 
-group('v12 -> v18 migration on a populated database', () {
+/// Builds a database that is byte-for-byte v18 with a queued outbox row in
+/// it. The caller reopens it with [RecoveryDatabase], which is what triggers
+/// the real `onUpgrade(18 -> 19)`.
+///
+/// This is the one group that proves the v19 block itself runs: the older
+/// seeders also traverse it, but only this group seeds a row in the table the
+/// v19 column lands on, so only this group can tell a v19 block that silently
+/// no-ops from one that adds the column with the right default.
+Future<File> seedPopulatedV18() async {
+  final dir = await Directory.systemTemp.createTemp('rf_migration_v18_');
+  final file = File('${dir.path}${Platform.pathSeparator}recovery.db');
+  final seed = RecoveryDatabase.forTesting(
+    NativeDatabase(file) as QueryExecutor,
+  );
+  var seedClosed = false;
+  addTearDown(() async {
+    if (!seedClosed) {
+      try {
+        await seed.close();
+      } on Object {
+        // Already failing; a close error must not mask the real one.
+      }
+    }
+    if (dir.existsSync()) {
+      try {
+        dir.deleteSync(recursive: true);
+      } on FileSystemException {
+        // Windows can hold a handle briefly; a leaked temp dir is not a test
+        // failure and must never turn a green test red.
+      }
+    }
+  });
+
+  // onCreate builds the authoritative v19 schema; strip exactly the v19
+  // addition back out, so the seeded database is a real v18 database.
+  await seed.customStatement('SELECT 1');
+  await seed.customStatement(
+    'ALTER TABLE circle_outbox_entries DROP COLUMN attempt_count',
+  );
+
+  await seed.customStatement(
+    "INSERT INTO circle_outbox_entries (outbox_id, event_type, payload_json, status, created_at_utc_ms) "
+    "VALUES ('ob-18', 'postCreate', '{\"body\":\"queued before v19\"}', 'queued', 1700000004000)",
+  );
+
+  // The one line that turns a v19 database into a v18 database. Drift reads
+  // the version from `PRAGMA user_version`, exactly as it will on a real upgrade.
+  await seed.customStatement('PRAGMA user_version = 18');
+  seedClosed = true;
+  await seed.close();
+  return file;
+}
+
+group('v18 -> v19 migration on a populated database', () {
+  late File file;
+  late RecoveryDatabase db;
+
+  setUp(() async {
+    file = await seedPopulatedV18();
+    db = RecoveryDatabase.forTesting(NativeDatabase(file) as QueryExecutor);
+    await db.customStatement('SELECT 1');
+  });
+
+  tearDown(() async {
+    await db.close();
+  });
+
+  test('lands on schema version 19', () async {
+    final v = await db.customSelect('PRAGMA user_version').getSingle();
+    expect(v.data['user_version'], 19);
+  });
+
+  test('attempt_count column exists, backfills 0, and is writable', () async {
+    final row = await db
+        .customSelect(
+          'SELECT attempt_count FROM circle_outbox_entries WHERE outbox_id = "ob-18"',
+        )
+        .getSingle();
+    expect(row.read<int>('attempt_count'), 0);
+
+    // Writable through the Drift companion, not just raw SQL.
+    await db
+        .into(db.circleOutboxEntries)
+        .insert(
+          CircleOutboxEntriesCompanion.insert(
+            outboxId: 'ob-19',
+            eventType: 'postCreate',
+            payloadJson: '{}',
+            status: 'queued',
+            createdAtUtcMs: 2,
+            attemptCount: const Value(3),
+          ),
+        );
+    final written = await db.getCircleOutboxEntry('ob-19');
+    expect(written!.attemptCount, 3);
+
+    // The pre-existing queued row survives the hop untouched.
+    final old = await db.getCircleOutboxEntry('ob-18');
+    expect(old!.status, 'queued');
+    expect(old.attemptCount, 0);
+  });
+
+  test('re-opening an already-migrated database is a no-op', () async {
+    await db.close();
+    final reopened = RecoveryDatabase.forTesting(
+      NativeDatabase(file) as QueryExecutor,
+    );
+    addTearDown(() async {
+      await reopened.close();
+    });
+    await reopened.customStatement('SELECT 1');
+    final v = await reopened.customSelect('PRAGMA user_version').getSingle();
+    expect(v.data['user_version'], 19);
+  });
+});
+
+group('v12 -> v19 migration on a populated database', () {
     late File file;
     late RecoveryDatabase db;
     var dbClosed = false;
@@ -1400,10 +1528,10 @@ group('v12 -> v18 migration on a populated database', () {
       return r.read<int>('n');
     }
 
-    test('lands on schema version 18', () async {
+    test('lands on schema version 19', () async {
       final v = await db.customSelect('PRAGMA user_version').getSingle();
-      expect(v.data['user_version'], 18);
-      expect(db.schemaVersion, 18);
+      expect(v.data['user_version'], 19);
+      expect(db.schemaVersion, 19);
     });
 
     test('v15-v17 tables exist and are writable afterwards', () async {
@@ -1604,18 +1732,18 @@ group('v12 -> v18 migration on a populated database', () {
       });
       expect(await reopened.getAllFellowshipSyncs(), hasLength(2));
       final v = await reopened.customSelect('PRAGMA user_version').getSingle();
-      expect(v.data['user_version'], 18);
+      expect(v.data['user_version'], 19);
     });
   });
 
   // ---------------------------------------------------------------------------
   // The v12 group above is the path almost every current install takes. This
   // group is the OTHER end of it: a v1 database, which is a first-release
-  // install, upgraded all the way to v18 in one launch.
+  // install, upgraded all the way to v19 in one launch.
   //
   // Why this matters even though v12 is more common: `onUpgrade` is ONE function
-  // containing SEVENTEEN `if (from < N)` blocks. The v12 test proves the last one.
-  // A defect in any of the other sixteen — a wrong column name, a table that is
+  // containing EIGHTEEN `if (from < N)` blocks. The v12 test proves the last one.
+  // A defect in any of the other seventeen — a wrong column name, a table that is
   // created in the wrong order relative to something that reads it, a
   // non-nullable column added without a default onto a table that already has
   // rows — is invisible to every other test in this repo, because every other
@@ -1624,7 +1752,7 @@ group('v12 -> v18 migration on a populated database', () {
   // The users on v1 are also exactly the users most likely to hit it: they have
   // upgraded the most times, so they traverse the most blocks.
   // ---------------------------------------------------------------------------
-  group('v1 -> v18 migration on a populated database (all seventeen blocks)',
+  group('v1 -> v19 migration on a populated database (all eighteen blocks)',
       () {
     late File file;
     late RecoveryDatabase db;
@@ -1660,10 +1788,10 @@ group('v12 -> v18 migration on a populated database', () {
       return rs.map((r) => r.data).toList();
     }
 
-    test('runs every block and lands on schema version 18', () async {
+    test('runs every block and lands on schema version 19', () async {
       final v = await db.customSelect('PRAGMA user_version').getSingle();
-      expect(v.data['user_version'], 18,
-          reason: 'a v1 install must traverse all seventeen `if (from < N)` blocks');
+      expect(v.data['user_version'], 19,
+          reason: 'a v1 install must traverse all eighteen `if (from < N)` blocks');
     });
 
     test('the four tables that existed at v1 survive with their rows', () async {
@@ -1682,7 +1810,7 @@ group('v12 -> v18 migration on a populated database', () {
       expect(profile['active_paths'], '["aa"]');
     });
 
-    test('journal ciphertext is byte-identical after sixteen migrations',
+    test('journal ciphertext is byte-identical after eighteen migrations',
         () async {
       final entry = (await rowsOf('journal_entries')).single;
       expect(entry['content_encrypted'], 'CIPHER-TEXT-THAT-MUST-NOT-BE-TOUCHED');
@@ -1795,7 +1923,7 @@ group('v12 -> v18 migration on a populated database', () {
     });
 
     test('the migrated pet table is WRITABLE, not merely present', () async {
-      // The end-to-end point of the whole exercise: after sixteen migrations the
+      // The end-to-end point of the whole exercise: after eighteen migrations the
       // tables are not just present, they accept what the real code writes.
       // recovery_pets did not exist at v1 (v5 creates it) and gained three
       // columns at v9, so it is the table most exposed to a create-then-alter
@@ -1827,7 +1955,7 @@ group('v12 -> v18 migration on a populated database', () {
       expect(await countRows('recovery_pets'), 1);
     });
 
-    test('re-opening after the sixteen-block migration is a no-op', () async {
+    test('re-opening after the eighteen-block migration is a no-op', () async {
       await db.close();
       dbClosed = true;
       final reopened = RecoveryDatabase.forTesting(
@@ -1840,7 +1968,7 @@ group('v12 -> v18 migration on a populated database', () {
         }
       });
       final v = await reopened.customSelect('PRAGMA user_version').getSingle();
-      expect(v.data['user_version'], 18);
+      expect(v.data['user_version'], 19);
       expect(await countRowsOf(reopened, 'profiles'), 1);
     });
   });

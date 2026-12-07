@@ -70,25 +70,6 @@ class GgufModelInfo {
   String get fileSizeMb => '${(fileSizeBytes / (1024 * 1024)).round()} MB';
 }
 
-// ---- download state ----
-
-enum DownloadState { idle, downloading, completed, failed, notDownloaded }
-
-class DownloadProgress {
-  final DownloadState state;
-  final int downloadedBytes;
-  final int totalBytes;
-
-  const DownloadProgress({
-    required this.state,
-    this.downloadedBytes = 0,
-    this.totalBytes = 0,
-  });
-
-  double get progress =>
-      totalBytes > 0 ? downloadedBytes / totalBytes : 0.0;
-}
-
 // ---- service ----
 
 class GgufModelService {

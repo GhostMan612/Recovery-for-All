@@ -462,9 +462,13 @@ class _StepsViewerScreenState extends State<StepsViewerScreen> {
                 children: [
                   Padding(
                     padding: const EdgeInsets.fromLTRB(20, 0, 20, 8),
-                    child: Text(step.text,
+                    // P25 (x-m13): step prose is selectable on desktop/web.
+                    child: SelectionArea(
+                      child: Text(
+                        step.text,
                         style: TextStyle(
                             color: Theme.of(context).colorScheme.onSurface, fontSize: 15, height: 1.5)),
+                    ),
                   ),
                   Padding(
                     padding: const EdgeInsets.symmetric(horizontal: 12),
@@ -630,6 +634,10 @@ class _WorksheetFieldsState extends State<_WorksheetFields> {
     super.dispose();
   }
 
+  void _save() {
+    widget.onSave(_controllers.map((c) => c.text.trim()).toList());
+  }
+
   @override
   Widget build(BuildContext context) {
     if (!_loaded) {
@@ -642,7 +650,12 @@ class _WorksheetFieldsState extends State<_WorksheetFields> {
                 child: CircularProgressIndicator(strokeWidth: 2))),
       );
     }
-    return Column(
+    // P25 (x-m14): Ctrl+S saves the worksheet from any of its fields.
+    return CallbackShortcuts(
+      bindings: <ShortcutActivator, VoidCallback>{
+        const SingleActivator(LogicalKeyboardKey.keyS, control: true): _save,
+      },
+      child: Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
         for (var i = 0; i < widget.prompts.length; i++) ...[
@@ -674,8 +687,7 @@ class _WorksheetFieldsState extends State<_WorksheetFields> {
         Align(
           alignment: Alignment.centerRight,
           child: TextButton.icon(
-            onPressed: () => widget
-                .onSave(_controllers.map((c) => c.text.trim()).toList()),
+            onPressed: _save,
             icon: Icon(Icons.save_outlined,
                 size: 16, color: Theme.of(context).colorScheme.primary),
             label: Text('Save worksheet',
@@ -683,6 +695,7 @@ class _WorksheetFieldsState extends State<_WorksheetFields> {
           ),
         ),
       ],
+      ),
     );
   }
 }

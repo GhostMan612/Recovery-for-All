@@ -426,6 +426,7 @@ class _SobrietyCounterScreenState extends State<SobrietyCounterScreen> {
     final elapsed = DateTime.now().difference(start);
     final milestones = _milestonesForLabel(counter.label);
     showModalBottomSheet<void>(
+      showDragHandle: true,
       context: context,
       isScrollControlled: true,
       backgroundColor: Theme.of(context).colorScheme.surfaceContainer,

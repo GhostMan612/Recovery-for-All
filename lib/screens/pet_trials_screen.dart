@@ -204,6 +204,7 @@ class _PetTrialsScreenState extends ConsumerState<PetTrialsScreen>
 
   void _showTutorialSheet() {
     showModalBottomSheet<void>(
+      showDragHandle: true,
       context: context,
       useSafeArea: true,
       isScrollControlled: true,

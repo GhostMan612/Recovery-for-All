@@ -7,13 +7,10 @@
 import 'package:flutter/foundation.dart';
 
 /// Lifecycle status of an active or planned quest.
-enum QuestStatus {
-  planned,
-  active,
-  completed,
-  skipped,
-  paused,
-}
+///
+/// P23 (x-m9): `paused` is deleted — it was never assigned or read anywhere
+/// in lib/ or test/, so a persisted `paused` row is corrupt data, not a state.
+enum QuestStatus { planned, active, completed, skipped }
 
 /// An immutable instance of a quest bound to a calendar day or journey bucket.
 @immutable
@@ -90,9 +87,13 @@ class QuestInstance {
       definitionId: json['definitionId'] as String,
       definitionVersion: (json['definitionVersion'] as num?)?.toInt() ?? 1,
       dateBucket: json['dateBucket'] as String,
+      // Fail-closed (P23/x-m8): a corrupt status string throws instead of
+      // silently reactivating the quest. The caller (QuestProgressor) catches
+      // the throw and re-initialises the day's rotation.
       status: QuestStatus.values.firstWhere(
         (s) => s.name == json['status'],
-        orElse: () => QuestStatus.active,
+        orElse: () =>
+            throw FormatException('Unknown QuestStatus: ${json['status']}'),
       ),
       currentProgress: (json['currentProgress'] as num?)?.toInt() ?? 0,
       targetCount: (json['targetCount'] as num?)?.toInt() ?? 1,

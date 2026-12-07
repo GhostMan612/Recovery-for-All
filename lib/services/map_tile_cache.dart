@@ -260,7 +260,12 @@ class _CachedTileImageProvider
         try {
           bytes = await file.readAsBytes();
           // Validate cached bytes are actually decodable (old Carto HTML cache).
-          return await ui.instantiateImageCodec(bytes);
+          // P21 (x-m1): tiles are 256 px — decode at that size, never larger.
+          return await ui.instantiateImageCodec(
+            bytes,
+            targetWidth: 256,
+            targetHeight: 256,
+          );
         } catch (_) {
           try { await file.delete(); } catch (_) {}
           final allowed =
@@ -270,7 +275,11 @@ class _CachedTileImageProvider
               await MapTileCache.fetchAndCache(key.layer, key.z, key.x, key.y);
           if (fetched == null) return await _transparentCodec();
           bytes = await fetched.readAsBytes();
-          return await ui.instantiateImageCodec(bytes);
+          return await ui.instantiateImageCodec(
+            bytes,
+            targetWidth: 256,
+            targetHeight: 256,
+          );
         }
       } else {
         // Tile does not exist on disk. Check consent:
@@ -286,7 +295,11 @@ class _CachedTileImageProvider
         }
         bytes = await fetched.readAsBytes();
       }
-      return await ui.instantiateImageCodec(bytes);
+      return await ui.instantiateImageCodec(
+        bytes,
+        targetWidth: 256,
+        targetHeight: 256,
+      );
     } catch (_) {
       return await _transparentCodec();
     }

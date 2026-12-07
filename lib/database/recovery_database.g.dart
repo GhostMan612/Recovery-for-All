@@ -7255,6 +7255,18 @@ class $CircleOutboxEntriesTable extends CircleOutboxEntries
     type: DriftSqlType.string,
     requiredDuringInsert: false,
   );
+  static const VerificationMeta _attemptCountMeta = const VerificationMeta(
+    'attemptCount',
+  );
+  @override
+  late final GeneratedColumn<int> attemptCount = GeneratedColumn<int>(
+    'attempt_count',
+    aliasedName,
+    false,
+    type: DriftSqlType.int,
+    requiredDuringInsert: false,
+    defaultValue: const Constant(0),
+  );
   @override
   List<GeneratedColumn> get $columns => [
     outboxId,
@@ -7264,6 +7276,7 @@ class $CircleOutboxEntriesTable extends CircleOutboxEntries
     createdAtUtcMs,
     lastAttemptUtcMs,
     errorMessage,
+    attemptCount,
   ];
   @override
   String get aliasedName => _alias ?? actualTableName;
@@ -7341,6 +7354,15 @@ class $CircleOutboxEntriesTable extends CircleOutboxEntries
         ),
       );
     }
+    if (data.containsKey('attempt_count')) {
+      context.handle(
+        _attemptCountMeta,
+        attemptCount.isAcceptableOrUnknown(
+          data['attempt_count']!,
+          _attemptCountMeta,
+        ),
+      );
+    }
     return context;
   }
 
@@ -7378,6 +7400,10 @@ class $CircleOutboxEntriesTable extends CircleOutboxEntries
         DriftSqlType.string,
         data['${effectivePrefix}error_message'],
       ),
+      attemptCount: attachedDatabase.typeMapping.read(
+        DriftSqlType.int,
+        data['${effectivePrefix}attempt_count'],
+      )!,
     );
   }
 
@@ -7396,6 +7422,7 @@ class CircleOutboxEntry extends DataClass
   final int createdAtUtcMs;
   final int? lastAttemptUtcMs;
   final String? errorMessage;
+  final int attemptCount;
   const CircleOutboxEntry({
     required this.outboxId,
     required this.eventType,
@@ -7404,6 +7431,7 @@ class CircleOutboxEntry extends DataClass
     required this.createdAtUtcMs,
     this.lastAttemptUtcMs,
     this.errorMessage,
+    required this.attemptCount,
   });
   @override
   Map<String, Expression> toColumns(bool nullToAbsent) {
@@ -7419,6 +7447,7 @@ class CircleOutboxEntry extends DataClass
     if (!nullToAbsent || errorMessage != null) {
       map['error_message'] = Variable<String>(errorMessage);
     }
+    map['attempt_count'] = Variable<int>(attemptCount);
     return map;
   }
 
@@ -7435,6 +7464,7 @@ class CircleOutboxEntry extends DataClass
       errorMessage: errorMessage == null && nullToAbsent
           ? const Value.absent()
           : Value(errorMessage),
+      attemptCount: Value(attemptCount),
     );
   }
 
@@ -7451,6 +7481,7 @@ class CircleOutboxEntry extends DataClass
       createdAtUtcMs: serializer.fromJson<int>(json['createdAtUtcMs']),
       lastAttemptUtcMs: serializer.fromJson<int?>(json['lastAttemptUtcMs']),
       errorMessage: serializer.fromJson<String?>(json['errorMessage']),
+      attemptCount: serializer.fromJson<int>(json['attemptCount']),
     );
   }
   @override
@@ -7464,6 +7495,7 @@ class CircleOutboxEntry extends DataClass
       'createdAtUtcMs': serializer.toJson<int>(createdAtUtcMs),
       'lastAttemptUtcMs': serializer.toJson<int?>(lastAttemptUtcMs),
       'errorMessage': serializer.toJson<String?>(errorMessage),
+      'attemptCount': serializer.toJson<int>(attemptCount),
     };
   }
 
@@ -7475,6 +7507,7 @@ class CircleOutboxEntry extends DataClass
     int? createdAtUtcMs,
     Value<int?> lastAttemptUtcMs = const Value.absent(),
     Value<String?> errorMessage = const Value.absent(),
+    int? attemptCount,
   }) => CircleOutboxEntry(
     outboxId: outboxId ?? this.outboxId,
     eventType: eventType ?? this.eventType,
@@ -7485,6 +7518,7 @@ class CircleOutboxEntry extends DataClass
         ? lastAttemptUtcMs.value
         : this.lastAttemptUtcMs,
     errorMessage: errorMessage.present ? errorMessage.value : this.errorMessage,
+    attemptCount: attemptCount ?? this.attemptCount,
   );
   CircleOutboxEntry copyWithCompanion(CircleOutboxEntriesCompanion data) {
     return CircleOutboxEntry(
@@ -7503,6 +7537,9 @@ class CircleOutboxEntry extends DataClass
       errorMessage: data.errorMessage.present
           ? data.errorMessage.value
           : this.errorMessage,
+      attemptCount: data.attemptCount.present
+          ? data.attemptCount.value
+          : this.attemptCount,
     );
   }
 
@@ -7515,7 +7552,8 @@ class CircleOutboxEntry extends DataClass
           ..write('status: $status, ')
           ..write('createdAtUtcMs: $createdAtUtcMs, ')
           ..write('lastAttemptUtcMs: $lastAttemptUtcMs, ')
-          ..write('errorMessage: $errorMessage')
+          ..write('errorMessage: $errorMessage, ')
+          ..write('attemptCount: $attemptCount')
           ..write(')'))
         .toString();
   }
@@ -7529,6 +7567,7 @@ class CircleOutboxEntry extends DataClass
     createdAtUtcMs,
     lastAttemptUtcMs,
     errorMessage,
+    attemptCount,
   );
   @override
   bool operator ==(Object other) =>
@@ -7540,7 +7579,8 @@ class CircleOutboxEntry extends DataClass
           other.status == this.status &&
           other.createdAtUtcMs == this.createdAtUtcMs &&
           other.lastAttemptUtcMs == this.lastAttemptUtcMs &&
-          other.errorMessage == this.errorMessage);
+          other.errorMessage == this.errorMessage &&
+          other.attemptCount == this.attemptCount);
 }
 
 class CircleOutboxEntriesCompanion extends UpdateCompanion<CircleOutboxEntry> {
@@ -7551,6 +7591,7 @@ class CircleOutboxEntriesCompanion extends UpdateCompanion<CircleOutboxEntry> {
   final Value<int> createdAtUtcMs;
   final Value<int?> lastAttemptUtcMs;
   final Value<String?> errorMessage;
+  final Value<int> attemptCount;
   final Value<int> rowid;
   const CircleOutboxEntriesCompanion({
     this.outboxId = const Value.absent(),
@@ -7560,6 +7601,7 @@ class CircleOutboxEntriesCompanion extends UpdateCompanion<CircleOutboxEntry> {
     this.createdAtUtcMs = const Value.absent(),
     this.lastAttemptUtcMs = const Value.absent(),
     this.errorMessage = const Value.absent(),
+    this.attemptCount = const Value.absent(),
     this.rowid = const Value.absent(),
   });
   CircleOutboxEntriesCompanion.insert({
@@ -7570,6 +7612,7 @@ class CircleOutboxEntriesCompanion extends UpdateCompanion<CircleOutboxEntry> {
     required int createdAtUtcMs,
     this.lastAttemptUtcMs = const Value.absent(),
     this.errorMessage = const Value.absent(),
+    this.attemptCount = const Value.absent(),
     this.rowid = const Value.absent(),
   }) : outboxId = Value(outboxId),
        eventType = Value(eventType),
@@ -7584,6 +7627,7 @@ class CircleOutboxEntriesCompanion extends UpdateCompanion<CircleOutboxEntry> {
     Expression<int>? createdAtUtcMs,
     Expression<int>? lastAttemptUtcMs,
     Expression<String>? errorMessage,
+    Expression<int>? attemptCount,
     Expression<int>? rowid,
   }) {
     return RawValuesInsertable({
@@ -7594,6 +7638,7 @@ class CircleOutboxEntriesCompanion extends UpdateCompanion<CircleOutboxEntry> {
       if (createdAtUtcMs != null) 'created_at_utc_ms': createdAtUtcMs,
       if (lastAttemptUtcMs != null) 'last_attempt_utc_ms': lastAttemptUtcMs,
       if (errorMessage != null) 'error_message': errorMessage,
+      if (attemptCount != null) 'attempt_count': attemptCount,
       if (rowid != null) 'rowid': rowid,
     });
   }
@@ -7606,6 +7651,7 @@ class CircleOutboxEntriesCompanion extends UpdateCompanion<CircleOutboxEntry> {
     Value<int>? createdAtUtcMs,
     Value<int?>? lastAttemptUtcMs,
     Value<String?>? errorMessage,
+    Value<int>? attemptCount,
     Value<int>? rowid,
   }) {
     return CircleOutboxEntriesCompanion(
@@ -7616,6 +7662,7 @@ class CircleOutboxEntriesCompanion extends UpdateCompanion<CircleOutboxEntry> {
       createdAtUtcMs: createdAtUtcMs ?? this.createdAtUtcMs,
       lastAttemptUtcMs: lastAttemptUtcMs ?? this.lastAttemptUtcMs,
       errorMessage: errorMessage ?? this.errorMessage,
+      attemptCount: attemptCount ?? this.attemptCount,
       rowid: rowid ?? this.rowid,
     );
   }
@@ -7644,6 +7691,9 @@ class CircleOutboxEntriesCompanion extends UpdateCompanion<CircleOutboxEntry> {
     if (errorMessage.present) {
       map['error_message'] = Variable<String>(errorMessage.value);
     }
+    if (attemptCount.present) {
+      map['attempt_count'] = Variable<int>(attemptCount.value);
+    }
     if (rowid.present) {
       map['rowid'] = Variable<int>(rowid.value);
     }
@@ -7660,6 +7710,7 @@ class CircleOutboxEntriesCompanion extends UpdateCompanion<CircleOutboxEntry> {
           ..write('createdAtUtcMs: $createdAtUtcMs, ')
           ..write('lastAttemptUtcMs: $lastAttemptUtcMs, ')
           ..write('errorMessage: $errorMessage, ')
+          ..write('attemptCount: $attemptCount, ')
           ..write('rowid: $rowid')
           ..write(')'))
         .toString();
@@ -14604,6 +14655,7 @@ typedef $$CircleOutboxEntriesTableCreateCompanionBuilder =
       required int createdAtUtcMs,
       Value<int?> lastAttemptUtcMs,
       Value<String?> errorMessage,
+      Value<int> attemptCount,
       Value<int> rowid,
     });
 typedef $$CircleOutboxEntriesTableUpdateCompanionBuilder =
@@ -14615,6 +14667,7 @@ typedef $$CircleOutboxEntriesTableUpdateCompanionBuilder =
       Value<int> createdAtUtcMs,
       Value<int?> lastAttemptUtcMs,
       Value<String?> errorMessage,
+      Value<int> attemptCount,
       Value<int> rowid,
     });
 
@@ -14659,6 +14712,11 @@ class $$CircleOutboxEntriesTableFilterComposer
 
   ColumnFilters<String> get errorMessage => $composableBuilder(
     column: $table.errorMessage,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<int> get attemptCount => $composableBuilder(
+    column: $table.attemptCount,
     builder: (column) => ColumnFilters(column),
   );
 }
@@ -14706,6 +14764,11 @@ class $$CircleOutboxEntriesTableOrderingComposer
     column: $table.errorMessage,
     builder: (column) => ColumnOrderings(column),
   );
+
+  ColumnOrderings<int> get attemptCount => $composableBuilder(
+    column: $table.attemptCount,
+    builder: (column) => ColumnOrderings(column),
+  );
 }
 
 class $$CircleOutboxEntriesTableAnnotationComposer
@@ -14743,6 +14806,11 @@ class $$CircleOutboxEntriesTableAnnotationComposer
 
   GeneratedColumn<String> get errorMessage => $composableBuilder(
     column: $table.errorMessage,
+    builder: (column) => column,
+  );
+
+  GeneratedColumn<int> get attemptCount => $composableBuilder(
+    column: $table.attemptCount,
     builder: (column) => column,
   );
 }
@@ -14797,6 +14865,7 @@ class $$CircleOutboxEntriesTableTableManager
                 Value<int> createdAtUtcMs = const Value.absent(),
                 Value<int?> lastAttemptUtcMs = const Value.absent(),
                 Value<String?> errorMessage = const Value.absent(),
+                Value<int> attemptCount = const Value.absent(),
                 Value<int> rowid = const Value.absent(),
               }) => CircleOutboxEntriesCompanion(
                 outboxId: outboxId,
@@ -14806,6 +14875,7 @@ class $$CircleOutboxEntriesTableTableManager
                 createdAtUtcMs: createdAtUtcMs,
                 lastAttemptUtcMs: lastAttemptUtcMs,
                 errorMessage: errorMessage,
+                attemptCount: attemptCount,
                 rowid: rowid,
               ),
           createCompanionCallback:
@@ -14817,6 +14887,7 @@ class $$CircleOutboxEntriesTableTableManager
                 required int createdAtUtcMs,
                 Value<int?> lastAttemptUtcMs = const Value.absent(),
                 Value<String?> errorMessage = const Value.absent(),
+                Value<int> attemptCount = const Value.absent(),
                 Value<int> rowid = const Value.absent(),
               }) => CircleOutboxEntriesCompanion.insert(
                 outboxId: outboxId,
@@ -14826,6 +14897,7 @@ class $$CircleOutboxEntriesTableTableManager
                 createdAtUtcMs: createdAtUtcMs,
                 lastAttemptUtcMs: lastAttemptUtcMs,
                 errorMessage: errorMessage,
+                attemptCount: attemptCount,
                 rowid: rowid,
               ),
           withReferenceMapper: (p0) => p0

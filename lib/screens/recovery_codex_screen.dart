@@ -152,6 +152,10 @@ class _CodexEntryCard extends StatelessWidget {
   Widget build(BuildContext context) {
     final scheme = Theme.of(context).colorScheme;
     return AppCard(
+      // P25 (x-m13): codex entries are selectable on desktop/web. The
+      // "Log Study Scan" button inside still receives taps — SelectionArea
+      // only claims selection gestures.
+      child: SelectionArea(
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
@@ -224,6 +228,7 @@ class _CodexEntryCard extends StatelessWidget {
             ),
           ],
         ],
+      ),
       ),
     );
   }

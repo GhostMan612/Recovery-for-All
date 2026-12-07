@@ -265,6 +265,7 @@ bool _showFirstRunTutorial = false;
 
   Future<String?> showPetCheckInSheet(BuildContext context) async {
     return showModalBottomSheet<String>(
+      showDragHandle: true,
       context: context,
       useSafeArea: true,
       isScrollControlled: true,
@@ -557,6 +558,7 @@ Future<void> _handleWalk() async {
       icon: Icons.directions_walk,
       onTap: () {
         showModalBottomSheet<void>(
+          showDragHandle: true,
           context: context,
           useSafeArea: true,
           backgroundColor: Theme.of(context).colorScheme.surfaceContainer,
@@ -1025,6 +1027,7 @@ Future<void> _handleWalk() async {
               CompanionSection(
                 pet: pet,
                 onTap: () => showModalBottomSheet(
+                  showDragHandle: true,
                   context: context,
                   isScrollControlled: true,
                   backgroundColor: Colors.transparent,
@@ -1423,6 +1426,7 @@ Future<void> _handleWalk() async {
   Future<void> _showRaidStrikeSheet(BuildContext context) async {
     final scheme = Theme.of(context).colorScheme;
     await showModalBottomSheet<void>(
+      showDragHandle: true,
       context: context,
       useSafeArea: true,
       backgroundColor: scheme.surfaceContainer,

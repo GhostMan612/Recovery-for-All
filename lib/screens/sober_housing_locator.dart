@@ -373,27 +373,33 @@ class _SoberHousingLocatorScreenState extends State<SoberHousingLocatorScreen> {
     required List<String> options,
     required ValueChanged<String?> onChanged,
   }) {
-    return Container(
-      padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 2),
-      decoration: BoxDecoration(
-        color: Theme.of(context).colorScheme.surfaceContainer,
-        borderRadius: BorderRadius.circular(8),
-        border: Border.all(color: Theme.of(context).colorScheme.outlineVariant),
-      ),
-      child: DropdownButton<String>(
-        value: currentValue,
-        dropdownColor: Theme.of(context).colorScheme.surfaceContainer,
-        underline: const SizedBox(),
-        icon: Icon(Icons.arrow_drop_down, color: Theme.of(context).colorScheme.onSurfaceVariant),
-        style: TextStyle(color: Theme.of(context).colorScheme.onSurface, fontSize: 13, fontWeight: FontWeight.w500),
-        onChanged: onChanged,
-        items: options.map<DropdownMenuItem<String>>((String value) {
-          return DropdownMenuItem<String>(
-            value: value,
-            child: Text(value),
-          );
-        }).toList(),
-      ),
+    // P22 (x-m4): the legacy DropdownButton is replaced by the SegmentedButton
+    // already adopted in Daily Scenario / Pet Trials. The filter row lives in
+    // a horizontal SingleChildScrollView, so the wider segments scroll
+    // instead of overflowing on narrow screens.
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Text(
+          label,
+          style: TextStyle(
+            color: Theme.of(context).colorScheme.onSurfaceVariant,
+            fontSize: 12,
+            fontWeight: FontWeight.w600,
+          ),
+        ),
+        const SizedBox(height: 4),
+        SegmentedButton<String>(
+          segments: options
+              .map((o) => ButtonSegment<String>(value: o, label: Text(o)))
+              .toList(),
+          selected: {currentValue},
+          onSelectionChanged: (v) => onChanged(v.first),
+          style: SegmentedButton.styleFrom(
+            visualDensity: VisualDensity.compact,
+          ),
+        ),
+      ],
     );
   }
 

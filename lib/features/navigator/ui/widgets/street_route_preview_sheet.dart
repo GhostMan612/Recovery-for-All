@@ -36,6 +36,14 @@ class StreetRoutePreviewSheet extends StatelessWidget {
         return Icons.turn_right;
       case StreetManeuverType.uturn:
         return Icons.u_turn_left;
+      case StreetManeuverType.roundaboutEnter:
+        return Icons.roundabout_left;
+      case StreetManeuverType.roundaboutExit:
+        return Icons.roundabout_right;
+      case StreetManeuverType.keepLeft:
+        return Icons.turn_slight_left;
+      case StreetManeuverType.keepRight:
+        return Icons.turn_slight_right;
       case StreetManeuverType.continueStraight:
         return Icons.straight;
     }

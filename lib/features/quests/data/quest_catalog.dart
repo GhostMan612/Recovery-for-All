@@ -134,6 +134,10 @@ class QuestCatalog {
   ];
 
   /// Mapping for legacy quest IDs in SharedPreferences.
+  ///
+  /// Fail-closed (P23/x-m7): an unknown legacy id throws instead of silently
+  /// resolving to [dailyGrounding] — a stored id the catalog no longer knows
+  /// is a data problem, not a grounding quest.
   static QuestDefinition resolveLegacy(String legacyId) {
     switch (legacyId) {
       case 'grounding':
@@ -147,9 +151,8 @@ class QuestCatalog {
         return dailyCheckIn;
       case 'meeting':
         return prepMeetingSave;
-      case 'walk':
       default:
-        return dailyGrounding;
+        throw FormatException('Unknown legacy quest id: $legacyId');
     }
   }
 
