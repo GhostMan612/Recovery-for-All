@@ -18,6 +18,21 @@ import '../services/workbook_import_validation.dart';
 import 'resource_viewer/resource_pdf_screen.dart';
 
 
+/// Copies [src] to [destPath] atomically: copy to `<dest>.tmp`, then rename.
+///
+/// A crash mid-copy leaves only a partial `.tmp` — a previous good import
+/// at [destPath] is never truncated. Follows the GGUF download / PDF-acquire
+/// / meeting-cache pattern (`.tmp` + rename). Public (not private) so tests
+/// can drive the crash simulation directly without a FilePicker.
+///
+/// NOTE: `File.copy` has no `flush` knob — the copy completes through the
+/// OS before the rename runs, and the rename is the atomic commit point.
+Future<void> copyFileAtomically(File src, String destPath) async {
+  final tmp = File('$destPath.tmp');
+  await src.copy(tmp.path);
+  await tmp.rename(destPath);
+}
+
 /// On-device, user-imported workbooks (Option B).
 /// Files stay on this device (app documents dir) and are never committed.
 /// NA fellowship-approved literature (Step Working Guide, Basic Text) is
@@ -113,7 +128,11 @@ class _CustomWorkbookScreenState extends State<CustomWorkbookScreen> {
 
       final dir = await _workbookDir();
       final destPath = resolveWorkbookDestPath(dir, destName);
-      await srcFile.copy(destPath);
+      // P8 (X-M8): atomic import — a kill mid-copy used to leave a
+      // truncated PDF overwriting any same-named good import. The copy
+      // lands on `<dest>.tmp` and is renamed into place, so the previous
+      // good file (if any) stays intact until the new one is complete.
+      await copyFileAtomically(srcFile, destPath);
 
       final entry = {
         'name': p.basename(destPath),

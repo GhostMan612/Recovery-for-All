@@ -115,7 +115,21 @@ class MapTileCache {
         headers: {'User-Agent': _userAgent},
       ).timeout(const Duration(seconds: 12));
       if (res.statusCode != 200 || res.bodyBytes.isEmpty) return null;
-      await file.writeAsBytes(res.bodyBytes, flush: true);
+      // P8 (X-M8): atomic tile write — a crash mid-write used to leave a
+      // corrupt tile at the final path that the cache then served as
+      // valid. The bytes land on `<tile>.tmp` (flushed), the written
+      // length is verified against the response, and only then is the
+      // file renamed into place, so the previous good tile (if any) stays
+      // intact until the new one is complete.
+      final tmpFile = File('${file.path}.tmp');
+      await tmpFile.writeAsBytes(res.bodyBytes, flush: true);
+      if (await tmpFile.length() != res.bodyBytes.length) {
+        try {
+          await tmpFile.delete();
+        } catch (_) {}
+        return null;
+      }
+      await tmpFile.rename(file.path);
       _scheduleEviction();
       return file;
     } catch (_) {
@@ -198,6 +212,50 @@ class MapTileCache {
     }
   }
 
+  /// Read-path validation for cached tile bytes (P8 / X-M8). A tile is
+  /// valid when it is non-empty and starts with a known raster magic:
+  /// PNG, JPEG (Esri imagery serves JPEG, the rest PNG), WebP, or GIF.
+  /// The decoder then proves the rest of the payload — a truncated or
+  /// bit-flipped PNG fails its own CRC inside `instantiateImageCodec`,
+  /// which is the checksum-equivalent for the payload. Exposed for
+  /// tests; the read path in `_CachedTileImageProvider._loadAsync`
+  /// applies it before decoding. Known limit: a future tile format
+  /// outside these four magics would be rejected on read and refetched
+  /// on every load (wasteful, not data loss) — the four cover every
+  /// format the configured providers serve today.
+  @visibleForTesting
+  static bool isValidTileBytes(Uint8List bytes) {
+    if (bytes.isEmpty) {
+      return false;
+    }
+    // PNG
+    if (_hasPrefixAt(bytes, 0, const [0x89, 0x50, 0x4E, 0x47, 0x0D, 0x0A, 0x1A, 0x0A])) {
+      return true;
+    }
+    // JPEG
+    if (_hasPrefixAt(bytes, 0, const [0xFF, 0xD8, 0xFF])) {
+      return true;
+    }
+    // WebP: RIFF....WEBP
+    if (_hasPrefixAt(bytes, 0, const [0x52, 0x49, 0x46, 0x46]) &&
+        _hasPrefixAt(bytes, 8, const [0x57, 0x45, 0x42, 0x50])) {
+      return true;
+    }
+    // GIF
+    if (_hasPrefixAt(bytes, 0, const [0x47, 0x49, 0x46, 0x38])) {
+      return true;
+    }
+    return false;
+  }
+
+  static bool _hasPrefixAt(Uint8List bytes, int offset, List<int> prefix) {
+    if (bytes.length < offset + prefix.length) return false;
+    for (var i = 0; i < prefix.length; i++) {
+      if (bytes[offset + i] != prefix[i]) return false;
+    }
+    return true;
+  }
+
   static Future<void> prefetchTile(String layer, int z, int x, int y) async {
     final layerDir = await _dir(layer);
     if (_tileFile(layerDir, z, x, y).existsSync()) return;
@@ -259,6 +317,14 @@ class _CachedTileImageProvider
       if (file.existsSync()) {
         try {
           bytes = await file.readAsBytes();
+          // P8 (X-M8): validate cached bytes before decoding. Writes are
+          // atomic now (`.tmp` + rename), but a tile written by an older
+          // build — or corrupted on disk — must still be rejected rather
+          // than served as valid. Anything failing here takes the same
+          // delete-and-refetch path as an undecodable tile below.
+          if (!MapTileCache.isValidTileBytes(bytes)) {
+            throw const FormatException('cached tile failed validation');
+          }
           // Validate cached bytes are actually decodable (old Carto HTML cache).
           // P21 (x-m1): tiles are 256 px — decode at that size, never larger.
           return await ui.instantiateImageCodec(

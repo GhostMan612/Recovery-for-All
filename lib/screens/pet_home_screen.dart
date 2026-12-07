@@ -218,7 +218,10 @@ class _PetHomeScreenState extends ConsumerState<PetHomeScreen> {
       
       final tempDir = await getTemporaryDirectory();
       final file = File('${tempDir.path}/pet_card_${DateTime.now().millisecondsSinceEpoch}.png');
-      await file.writeAsBytes(byteData.buffer.asUint8List());
+      // P8 (x-m19): flush so the PNG bytes reach disk before share_plus
+      // reads the file — without it a share started immediately after
+      // the write could read a partial file.
+      await file.writeAsBytes(byteData.buffer.asUint8List(), flush: true);
       
       // Use SharePlus instance (not deprecated Share.shareXFiles)
       await SharePlus.instance.share(

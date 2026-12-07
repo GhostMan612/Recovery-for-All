@@ -1421,14 +1421,16 @@ QueryExecutor openEncryptedDatabaseConnection({
       try {
         await applyWorkaroundToOpenSqlCipherOnOldAndroidVersions().timeout(const Duration(seconds: 4));
       } catch (_) {}
-      try {
-        open.overrideFor(OperatingSystem.android, openCipherOnAndroid);
-      } catch (_) {}
-    } else if (Platform.isLinux) {
-      final lib = RecoveryDatabase.resolveLinuxSqlCipher();
-      if (lib != null) {
-        open.overrideFor(OperatingSystem.linux, () => lib);
-      }
+      // P7 (X-M7): the SQLCipher library override used to be registered
+      // here with `open.overrideFor`. Overrides live in per-isolate
+      // static state in `package:sqlite3`, so a main-isolate registration
+      // is invisible to the background isolate that now opens the
+      // database — registering it here would silently leave the
+      // background connection on stock SQLite. It moved into
+      // `isolateSetup` below, which Drift runs in the background isolate
+      // before opening the file. The old-Android workaround above stays
+      // here: it uses a MethodChannel, which cannot run in the
+      // background isolate.
     }
 
     final dbFileExists = file.existsSync() && file.lengthSync() > 0;
@@ -1478,7 +1480,14 @@ QueryExecutor openEncryptedDatabaseConnection({
       );
     }
 
-    return NativeDatabase(
+    // P7 (X-M7): Drift on a background isolate. The SQLCipher key is
+    // resolved above, on the main isolate, because secure-storage channel
+    // calls cannot run in the background isolate's `setup`. Only the
+    // resolved key string and `enforceSqlCipher` (both sendable values)
+    // are captured by the closures Drift sends across; the `setup`
+    // pragmas below run on the background (opening) isolate, and the
+    // library overrides run in `isolateSetup` before the file opens.
+    return NativeDatabase.createInBackground(
       file,
       setup: (rawDb) {
         rawDb.execute("PRAGMA key = \"x'$key'\"");
@@ -1511,6 +1520,30 @@ QueryExecutor openEncryptedDatabaseConnection({
               'SQLCipher is not active: PRAGMA cipher_version returned empty. '
               'Standard SQLite was loaded instead, which silently ignores PRAGMA key and leaves data unencrypted.',
             );
+          }
+        }
+      },
+      isolateSetup: () {
+        // Runs in the background isolate, before the database opens.
+        // `open.overrideFor` registrations are per-isolate statics in
+        // `package:sqlite3` (see `OpenDynamicLibrary`), so they must be
+        // made here — a main-isolate registration never reaches this
+        // isolate, and without it Android would open stock SQLite and
+        // the `PRAGMA key` above would be silently ignored. Only
+        // top-level/static callables may be sent across: `openCipherOnAndroid`
+        // is a top-level function, and `resolveLinuxSqlCipher` is a static
+        // method re-resolved inside this isolate (its `DynamicLibrary`
+        // result is created here, never sent across).
+        if (Platform.isAndroid) {
+          try {
+            open.overrideFor(OperatingSystem.android, openCipherOnAndroid);
+          } catch (_) {}
+        } else if (Platform.isLinux) {
+          final lib = RecoveryDatabase.resolveLinuxSqlCipher();
+          if (lib != null) {
+            try {
+              open.overrideFor(OperatingSystem.linux, () => lib);
+            } catch (_) {}
           }
         }
       },
