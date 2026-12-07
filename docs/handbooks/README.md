@@ -119,3 +119,17 @@ Corrections: the 3B "mobile sweet spot" is wrong for the 4 GB Moto G — the boo
 NOTE: docs/ is gitignored in this repo (.gitignore:198) — these files were force-added, as with the TS/Node + HTML/CSS/JS handbooks in PR #85, the Dart/Flutter 10-pack in PR #98, the Git/CI-CD 10-pack in PR #101, and the Testing/QA 10-pack in PR #102.
 
 Working notes (tuned to this repo): `~/workspace/research_notes/local-ai-master-handbook-notes.md` on Phoenix's side.
+
+## Geospatial, MapLibre & MBTiles Complete 10-Pack Masterbook (v1.2 Patched) (Dec 2026)
+
+Reference set handed over by Glenn, 4 Dec 2026. Keep in repo so any agent working the app can read the same source.
+
+- `geo_maplibre_complete_masterbook_v1_2_17_ktwb.pdf` — Geospatial, MapLibre & MBTiles Complete 10-Pack Masterbook (v1.2 Patched: Heading-Up & PBF Glyph CLI), all 10 packs, 21 pp (Coordinates, Projections, GeoJSON, KML & GPX; Offline Tiles: MBTiles, PMTiles, Vector & GDAL; MapLibre GL Style JSON, Layers & Offline; Android & Compose Lifecycle; Offline Packs, Tile Storage & Local Tile Servers; Terrain-RGB, Contours & 3D; R*Tree, Geofencing & Math; Clusters, Sprites & Providers; Field GPS, Compass, Provider ETL & GIS CI Gates; Gallery, Superset Decoder & Index). v1.2 changes exactly one site over v1.1: Pack 8 §2 now prints the glyph CLI (`npx build-glyphs Font.ttf assets/glyphs/Font/`, emitting 0-255.pbf … 65280-65535.pbf) and prescribes the CI assertion that style.json glyphs resolve to real .pbf files.
+
+Fit here: offline maps are real (flutter_map ^8.3.1 + flutter_map_marker_cluster, lib/services/map_tile_cache.dart, Meeting Finder map). The tile-pyramid math (Z/X/Y, 5-decimal precision, Haversine) and the offline-pack storage discipline (Pack 5) transfer directly, and the basemap/overlay split is the house rule: pre-tiled basemap vs runtime GeoJSON overlay, never rebuild layers per GPS tick. The MBTiles half is reference, not description — the cache stores per-tile PNG files (`{z}_{x}_{y}.png`), not an .mbtiles SQLite file — so Pack 2's MBTiles schema + TMS-flip SQL is the shape a future MBTiles-backed cache would use, not the current lookup. The MapLibre half is reference only — the app uses flutter_map, not MapLibre, so the MapLibre API snippets do not paste. Geo D14 (glyph builder pinning) does NOT apply here — there is no MapLibre glyph pipeline in this repo.
+
+Corrections: Meshtastic is still unmentioned anywhere in the book (the real distribution blocker for the atlas family). Pack 4 §1 still calls mapView.onDestroy() twice (ON_DESTROY branch AND onDispose) — copy HuntingDog's NativeMapCanvas.kt, not the book's snippet. The `padding(0.0, 0.0, 0.0, …)` form is unverified (the SDK exposes padding(double[])). The KML "no spaces after commas" rule is a producer-side convention — parsers stay lenient, correctly. v1.2's `npx build-glyphs` is unpinned (pin the version before it lands in CI) and the tool name `fontnik` no longer appears in the text (it is fontnik's CLI — mapbox/node-fontnik).
+
+NOTE: docs/ is gitignored in this repo (.gitignore:198) — these files were force-added, as with the TS/Node + HTML/CSS/JS handbooks in PR #85, the Dart/Flutter 10-pack in PR #98, the Git/CI-CD 10-pack in PR #101, and the Testing/QA 10-pack in PR #102.
+
+Working notes (tuned to this repo): `~/workspace/research_notes/geo-maplibre-master-handbook-notes.md` on Phoenix's side.
