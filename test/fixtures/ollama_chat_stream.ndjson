@@ -1,0 +1,7 @@
+{"message":{"role":"assistant","content":"Hi, I'm here. "},"done":false}
+{"message":{"role":"assistant","content":"Let's take it one day at a time — café ☕."},"done":false}
+
+not json at all
+{"message":{"role":"assistant","content":"You don't have to do this alone."},"done":false}
+{"message":{"role":"assistant","content":""},"done":false}
+{"message":{"role":"assistant","content":"Call your sponsor if the urge grows."},"done":true}

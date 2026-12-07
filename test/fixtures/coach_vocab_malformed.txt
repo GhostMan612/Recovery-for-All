@@ -1,0 +1,18 @@
+<PAD> 0
+<UNKNOWN> 1
+<START> 2
+please 3
+my 4
+the 5
+i 6
+to 7
+is 8
+a 9
+
+orphan-token
+badid abc
+three parts here
+duplicate 10
+duplicate 11
+spaced 12 
+trailing-space-token 13

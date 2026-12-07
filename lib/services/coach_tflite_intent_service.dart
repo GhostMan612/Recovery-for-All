@@ -114,18 +114,8 @@ static bool _available = false;
       return;
     }
     try {
-      // Tokenizer table; missing vocab file means the model cannot be used.
       final vocabRaw = await rootBundle.loadString(vocabAsset);
-      final map = <String, int>{};
-      for (final line in vocabRaw.split('\n')) {
-        final trimmed = line.trim();
-        if (trimmed.isEmpty) continue;
-        final parts = trimmed.split(' ');
-        if (parts.length != 2) continue;
-        final idx = int.tryParse(parts[1]);
-        if (idx == null) continue;
-        map[parts[0]] = idx;
-      }
+      final map = parseVocabForTest(vocabRaw);
       if (!map.containsKey('<START>') || map.length < 8) return;
 
       final options = InterpreterOptions()..threads = 1;
@@ -141,6 +131,29 @@ static bool _available = false;
       _interpreter = null;
       _available = false;
     }
+  }
+
+  /// Parses a `<TOKEN> <id>` vocab file into a token → id map.
+  ///
+  /// Malformed lines are dropped, never fatal: blank lines, tokens with no
+  /// id, non-numeric ids, and lines with more than two parts are skipped,
+  /// and a later duplicate token overwrites the earlier id. The
+  /// `<START>`-present / ≥ 8-entry load gate stays in [_loadModelOnce] —
+  /// this only parses. Pinned by `test/fixtures/coach_vocab_malformed.txt`
+  /// (Q4).
+  @visibleForTesting
+  static Map<String, int> parseVocabForTest(String vocabRaw) {
+    final map = <String, int>{};
+    for (final line in vocabRaw.split('\n')) {
+      final trimmed = line.trim();
+      if (trimmed.isEmpty) continue;
+      final parts = trimmed.split(' ');
+      if (parts.length != 2) continue;
+      final idx = int.tryParse(parts[1]);
+      if (idx == null) continue;
+      map[parts[0]] = idx;
+    }
+    return map;
   }
 
   /// Mirrors encode() in tools/train_coach_intent.py exactly.
