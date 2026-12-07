@@ -5,7 +5,6 @@
 // ============================================================
 
 import 'package:flutter/material.dart';
-import 'package:shared_preferences/shared_preferences.dart';
 
 import '../core/resources/external_launch_helper.dart';
 import '../database/recovery_database.dart';
@@ -24,9 +23,9 @@ import '../services/sos_notification_service.dart';
 ///
 /// A `StatefulWidget` on purpose: the contacts future is created once in
 /// `initState` (Track 4 minor: as a `StatelessWidget` the `FutureBuilder`
-/// invoked an async closure — `SharedPreferences.getInstance()` plus three
-/// reads — on every rebuild). Rebuilds never re-fire it; the sheet is
-/// short-lived, so no refresh event is needed — reopening re-reads.
+/// invoked an async closure — the SOS settings read — on every rebuild).
+/// Rebuilds never re-fire it; the sheet is short-lived, so no refresh event
+/// is needed — reopening re-reads.
 class SosHubSheet extends StatefulWidget {
   final RecoveryDatabase database;
   final VoidCallback? onActivateCareAlert;
@@ -63,8 +62,8 @@ class SosHubSheet extends StatefulWidget {
 }
 
 class _SosHubSheetState extends State<SosHubSheet> {
-  /// SOS contacts, read once in initState — including the
-  /// `SharedPreferences.getInstance()` call, which previously ran per rebuild.
+  /// SOS contacts, read once in initState — including the secure-storage
+  /// read, which previously ran per rebuild.
   late final Future<({String sponsor, String custom, String plan})>
       _contactsFuture;
 
@@ -74,16 +73,15 @@ class _SosHubSheetState extends State<SosHubSheet> {
     _contactsFuture = _loadContacts();
   }
 
+  /// Contacts come from secure storage via [SosNotificationService]
+  /// (P20); the read also migrates any legacy plaintext prefs entry.
   Future<({String sponsor, String custom, String plan})>
       _loadContacts() async {
-    final prefs = await SharedPreferences.getInstance();
+    final settings = await SosNotificationService.getStoredSettings();
     return (
-      sponsor:
-          (prefs.getString(SosNotificationService.prefSponsor) ?? '').trim(),
-      custom:
-          (prefs.getString(SosNotificationService.prefCustom) ?? '').trim(),
-      plan: (prefs.getString(SosNotificationService.prefSafetyPlan) ?? '')
-          .trim(),
+      sponsor: (settings.sponsor ?? '').trim(),
+      custom: (settings.custom ?? '').trim(),
+      plan: settings.safetyPlan.trim(),
     );
   }
 

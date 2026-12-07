@@ -1079,6 +1079,29 @@ class RecoveryDatabase extends _$RecoveryDatabase {
         ProfilesCompanion(biometricLockEnabled: Value(enabled)),
       );
 
+  /// Targeted UPDATE for the SOS contact columns (P20). The Drift
+  /// `profiles` copy is the canonical sponsor/custom-help phone: the
+  /// settings screen writes here on every SOS save (and reads it first on
+  /// load), with the secure-storage copy as the fallback. Targeted, like
+  /// [setProfileBiometricLock], so saving SOS contacts cannot revert a
+  /// concurrent profile write the way a whole-row [saveProfile] would.
+  Future<int> setProfileSosPhones(
+    String id, {
+    String? sponsorPhone,
+    String? customHelpPhone,
+  }) {
+    if (sponsorPhone == null && customHelpPhone == null) return Future.value(0);
+    return (update(profiles)..where((tbl) => tbl.id.equals(id))).write(
+      ProfilesCompanion(
+        sponsorPhone:
+            sponsorPhone == null ? const Value.absent() : Value(sponsorPhone),
+        customHelpPhone: customHelpPhone == null
+            ? const Value.absent()
+            : Value(customHelpPhone),
+      ),
+    );
+  }
+
   Stream<List<PetEventRow>> watchPetEvents(String petId, {int limit = 50}) {
     // LIMIT in SQL, not `.take(50)` in Dart. Callers were decoding the entire
     // ledger on every single write and throwing most of it away — and the table

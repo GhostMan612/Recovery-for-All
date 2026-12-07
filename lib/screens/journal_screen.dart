@@ -61,6 +61,20 @@ class _JournalScreenState extends State<JournalScreen> with WidgetsBindingObserv
   Map<String, Set<JournalLabel>> _labelsByEntry =
       <String, Set<JournalLabel>>{};
 
+  /// Cached decrypt future per entry id (P13, X-M13). The list builder used
+  /// to call [_decryptContent] inline, so every rebuild re-ran AES-GCM
+  /// decryption per visible row on the main isolate and flashed a spinner
+  /// per row. Mirror of the `_lapsesByCounter` pattern in
+  /// `sobriety_counter_screen.dart`: one future per id, created once via
+  /// [putIfAbsent] and handed to [_EntryText]. The key carries the
+  /// ciphertext as well as the id, so an edit — same id, new ciphertext —
+  /// can never read back the stale future: the new ciphertext is simply a
+  /// new key that decrypts exactly once. Cleared on re-lock and on PIN
+  /// reset (see [_relock], [_forgotPin]), so a cached future never
+  /// outlives the session. Bounded by the recent-journals cap (100 rows);
+  /// a superseded key is orphaned, never re-read.
+  final Map<String, Future<String>> _decryptedByEntryId = {};
+
   /// Signature of the last emission labels were loaded for
   /// (`id=labelsEncrypted` per entry). Guards the post-frame reload so a
   /// rebuild alone never re-decrypts.
@@ -202,6 +216,8 @@ class _JournalScreenState extends State<JournalScreen> with WidgetsBindingObserv
         _firstEntryPin = '';
         _pinError = false;
         _pinController.clear();
+        // PIN reset is a re-lock: drop cached plaintext with the session.
+        _decryptedByEntryId.clear();
       });
     } catch (_) {
       if (!mounted) return;
@@ -250,6 +266,8 @@ class _JournalScreenState extends State<JournalScreen> with WidgetsBindingObserv
       _labelFilter = null;
       _labelsByEntry = <String, Set<JournalLabel>>{};
       _labelsSignature = '';
+      // Decrypted plaintext must not linger in memory past the lock.
+      _decryptedByEntryId.clear();
     });
   }
 
@@ -350,6 +368,16 @@ class _JournalScreenState extends State<JournalScreen> with WidgetsBindingObserv
     return '[Encrypted entry could not be opened with this key]';
   }
 
+  /// Cached decrypt future for one entry (P13). The first build for an id
+  /// starts the decrypt; every later rebuild reuses the same future, so a
+  /// rebuild never re-decrypts and never re-flashes the spinner. Keyed on
+  /// id + ciphertext: an edited entry re-decrypts exactly once under its
+  /// new ciphertext instead of serving the stale plaintext.
+  Future<String> _decryptedFor(JournalEntry entry) =>
+      _decryptedByEntryId.putIfAbsent(
+          '${entry.id}|${entry.contentEncrypted}',
+          () => _decryptContent(entry.contentEncrypted));
+
   /// One-pass label load for the current list emission. Called from the
   /// list builder via [_scheduleLabelsRefresh]; the signature guard means a
   /// rebuild alone never re-decrypts, and a filter change never decrypts
@@ -408,6 +436,10 @@ class _JournalScreenState extends State<JournalScreen> with WidgetsBindingObserv
             _labelsByEntry[entry.id] ?? const <JournalLabel>{},
       ),
     );
+    // No cache invalidation needed here: [_decryptedFor] keys on id +
+    // ciphertext, so an edited entry's new ciphertext decrypts exactly
+    // once on the next list emission, and an unedited entry keeps its
+    // cached future.
   }
 
   Future<void> _showChronicleGenerator(BuildContext context) async {
@@ -793,8 +825,7 @@ class _JournalScreenState extends State<JournalScreen> with WidgetsBindingObserv
                               ),
                               const SizedBox(height: 12),
                               _EntryText(
-                                future:
-                                    _decryptContent(entry.contentEncrypted),
+                                future: _decryptedFor(entry),
                               ),
                               if (entryLabels.isNotEmpty) ...[
                                 const SizedBox(height: 10),

@@ -55,6 +55,18 @@ class JournalCryptoService {
 
   static const int pinLength = 6;
 
+  /// Test-only count of [decrypt] invocations (P13). The journal list
+  /// caches one decrypt future per entry id; the widget test asserts this
+  /// count does not grow across rebuilds. Never read in production code.
+  @visibleForTesting
+  static int decryptCallCount = 0;
+
+  /// Resets [decryptCallCount]. Test-only.
+  @visibleForTesting
+  static void resetDecryptCallCount() {
+    decryptCallCount = 0;
+  }
+
   static bool _sessionUnlocked = false;
 
   /// Notifier for journal session unlock state across the app.
@@ -247,6 +259,7 @@ class JournalCryptoService {
 
   static Future<String?> decrypt(
       String ciphertext, Uint8List masterKey) async {
+    decryptCallCount++;
     if (!ciphertext.startsWith('ENC2_')) {
       return decryptLegacy(ciphertext);
     }

@@ -330,7 +330,8 @@ class EncryptedWorksheetService {
   }
 
   /// Loads the structured Relapse Prevention & Safety Plan, falling back
-  /// to any legacy plain summary in [SosNotificationService.prefSafetyPlan].
+  /// to any legacy plain summary in secure storage
+  /// ([SosNotificationService.secureSafetyPlan]).
   static Future<RelapseSafetyPlan> loadRelapsePlan(
     RecoveryDatabase db, {
     Uint8List? overrideKey,
@@ -349,9 +350,11 @@ class EncryptedWorksheetService {
       }
     }
     try {
-      final prefs = await SharedPreferences.getInstance();
-      final legacyNote = prefs.getString(SosNotificationService.prefSafetyPlan);
-      if (legacyNote != null && legacyNote.trim().isNotEmpty) {
+      // P20: the legacy plain summary now lives in secure storage; the
+      // read also migrates any surviving plaintext prefs entry.
+      final settings = await SosNotificationService.getStoredSettings();
+      final legacyNote = settings.safetyPlan;
+      if (legacyNote.trim().isNotEmpty) {
         return RelapseSafetyPlan(emergencyNote: legacyNote.trim());
       }
     } catch (_) {}
@@ -386,17 +389,15 @@ class EncryptedWorksheetService {
     ));
 
     // Keep SOS lock-screen quick-view in sync when an emergency note exists.
+    // P20: the quick-view note lives in secure storage, never plaintext prefs.
     try {
-      final prefs = await SharedPreferences.getInstance();
       if (stamped.emergencyNote.trim().isNotEmpty) {
-        await prefs.setString(
-          SosNotificationService.prefSafetyPlan,
-          stamped.emergencyNote.trim(),
+        await SosNotificationService.saveSettings(
+          safetyPlan: stamped.emergencyNote.trim(),
         );
       } else if (stamped.copingActions.isNotEmpty) {
-        await prefs.setString(
-          SosNotificationService.prefSafetyPlan,
-          stamped.copingActions.take(3).join(' · '),
+        await SosNotificationService.saveSettings(
+          safetyPlan: stamped.copingActions.take(3).join(' · '),
         );
       }
     } catch (_) {}

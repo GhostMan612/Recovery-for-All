@@ -519,7 +519,14 @@ Future<void> _handleWalk() async {
         case 'Worksheets & CBT':
           return WorksheetsScreen(database: widget.database);
         default:
-          return JournalScreen(database: widget.database);
+          // P29a (CF-2): the old default silently returned the Journal for
+          // any unknown tool name — a stale/renamed value persisted in
+          // `profile.selectedValues` opened the wrong tool with no signal.
+          // Unknown names now get an explicit "tool unavailable" screen,
+          // and the name is logged so a renamed tool is visible instead
+          // of silently misrouted.
+          debugPrint('[dashboard] unknown tool requested: $tool');
+          return _UnknownToolScreen(tool: tool);
       }
     }
 
@@ -1587,6 +1594,66 @@ Future<void> _handleWalk() async {
       }
       await _loadSky();
     }
+  }
+}
+
+/// Shown when a toolbox card names a tool `screenFor` does not know
+/// (P29a, CF-2). A stale/renamed value persisted in
+/// `profile.selectedValues` used to open the Journal with no signal; this
+/// screen says plainly that the tool is unavailable and names it, so the
+/// user is never silently misrouted. The AppBar back button returns to
+/// the dashboard.
+class _UnknownToolScreen extends StatelessWidget {
+  final String tool;
+
+  const _UnknownToolScreen({required this.tool});
+
+  @override
+  Widget build(BuildContext context) {
+    final scheme = Theme.of(context).colorScheme;
+    return Scaffold(
+      backgroundColor: scheme.surface,
+      appBar: AppBar(
+        title: const Text('Tool unavailable'),
+        backgroundColor: scheme.surfaceContainer,
+        elevation: 0,
+      ),
+      body: Center(
+        child: Padding(
+          padding: const EdgeInsets.all(32),
+          child: Column(
+            mainAxisAlignment: MainAxisAlignment.center,
+            children: [
+              Icon(
+                Icons.help_outline,
+                size: 48,
+                color: scheme.primary,
+              ),
+              const SizedBox(height: 24),
+              Text(
+                'Tool unavailable',
+                style: TextStyle(
+                  color: scheme.onSurface,
+                  fontSize: 20,
+                  fontWeight: FontWeight.bold,
+                ),
+              ),
+              const SizedBox(height: 8),
+              Text(
+                'The tool "$tool" is not available in this version. '
+                'It may have been renamed — try updating your selected '
+                'tools in onboarding, or pick another tool.',
+                textAlign: TextAlign.center,
+                style: TextStyle(
+                  color: scheme.onSurfaceVariant,
+                  fontSize: 14,
+                ),
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
   }
 }
 
