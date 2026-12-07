@@ -36,6 +36,41 @@ make a gate pass, and never lower a gate to make a red run green; if
 the goldens disagree with the classifier, one of them is wrong, and
 the commit message says which.
 
+## Flaky tests and quarantine policy
+
+Pack 9 §9.2 (QA handbook): "Fix flakes within 24 hours or quarantine with a
+tracked issue — never let red builds become normal." The v1.2 QA-M15 callout
+restates the same 24-hour number for flakes. This repo implements it as
+follows:
+
+- **A flaky test gets a tracked issue + an owner + a 24-hour SLA, or a fix.**
+  The issue names the flake class (not just one failing run), the test file(s),
+  and the evidence (CI run or handoff note). The owner is whoever takes the
+  issue; until then the owner is the repo owner. Re-running a red suite hoping
+  for green is not a fix and not a quarantine.
+- **Quarantine is a skip that names its issue.** A quarantined test is skipped
+  with `skip:` whose reason string names the tracking issue number. The skip
+  is temporary: the issue's SLA (24 h from the flake being recorded) decides
+  fix-or-keep-quarantined, and the skip is removed when the fix lands.
+- **Every `skip:` names its issue — including platform-conditional skips.**
+  A skip that fires only on some runners (for example the SQLCipher-conditional
+  skips in `test/play_store_upgrade_preservation_test.dart`, which fire exactly
+  once per run depending on whether `libsqlcipher` is present) is not a
+  quarantined flake, but it is still tracked the same way, so a "temporary"
+  platform skip cannot silently become permanent.
+- **Never weaken a test or a timeout to make a red run green.** Splitting a
+  slow suite (see Q17 for the PIN/crypto suite) is a fix; pasting a longer
+  `timeout:` on the file only moves the cliff.
+
+Tracked flake classes and skips (Q18, Dec 2026):
+
+- PIN-timeout flakes (`test/journal_crypto_test.dart`, PBKDF2 150k
+  iterations; `test/play_store_upgrade_preservation_test.dart` PIN-access
+  cases) — issue #133.
+- GGUF disk-budget flakes (`test/gguf_services_test.dart`) — issue #134.
+- SQLCipher-conditional skips (`test/play_store_upgrade_preservation_test.dart`)
+  — tracking issue #132.
+
 ## Pre-commit leak gate
 
 Commits are scanned for secrets before they land. The scanner is
