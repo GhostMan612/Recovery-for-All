@@ -4,14 +4,14 @@
 // ============================================================
 
 import 'package:flutter_test/flutter_test.dart';
-import 'package:shared_preferences/shared_preferences.dart';
 import 'package:recovery_for_all/services/meeting_finder_service.dart';
+import 'prefs_test_helper.dart';
 
 void main() {
   final service = MeetingFinderService();
 
   test('clearing every directory stays empty after persisted reload', () async {
-    SharedPreferences.setMockInitialValues({});
+    setMockPrefsValues({});
     expect(await service.getSources(), MeetingFinderService.defaultSources);
 
     await service.setSources([]);

@@ -63,8 +63,8 @@ class DailyScenarioService {
     final modifier =
         bundle.dailyModifiers[rng.nextInt(bundle.dailyModifiers.length)];
 
-    final prefs = await SharedPreferences.getInstance();
-    final historyRaw = prefs.getString(_historyKey);
+    final prefs = SharedPreferencesAsync();
+    final historyRaw = await prefs.getString(_historyKey);
     var seenCounts = <String, int>{};
     String? lastDilemmaId;
     if (historyRaw != null) {
@@ -106,8 +106,8 @@ class DailyScenarioService {
 
   static Future<void> recordDilemmaSeen(String dilemmaId) async {
     try {
-      final prefs = await SharedPreferences.getInstance();
-      final historyRaw = prefs.getString(_historyKey);
+      final prefs = SharedPreferencesAsync();
+      final historyRaw = await prefs.getString(_historyKey);
       var seenCounts = <String, int>{};
       if (historyRaw != null) {
         try {

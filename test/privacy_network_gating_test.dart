@@ -10,13 +10,13 @@ import 'dart:io';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:http/http.dart' as http;
 import 'package:http/testing.dart';
-import 'package:shared_preferences/shared_preferences.dart';
 import 'package:recovery_for_all/core/privacy/privacy_capability.dart';
 import 'package:recovery_for_all/services/weather_service.dart';
 import 'package:recovery_for_all/services/meeting_finder_service.dart';
 import 'package:recovery_for_all/services/community_feed_service.dart';
 import 'package:recovery_for_all/services/map_tile_cache.dart';
 import 'package:recovery_for_all/services/sponsor_link_service.dart';
+import 'prefs_test_helper.dart';
 
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
@@ -46,7 +46,7 @@ void main() {
 
   group('Slice B: Weather Network Request Enforcement', () {
     test('Negative test: When consent is false, fetchWeather makes 0 network calls and returns disabled', () async {
-      SharedPreferences.setMockInitialValues({
+      setMockPrefsValues({
         'privacy_consent_v1_remoteWeather': 'denied',
       });
       var networkCallCount = 0;
@@ -70,7 +70,7 @@ void main() {
     });
 
     test('Negative test: Caller attempting to bypass policy with isConsented: true is blocked with 0 network calls', () async {
-      SharedPreferences.setMockInitialValues({
+      setMockPrefsValues({
         'privacy_consent_v1_remoteWeather': 'denied',
       });
       var networkCallCount = 0;
@@ -93,7 +93,7 @@ void main() {
     });
 
     test('Negative test: Old persisted granted remoteWeather on cold restart makes 0 network calls', () async {
-      SharedPreferences.setMockInitialValues({
+      setMockPrefsValues({
         'privacy_consent_v1_remoteWeather': 'granted',
       });
       await PrivacyCapabilityService.loadState();
@@ -149,7 +149,7 @@ void main() {
     });
 
     test('Dynamic grant and revoke transitions govern weather requests', () async {
-      SharedPreferences.setMockInitialValues({});
+      setMockPrefsValues({});
       var networkCallCount = 0;
       final mockClient = MockClient((request) async {
         networkCallCount++;
@@ -227,7 +227,7 @@ void main() {
 
   group('Slice B: Map Tile Outbound Request Enforcement', () {
     test('Negative test: Unknown or denied onlineTiles makes 0 outbound tile HTTP requests', () async {
-      SharedPreferences.setMockInitialValues({
+      setMockPrefsValues({
         'privacy_consent_v1_onlineTiles': 'denied',
       });
 
@@ -256,7 +256,7 @@ void main() {
     });
 
     test('Negative test: Old persisted granted onlineTiles on cold restart makes 0 tile network requests', () async {
-      SharedPreferences.setMockInitialValues({
+      setMockPrefsValues({
         'privacy_consent_v1_onlineTiles': 'granted',
       });
       await PrivacyCapabilityService.loadState();
@@ -294,7 +294,7 @@ void main() {
 
   group('Slice C: Meeting Directory & Cloud Synchronization Decoupling', () {
     setUp(() {
-      SharedPreferences.setMockInitialValues({});
+      setMockPrefsValues({});
       PrivacyCapabilityService.resetForTesting();
       CommunityFeedService.resetPrivacyListenerForTesting();
       SponsorLinkService.resetTestingOverrides();
@@ -303,7 +303,7 @@ void main() {
     });
 
     test('MeetingFinderService.refresh returns cached meetings without network when directoryRefresh is not granted', () async {
-      SharedPreferences.setMockInitialValues({
+      setMockPrefsValues({
         'privacy_consent_v1_directoryRefresh': 'denied',
       });
 
@@ -314,7 +314,7 @@ void main() {
     });
 
     test('MeetingFinderService.refresh on cold restart with old persisted granted uses cached directory with 0 network calls', () async {
-      SharedPreferences.setMockInitialValues({
+      setMockPrefsValues({
         'privacy_consent_v1_directoryRefresh': 'granted',
       });
       await PrivacyCapabilityService.loadState();
@@ -324,7 +324,7 @@ void main() {
     });
 
     test('CommunityFeedService respects unconsented cloudSync and circleShare', () async {
-      SharedPreferences.setMockInitialValues({
+      setMockPrefsValues({
         'privacy_consent_v1_cloudSync': 'denied',
         'privacy_consent_v1_circleShare': 'denied',
       });
@@ -333,7 +333,7 @@ void main() {
     });
 
     test('CommunityFeedService on cold restart with old persisted granted cloudSync stays local-first', () async {
-      SharedPreferences.setMockInitialValues({
+      setMockPrefsValues({
         'privacy_consent_v1_cloudSync': 'granted',
         'privacy_consent_v1_circleShare': 'granted',
       });
@@ -343,7 +343,7 @@ void main() {
     });
 
     test('Granting cloudSync post-startup updates CommunityFeedService dynamically without restart', () async {
-      SharedPreferences.setMockInitialValues({
+      setMockPrefsValues({
         'privacy_consent_v1_cloudSync': 'denied',
       });
       CommunityFeedService.remoteReady = false;
@@ -394,7 +394,7 @@ void main() {
     });
 
     test('SponsorLinkService relay checks fail closed without network when cloudSync is denied', () async {
-      SharedPreferences.setMockInitialValues({
+      setMockPrefsValues({
         'privacy_consent_v1_cloudSync': 'denied',
       });
 
@@ -404,7 +404,7 @@ void main() {
     });
 
     test('SponsorLinkService on cold restart with old persisted granted cloudSync yields empty stream without network', () async {
-      SharedPreferences.setMockInitialValues({
+      setMockPrefsValues({
         'privacy_consent_v1_cloudSync': 'granted',
       });
       await PrivacyCapabilityService.loadState();

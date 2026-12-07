@@ -30,7 +30,6 @@ import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 import 'package:flutter_secure_storage/test/test_flutter_secure_storage_platform.dart';
 import 'package:flutter_secure_storage_platform_interface/flutter_secure_storage_platform_interface.dart';
 import 'package:flutter_test/flutter_test.dart';
-import 'package:shared_preferences/shared_preferences.dart';
 
 import 'package:recovery_for_all/database/recovery_database.dart';
 import 'package:recovery_for_all/screens/coping_tool_screen.dart';
@@ -39,6 +38,7 @@ import 'package:recovery_for_all/services/journal_crypto_service.dart';
 import 'package:recovery_for_all/services/recovery_pet_service.dart';
 import 'package:recovery_for_all/widgets/dashboard_sections.dart';
 import 'package:recovery_for_all/widgets/native_resources_grid.dart';
+import 'prefs_test_helper.dart';
 
 List<SemanticsNode> _allNodes(WidgetTester tester) {
   final out = <SemanticsNode>[];
@@ -141,7 +141,7 @@ RecoveryPet _pet() {
 Future<void> _seedJournalKey(RecoveryDatabase db) async {
   TestWidgetsFlutterBinding.ensureInitialized();
   FlutterSecureStoragePlatform.instance = TestFlutterSecureStoragePlatform({});
-  SharedPreferences.setMockInitialValues({});
+  setMockPrefsValues({});
   JournalCryptoService.lockSession();
   JournalCryptoService.initLifecycleObserver();
   final masterKey = Uint8List.fromList(List<int>.generate(32, (i) => i * 2 + 1));

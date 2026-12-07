@@ -8,6 +8,7 @@ import 'dart:ui' as ui;
 
 import 'package:flutter/material.dart';
 import 'package:flutter/rendering.dart';
+import 'package:path/path.dart' as p;
 import 'package:path_provider/path_provider.dart';
 import 'package:share_plus/share_plus.dart';
 
@@ -46,7 +47,7 @@ class _ChronicleShareCardState extends State<ChronicleShareCard> {
       final pngBytes = byteData!.buffer.asUint8List();
 
       final tempDir = await getTemporaryDirectory();
-      final file = await File('${tempDir.path}/kins_chronicle_${DateTime.now().millisecondsSinceEpoch}.png').create();
+      final file = await File(p.join(tempDir.path, 'kins_chronicle_${DateTime.now().millisecondsSinceEpoch}.png')).create();
       // P8 (x-m19): flush so the PNG bytes reach disk before share_plus
       // reads the file — without it a share started immediately after
       // the write could read a partial file.

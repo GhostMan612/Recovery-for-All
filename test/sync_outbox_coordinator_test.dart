@@ -9,7 +9,6 @@ import 'dart:typed_data';
 
 import 'package:drift/native.dart';
 import 'package:flutter_test/flutter_test.dart';
-import 'package:shared_preferences/shared_preferences.dart';
 
 import 'package:recovery_for_all/database/recovery_database.dart';
 import 'package:recovery_for_all/features/sync/application/encrypted_outbox_service.dart';
@@ -17,6 +16,7 @@ import 'package:recovery_for_all/features/sync/application/remote_outbox_writer.
 import 'package:recovery_for_all/features/sync/application/sync_outbox_coordinator.dart';
 import 'package:recovery_for_all/features/sync/domain/sync_delta.dart';
 import 'package:recovery_for_all/services/fellowship_attestation_service.dart';
+import 'prefs_test_helper.dart';
 
 /// A store per simulated device.
 class _MemStore implements AttestationKeyStore {
@@ -38,7 +38,7 @@ void main() {
   late String otherOwner;
 
   setUp(() {
-    SharedPreferences.setMockInitialValues({});
+    setMockPrefsValues({});
     db = RecoveryDatabase.forTesting(NativeDatabase.memory());
     key = Uint8List.fromList(List<int>.generate(32, (i) => (i * 3) % 251));
     owner = base64Encode(

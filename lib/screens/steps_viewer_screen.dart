@@ -44,6 +44,13 @@ class _StepsViewerScreenState extends State<StepsViewerScreen> {
   static const String _worksheetKey = 'steps_worksheets_v1';
   static const String _signoffKey = 'steps_signoffs_v1';
 
+  /// Cap-and-prune (x-m18): the vault keys are fixed-shape (12 steps), but
+  /// each step's answer list is user text. Keep the 50 most recent answers
+  /// per step so a runaway list cannot grow the blob without bound. The
+  /// lists are replaced wholesale per save in practice, so this never fires
+  /// on ordinary use.
+  static const int _maxAnswersPerStep = 50;
+
   // The Twelve Steps (Alcoholics Anonymous, 1st ed., public domain).
   static const List<_StepData> _steps = [
     _StepData(1, 'Honesty',
@@ -117,9 +124,17 @@ class _StepsViewerScreenState extends State<StepsViewerScreen> {
       await EncryptedWorksheetService.saveStepsData(widget.database, data);
       return;
     }
-    final prefs = await SharedPreferences.getInstance();
+    final prefs = SharedPreferencesAsync();
     await prefs.setString(_prefsKey, jsonEncode(_completed.toList()));
-    await prefs.setString(_worksheetKey, jsonEncode(_worksheets));
+    final cappedWorksheets = _worksheets.map(
+      (k, v) => MapEntry(
+        k,
+        v.length > _maxAnswersPerStep
+            ? v.sublist(v.length - _maxAnswersPerStep)
+            : v,
+      ),
+    );
+    await prefs.setString(_worksheetKey, jsonEncode(cappedWorksheets));
     await prefs.setString(_signoffKey, jsonEncode(_signoffs.toList()));
     await prefs.setString(
       'step_bundles_v1',

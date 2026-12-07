@@ -35,7 +35,8 @@ import 'package:recovery_for_all/services/coach_tflite_intent_service.dart';
 import 'package:recovery_for_all/services/recovery_coach_service.dart';
 import 'package:recovery_for_all/services/recovery_pet_service.dart';
 import 'package:recovery_for_all/widgets/coach_prompt_card.dart';
-import 'package:shared_preferences/shared_preferences.dart';
+
+import 'prefs_test_helper.dart';
 
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
@@ -46,7 +47,7 @@ void main() {
     // Dismiss the one-time GGUF download prompt: with it showing, the
     // screen replaces the message input row with the download card and
     // there is no TextField to type into.
-    SharedPreferences.setMockInitialValues({
+    setMockPrefsValues({
       'gguf_download_dismissed_v1': true,
     });
     FlutterSecureStoragePlatform.instance = TestFlutterSecureStoragePlatform({});

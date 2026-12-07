@@ -38,7 +38,6 @@ import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 import 'package:flutter_secure_storage/test/test_flutter_secure_storage_platform.dart';
 import 'package:flutter_secure_storage_platform_interface/flutter_secure_storage_platform_interface.dart';
 import 'package:flutter_test/flutter_test.dart';
-import 'package:shared_preferences/shared_preferences.dart';
 
 import 'package:recovery_for_all/core/dashboard_providers.dart';
 import 'package:recovery_for_all/core/motion/app_motion.dart';
@@ -68,6 +67,7 @@ import 'package:recovery_for_all/widgets/dashboard_cards.dart';
 import 'package:recovery_for_all/widgets/dashboard_sections.dart';
 import 'package:recovery_for_all/widgets/skill_tree_modal.dart';
 import 'package:recovery_for_all/widgets/wellness_wheel_widget.dart';
+import 'prefs_test_helper.dart';
 
 Widget _host(Widget child) {
   return MaterialApp(
@@ -517,7 +517,7 @@ void main() {
       TestWidgetsFlutterBinding.ensureInitialized();
       FlutterSecureStoragePlatform.instance =
           TestFlutterSecureStoragePlatform({});
-      SharedPreferences.setMockInitialValues({'seen_trials_tutorial': true});
+      setMockPrefsValues({'seen_trials_tutorial': true});
       // The battle view is tall: at the default 800x600 test surface its
       // Column overflows by 153px (first CI run), which is a surface
       // problem, not a semantics problem. Pin the tall surface the
@@ -579,7 +579,7 @@ void main() {
     testWidgets('skill tree perk announces its curated name once',
         (tester) async {
       TestWidgetsFlutterBinding.ensureInitialized();
-      SharedPreferences.setMockInitialValues({});
+      setMockPrefsValues({});
       final db = RecoveryDatabase.forTesting(
           NativeDatabase.memory() as QueryExecutor);
       final previousDb = RecoveryPetService.database;
@@ -614,7 +614,7 @@ void main() {
     testWidgets('feed reaction buttons announce name and count once',
         (tester) async {
       TestWidgetsFlutterBinding.ensureInitialized();
-      SharedPreferences.setMockInitialValues({});
+      setMockPrefsValues({});
       PrivacyCapabilityService.resetForTesting();
       CommunityFeedService.resetTestingOverrides();
       final db = RecoveryDatabase.forTesting(
@@ -676,7 +676,7 @@ void main() {
     testWidgets('dresser cells announce label and cost once, still tappable',
         (tester) async {
       TestWidgetsFlutterBinding.ensureInitialized();
-      SharedPreferences.setMockInitialValues({});
+      setMockPrefsValues({});
       final db = RecoveryDatabase.forTesting(
           NativeDatabase.memory() as QueryExecutor);
       final previousDb = RecoveryPetService.database;
@@ -710,7 +710,7 @@ void main() {
 
     testWidgets('sobriety milestone announces state once', (tester) async {
       TestWidgetsFlutterBinding.ensureInitialized();
-      SharedPreferences.setMockInitialValues({});
+      setMockPrefsValues({});
       // The details sheet is tall (8 milestone rows + lapses + button);
       // pin the tall surface the daily-reflection tests use so it fits
       // without scrolling.
@@ -817,7 +817,7 @@ void main() {
     testWidgets('library links announce title and subtitle once',
         (tester) async {
       TestWidgetsFlutterBinding.ensureInitialized();
-      SharedPreferences.setMockInitialValues({});
+      setMockPrefsValues({});
       await _withSemantics(tester, () async {
         await tester.pumpWidget(MaterialApp(
           theme:
@@ -923,7 +923,7 @@ void main() {
       // The offline-AI prompt replaces the input row (and its FAB) once
       // the tier check lands; dismissing it in prefs keeps the FAB in
       // the tree so this test asserts the tooltip, not the prompt.
-      SharedPreferences.setMockInitialValues({
+      setMockPrefsValues({
         'gguf_download_dismissed_v1': true,
       });
       FlutterSecureStoragePlatform.instance =
@@ -970,7 +970,7 @@ void main() {
     testWidgets('settings model rows announce Download and Delete model',
         (tester) async {
       TestWidgetsFlutterBinding.ensureInitialized();
-      SharedPreferences.setMockInitialValues({
+      setMockPrefsValues({
         'gguf_enabled_v1': true,
         // GgufModelService._keyDownloadedModels ('gguf_downloaded_v1'):
         // registering Gemma as downloaded renders its Delete button while
@@ -1005,7 +1005,7 @@ void main() {
 
     testWidgets('moderation queue close announces Close', (tester) async {
       TestWidgetsFlutterBinding.ensureInitialized();
-      SharedPreferences.setMockInitialValues({});
+      setMockPrefsValues({});
       PrivacyCapabilityService.resetForTesting();
       CommunityFeedService.resetTestingOverrides();
       CommunityFeedService.claimResolverForTesting =
@@ -1099,7 +1099,7 @@ void main() {
       tester.view.physicalSize = const Size(800, 650);
       tester.view.devicePixelRatio = 1.0;
       TestWidgetsFlutterBinding.ensureInitialized();
-      SharedPreferences.setMockInitialValues({});
+      setMockPrefsValues({});
       FlutterSecureStoragePlatform.instance =
           TestFlutterSecureStoragePlatform({});
       AppMotion.debugReset();
@@ -1160,7 +1160,7 @@ void main() {
     testWidgets('constellation focused-star panel close announces Close',
         (tester) async {
       TestWidgetsFlutterBinding.ensureInitialized();
-      SharedPreferences.setMockInitialValues({});
+      setMockPrefsValues({});
       final db = RecoveryDatabase.forTesting(NativeDatabase.memory());
       try {
         await db.addConstellationPoint(ConstellationPoint(
@@ -1236,7 +1236,7 @@ void main() {
       TestWidgetsFlutterBinding.ensureInitialized();
       FlutterSecureStoragePlatform.instance =
           TestFlutterSecureStoragePlatform({});
-      SharedPreferences.setMockInitialValues({});
+      setMockPrefsValues({});
       final db = RecoveryDatabase.forTesting(NativeDatabase.memory());
       try {
         await _withSemantics(tester, () async {
@@ -1300,7 +1300,7 @@ Future<({RecoveryDatabase db, RecoveryDatabase? previousDb})>
   final db = RecoveryDatabase.forTesting(NativeDatabase.memory());
   final previousDb = RecoveryPetService.database;
   RecoveryPetService.bindDatabase(db);
-  SharedPreferences.setMockInitialValues({});
+  setMockPrefsValues({});
   FlutterSecureStoragePlatform.instance =
       TestFlutterSecureStoragePlatform({});
   AppMotion.debugReset();

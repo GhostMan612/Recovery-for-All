@@ -11,6 +11,7 @@
 import 'dart:io';
 
 import 'package:drift/drift.dart' show OrderingTerm, OrderingMode;
+import 'package:path/path.dart' as p;
 import 'package:path_provider/path_provider.dart';
 import 'package:share_plus/share_plus.dart';
 
@@ -135,7 +136,7 @@ class DataExportService {
     // Write to temp file
     final dir = await getTemporaryDirectory();
     final file = File(
-        '${dir.path}/recovery_export_${DateTime.now().millisecondsSinceEpoch}.csv');
+        p.join(dir.path, 'recovery_export_${DateTime.now().millisecondsSinceEpoch}.csv'));
     await file.writeAsString(buffer.toString(), flush: true);
     return file.path;
   }

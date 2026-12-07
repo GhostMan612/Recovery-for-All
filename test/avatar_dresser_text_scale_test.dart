@@ -30,7 +30,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:recovery_for_all/database/recovery_database.dart';
 import 'package:recovery_for_all/screens/avatar_dresser_screen.dart';
 import 'package:recovery_for_all/services/recovery_pet_service.dart';
-import 'package:shared_preferences/shared_preferences.dart';
+import 'prefs_test_helper.dart';
 
 /// 360dp wide — the width the arithmetic above assumes, and narrow enough that
 /// a clipping bug cannot hide. 640dp tall is a small-but-real phone height.
@@ -114,7 +114,7 @@ void main() {
     db = RecoveryDatabase.forTesting(NativeDatabase.memory() as QueryExecutor);
     previousDb = RecoveryPetService.database;
     RecoveryPetService.bindDatabase(db);
-    SharedPreferences.setMockInitialValues({});
+    setMockPrefsValues({});
   });
 
   tearDown(() async {

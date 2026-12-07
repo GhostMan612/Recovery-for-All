@@ -49,22 +49,22 @@ class FeedbackService {
   }
 
   static Future<bool> soundEnabled() async {
-    final prefs = await SharedPreferences.getInstance();
-    return prefs.getBool(_keySound) ?? true;
+    final prefs = SharedPreferencesAsync();
+    return await prefs.getBool(_keySound) ?? true;
   }
 
   static Future<void> setSound(bool value) async {
-    final prefs = await SharedPreferences.getInstance();
+    final prefs = SharedPreferencesAsync();
     await prefs.setBool(_keySound, value);
   }
 
   static Future<bool> hapticsEnabled() async {
-    final prefs = await SharedPreferences.getInstance();
-    return prefs.getBool(_keyHaptics) ?? true;
+    final prefs = SharedPreferencesAsync();
+    return await prefs.getBool(_keyHaptics) ?? true;
   }
 
   static Future<void> setHaptics(bool value) async {
-    final prefs = await SharedPreferences.getInstance();
+    final prefs = SharedPreferencesAsync();
     await prefs.setBool(_keyHaptics, value);
   }
 

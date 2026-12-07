@@ -51,6 +51,7 @@ import 'package:recovery_for_all/services/gguf_model_service.dart';
 import 'package:recovery_for_all/services/heavy_op_guard.dart';
 import 'package:recovery_for_all/services/recovery_pet_service.dart';
 import 'package:shared_preferences/shared_preferences.dart';
+import 'prefs_test_helper.dart';
 
 class _FakePathProviderPlatform extends PathProviderPlatform {
   final String basePath;
@@ -219,7 +220,7 @@ void main() {
   late StreamController<List<int>> chunks;
 
   setUp(() async {
-    SharedPreferences.setMockInitialValues({});
+    setMockPrefsValues({});
     FlutterSecureStoragePlatform.instance = TestFlutterSecureStoragePlatform({});
     tempDir = await Directory.systemTemp.createTemp('gguf_cancel_test');
     PathProviderPlatform.instance = _FakePathProviderPlatform(tempDir.path);
@@ -386,7 +387,7 @@ void main() {
         (tester) async {
       await HttpOverrides.runWithHttpOverrides(() async {
         // Deeper chat must be enabled for the model list to render.
-        final prefs = await SharedPreferences.getInstance();
+        final prefs = SharedPreferencesAsync();
         await prefs.setBool('gguf_enabled_v1', true);
 
         await tester.pumpWidget(

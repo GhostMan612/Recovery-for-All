@@ -9,12 +9,12 @@ import 'dart:typed_data';
 
 import 'package:drift/native.dart';
 import 'package:flutter_test/flutter_test.dart';
-import 'package:shared_preferences/shared_preferences.dart';
 
 import 'package:recovery_for_all/database/recovery_database.dart';
 import 'package:recovery_for_all/features/sync/application/encrypted_outbox_service.dart';
 import 'package:recovery_for_all/features/sync/application/remote_outbox_writer.dart';
 import 'package:recovery_for_all/features/sync/domain/sync_delta.dart';
+import 'prefs_test_helper.dart';
 
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
@@ -24,7 +24,7 @@ void main() {
   late String ownerKey;
 
   setUp(() {
-    SharedPreferences.setMockInitialValues({});
+    setMockPrefsValues({});
     db = RecoveryDatabase.forTesting(NativeDatabase.memory());
     key = Uint8List.fromList(List<int>.generate(32, (i) => (i * 7) % 251));
     ownerKey = base64Encode(Uint8List.fromList(

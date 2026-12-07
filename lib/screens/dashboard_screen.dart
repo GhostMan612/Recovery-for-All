@@ -33,6 +33,7 @@ import 'worksheets_screen.dart';
 import '../widgets/sos_hub_sheet.dart';
 import '../services/community_feed_service.dart';
 import '../services/companion_guide_service.dart';
+import '../services/location_service.dart';
 import '../services/meeting_finder_service.dart';
 import '../services/feedback_service.dart';
 import '../services/recovery_pet_service.dart';
@@ -81,7 +82,16 @@ class DashboardScreen extends ConsumerStatefulWidget {
   final RecoveryDatabase database;
   final bool isFirstLaunch;
 
-  const DashboardScreen({super.key, required this.database, this.isFirstLaunch = false});
+  /// Injectable location seam (P28, x-m20). Defaults to the real
+  /// geolocator; tests inject a fake to drive denied/granted flows.
+  final LocationService locationService;
+
+  const DashboardScreen({
+    super.key,
+    required this.database,
+    this.isFirstLaunch = false,
+    this.locationService = const GeolocatorLocationService(),
+  });
 
   @override
   ConsumerState<DashboardScreen> createState() => _DashboardScreenState();
@@ -162,15 +172,15 @@ class _DashboardScreenState extends ConsumerState<DashboardScreen> {
 /// from "genuinely in Minneapolis".
 Future<(double, double)?> _tryAcquireFix() async {
   try {
-    var permission = await Geolocator.checkPermission();
+    var permission = await widget.locationService.checkPermission();
     if (permission == LocationPermission.denied) {
-      permission = await Geolocator.requestPermission();
+      permission = await widget.locationService.requestPermission();
     }
     if (permission == LocationPermission.denied ||
         permission == LocationPermission.deniedForever) {
       return null;
     }
-    final pos = await Geolocator.getCurrentPosition(
+    final pos = await widget.locationService.getCurrentPosition(
       locationSettings:
           const LocationSettings(accuracy: LocationAccuracy.medium),
     ).timeout(const Duration(seconds: 8));
@@ -211,8 +221,8 @@ bool _showFirstRunTutorial = false;
       final points = await widget.database.getConstellationPoints();
       final sorted = [...points]
         ..sort((a, b) => a.timestamp.compareTo(b.timestamp));
-      final prefs = await SharedPreferences.getInstance();
-      if (prefs.getString('constellation_sky_name_v1') case final name?) {
+      final prefs = SharedPreferencesAsync();
+      if (await prefs.getString('constellation_sky_name_v1') case final name?) {
         await ref.read(skyNameProvider.notifier).setName(name);
       }
       if (!mounted) return;

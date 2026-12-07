@@ -48,10 +48,21 @@ class FellowshipSyncScreen extends StatefulWidget {
   /// XP was written to the database and never appeared anywhere.
   final VoidCallback? onSynced;
 
+  /// Injectable scanner seams (P28, x-m20), mirroring `ResourceWebScreen`'s
+  /// `controllerBuilder`/`webViewBuilder`. Defaults build the real camera
+  /// scanner; tests inject a fake widget and capture its `onDetect`.
+  final MobileScannerController Function()? scannerControllerBuilder;
+  final Widget Function(
+    MobileScannerController controller,
+    void Function(BarcodeCapture capture) onDetect,
+  )? scannerBuilder;
+
   const FellowshipSyncScreen({
     super.key,
     required this.database,
     this.onSynced,
+    this.scannerControllerBuilder,
+    this.scannerBuilder,
   });
 
   @override
@@ -95,7 +106,8 @@ class _FellowshipSyncScreenState extends State<FellowshipSyncScreen> {
     super.initState();
     _loadAlias();
     _loadHistory();
-    _scannerController = MobileScannerController();
+    _scannerController =
+        widget.scannerControllerBuilder?.call() ?? MobileScannerController();
   }
 
   /// Handshakes recorded on this device.
@@ -876,6 +888,19 @@ class _FellowshipSyncScreenState extends State<FellowshipSyncScreen> {
     );
   }
 
+  /// Shared by the real scanner and any injected [scannerBuilder] fake:
+  /// the first non-empty barcode in the capture is the scanned code.
+  void _onScannerDetect(BarcodeCapture capture) {
+    final barcodes = capture.barcodes;
+    for (final b in barcodes) {
+      final raw = b.rawValue;
+      if (raw != null && raw.isNotEmpty) {
+        _handleScanned(raw);
+        break;
+      }
+    }
+  }
+
   Widget _buildScanTab() {
     final expected = _expectedRole;
     // In `offering` the next scan may be either leg: an `answer` to our own
@@ -887,19 +912,11 @@ class _FellowshipSyncScreenState extends State<FellowshipSyncScreen> {
             : 'a ${expected.wire}';
     return Stack(
       children: [
-        MobileScanner(
-          controller: _scannerController,
-          onDetect: (capture) {
-            final barcodes = capture.barcodes;
-            for (final b in barcodes) {
-              final raw = b.rawValue;
-              if (raw != null && raw.isNotEmpty) {
-                _handleScanned(raw);
-                break;
-              }
-            }
-          },
-        ),
+        widget.scannerBuilder?.call(_scannerController!, _onScannerDetect) ??
+            MobileScanner(
+              controller: _scannerController,
+              onDetect: _onScannerDetect,
+            ),
         Positioned(
           left: 20,
           right: 20,

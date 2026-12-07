@@ -34,8 +34,8 @@ class AppMotion {
   /// Load persisted motion preference at app boot before first frame.
   static Future<void> initialize() async {
     try {
-      final prefs = await SharedPreferences.getInstance();
-      userReduceMotion.value = prefs.getBool(_reduceMotionKey) ?? false;
+      final prefs = SharedPreferencesAsync();
+      userReduceMotion.value = await prefs.getBool(_reduceMotionKey) ?? false;
     } catch (_) {
       userReduceMotion.value = false;
     }
@@ -45,7 +45,7 @@ class AppMotion {
   static Future<void> setUserReduceMotion(bool enabled) async {
     userReduceMotion.value = enabled;
     try {
-      final prefs = await SharedPreferences.getInstance();
+      final prefs = SharedPreferencesAsync();
       await prefs.setBool(_reduceMotionKey, enabled);
     } catch (_) {}
   }

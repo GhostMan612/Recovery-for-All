@@ -143,9 +143,9 @@ class CooperativeQuestCoordinator {
 
   /// Writes the durable slice (memberships, per-quest counts, processed
   /// contribution ids) to [prefsKey]. Never throws.
-  Future<void> persist({SharedPreferences? prefs}) async {
+  Future<void> persist({SharedPreferencesAsync? prefs}) async {
     try {
-      final store = prefs ?? await SharedPreferences.getInstance();
+      final store = prefs ?? SharedPreferencesAsync();
       await store.setString(prefsKey, jsonEncode(toJson()));
     } catch (_) {
       // Persistence is best-effort; see _schedulePersist.
@@ -156,10 +156,10 @@ class CooperativeQuestCoordinator {
   /// corrupt state keeps the fresh defaults; unknown quest ids are
   /// ignored, so a stored count can never resurrect a retired quest.
   /// Never throws.
-  Future<void> restore({SharedPreferences? prefs}) async {
+  Future<void> restore({SharedPreferencesAsync? prefs}) async {
     try {
-      final store = prefs ?? await SharedPreferences.getInstance();
-      final raw = store.getString(prefsKey);
+      final store = prefs ?? SharedPreferencesAsync();
+      final raw = await store.getString(prefsKey);
       if (raw == null || raw.isEmpty) return;
       final data = jsonDecode(raw);
       if (data is! Map<String, dynamic>) return;

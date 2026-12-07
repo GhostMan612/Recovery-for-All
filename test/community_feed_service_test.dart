@@ -9,10 +9,10 @@ import 'dart:async';
 import 'package:drift/drift.dart' show QueryExecutor;
 import 'package:drift/native.dart';
 import 'package:flutter_test/flutter_test.dart';
-import 'package:shared_preferences/shared_preferences.dart';
 import 'package:recovery_for_all/core/privacy/privacy_capability.dart';
 import 'package:recovery_for_all/database/recovery_database.dart';
 import 'package:recovery_for_all/services/community_feed_service.dart';
+import 'prefs_test_helper.dart';
 
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
@@ -21,7 +21,7 @@ void main() {
   late CommunityFeedService feed;
 
   setUp(() async {
-    SharedPreferences.setMockInitialValues({});
+    setMockPrefsValues({});
     PrivacyCapabilityService.resetForTesting();
     CommunityFeedService.resetTestingOverrides();
     db = RecoveryDatabase.forTesting(
@@ -114,7 +114,7 @@ void main() {
       };
 
       // SharedPreferences had old granted preference, but cold start is denied
-      SharedPreferences.setMockInitialValues({
+      setMockPrefsValues({
         'privacy_consent_v1_cloudSync': 'granted',
       });
       await PrivacyCapabilityService.loadState();

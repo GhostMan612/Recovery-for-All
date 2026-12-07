@@ -26,7 +26,7 @@ import 'package:recovery_for_all/features/quests/application/quest_progressor.da
 import 'package:recovery_for_all/features/quests/data/quest_catalog.dart';
 import 'package:recovery_for_all/services/meeting_finder_service.dart';
 import 'package:recovery_for_all/services/recovery_pet_service.dart';
-import 'package:shared_preferences/shared_preferences.dart';
+import 'prefs_test_helper.dart';
 
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
@@ -35,7 +35,7 @@ void main() {
     late RecoveryDatabase db;
 
     setUp(() async {
-      SharedPreferences.setMockInitialValues({});
+      setMockPrefsValues({});
       db = RecoveryDatabase.forTesting(NativeDatabase.memory());
       RecoveryPetService.bindDatabase(db);
       await RecoveryPetService.ensureHatched();

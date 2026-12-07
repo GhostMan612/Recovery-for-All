@@ -177,13 +177,13 @@ class GentleReminderService {
   }
 
   static Future<bool> getEnabled() async {
-    final prefs = await SharedPreferences.getInstance();
-    return prefs.getBool(_keyEnabled) ?? false;
+    final prefs = SharedPreferencesAsync();
+    return await prefs.getBool(_keyEnabled) ?? false;
   }
 
   static Future<int> getMinutesOfDay() async {
-    final prefs = await SharedPreferences.getInstance();
-    return prefs.getInt(_keyMinutes) ?? 8 * 60; // 08:00 default
+    final prefs = SharedPreferencesAsync();
+    return await prefs.getInt(_keyMinutes) ?? 8 * 60; // 08:00 default
   }
 
   /// Schedules (or cancels) the single daily invitation.
@@ -192,7 +192,7 @@ class GentleReminderService {
     required bool enabled,
     int? minutesOfDay,
   }) async {
-    final prefs = await SharedPreferences.getInstance();
+    final prefs = SharedPreferencesAsync();
     final minutes = minutesOfDay ?? await getMinutesOfDay();
     await prefs.setBool(_keyEnabled, enabled);
     if (minutesOfDay != null) {

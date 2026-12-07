@@ -78,7 +78,7 @@ class QuestProgressor {
     // 2. Fallback to SharedPreferences for legacy state hydration
     try {
       final prefs = await _safePrefs();
-      final raw = prefs?.getString('${_keyQuestInstances}_$today');
+      final raw = await prefs?.getString('${_keyQuestInstances}_$today');
 
       if (raw != null) {
         final list = (jsonDecode(raw) as List<dynamic>)
@@ -342,10 +342,13 @@ class QuestProgressor {
     return result;
   }
 
-  Future<SharedPreferences?> _safePrefs() async {
+  /// The Async constructor does no I/O (it only grabs the platform
+  /// instance), so the old 250 ms guard on getInstance() has nothing to
+  /// guard any more; a missing platform still surfaces as a throw here and
+  /// is swallowed by the callers, exactly as before.
+  Future<SharedPreferencesAsync?> _safePrefs() async {
     try {
-      return await SharedPreferences.getInstance()
-          .timeout(const Duration(milliseconds: 250));
+      return SharedPreferencesAsync();
     } catch (_) {
       return null;
     }

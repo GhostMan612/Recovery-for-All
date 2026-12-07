@@ -38,8 +38,8 @@ class CompanionGuideService {
   /// needed there.
   Future<void> loadEnabled() async {
     try {
-      final prefs = await SharedPreferences.getInstance();
-      enabled.value = prefs.getBool(_keyEnabled) ?? true;
+      final prefs = SharedPreferencesAsync();
+      enabled.value = await prefs.getBool(_keyEnabled) ?? true;
     } catch (_) {
       enabled.value = true;
     }
@@ -49,7 +49,7 @@ class CompanionGuideService {
   Future<void> setEnabled(bool value) async {
     enabled.value = value;
     try {
-      final prefs = await SharedPreferences.getInstance();
+      final prefs = SharedPreferencesAsync();
       await prefs.setBool(_keyEnabled, value);
     } catch (_) {}
   }
@@ -128,22 +128,22 @@ class CompanionGuideService {
   }
 
   static Future<List<String>> _getCompletedTutorials() async {
-    final prefs = await SharedPreferences.getInstance();
-    final raw = prefs.getString('companion_guide_completed_v1');
+    final prefs = SharedPreferencesAsync();
+    final raw = await prefs.getString('companion_guide_completed_v1');
     if (raw == null) return [];
     return _stringListFrom(raw);
   }
 
   static Future<Set<String>> _getDismissedTutorials() async {
-    final prefs = await SharedPreferences.getInstance();
-    final raw = prefs.getString('companion_guide_dismissed_v1');
+    final prefs = SharedPreferencesAsync();
+    final raw = await prefs.getString('companion_guide_dismissed_v1');
     if (raw == null) return {};
     return _stringListFrom(raw).toSet();
   }
 
   static Future<List<String>> _getUserPathways() async {
-    final prefs = await SharedPreferences.getInstance();
-    final raw = prefs.getString('active_user_profile');
+    final prefs = SharedPreferencesAsync();
+    final raw = await prefs.getString('active_user_profile');
     if (raw == null) return [];
     try {
       final map = jsonDecode(raw) as Map<String, dynamic>;
@@ -154,26 +154,39 @@ class CompanionGuideService {
     }
   }
 
+  /// Cap-and-prune (x-m18): the completed/dismissed id lists are one prefs
+  /// JSON blob each. The tutorial catalog is far smaller than this; the cap
+  /// is a guard against unbounded growth, not a limit anyone should hit.
+  static const int _maxStoredIds = 500;
+
   Future<void> markCompleted(String tutorialId) async {
-    final prefs = await SharedPreferences.getInstance();
+    final prefs = SharedPreferencesAsync();
     final completed = await _getCompletedTutorials();
     if (!completed.contains(tutorialId)) {
       completed.add(tutorialId);
+      if (completed.length > _maxStoredIds) {
+        completed.removeRange(0, completed.length - _maxStoredIds);
+      }
       await prefs.setString('companion_guide_completed_v1', jsonEncode(completed));
     }
     await _emitEligible();
   }
 
   Future<void> dismissTutorial(String tutorialId) async {
-    final prefs = await SharedPreferences.getInstance();
+    final prefs = SharedPreferencesAsync();
     final dismissed = await _getDismissedTutorials();
     dismissed.add(tutorialId);
+    if (dismissed.length > _maxStoredIds) {
+      dismissed.removeAll(
+        dismissed.take(dismissed.length - _maxStoredIds).toList(),
+      );
+    }
     await prefs.setString('companion_guide_dismissed_v1', jsonEncode(dismissed.toList()));
     await _emitEligible();
   }
 
   Future<void> resetAllProgress() async {
-    final prefs = await SharedPreferences.getInstance();
+    final prefs = SharedPreferencesAsync();
     await prefs.remove('companion_guide_completed_v1');
     await prefs.remove('companion_guide_dismissed_v1');
     await _emitEligible();

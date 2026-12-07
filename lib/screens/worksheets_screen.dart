@@ -34,6 +34,13 @@ class WorksheetsScreen extends StatefulWidget {
 class _WorksheetsScreenState extends State<WorksheetsScreen> {
   static const String _storeKey = 'tool_worksheets_v1';
 
+  /// Cap-and-prune (x-m18): the store is keyed by worksheet id, but each
+  /// id's answer list is user text. Keep the 100 most recent answers per
+  /// worksheet so a runaway list cannot grow the blob without bound. A
+  /// worksheet's list is replaced wholesale per save in practice, so this
+  /// never fires on ordinary use.
+  static const int _maxAnswersPerWorksheet = 100;
+
   Map<String, List<String>> _saved = {};
   bool _loaded = false;
 
@@ -112,8 +119,8 @@ class _WorksheetsScreenState extends State<WorksheetsScreen> {
         return MapEntry(k, [for (final idx in keys) v[idx] ?? '']);
       });
     } else {
-      final prefs = await SharedPreferences.getInstance();
-      final raw = prefs.getString(_storeKey);
+      final prefs = SharedPreferencesAsync();
+      final raw = await prefs.getString(_storeKey);
       if (raw != null) {
         loadedMap = (jsonDecode(raw) as Map<String, dynamic>).map(
           (k, v) => MapEntry(k, (v as List).map((e) => e.toString()).toList()),
@@ -155,8 +162,16 @@ class _WorksheetsScreenState extends State<WorksheetsScreen> {
       );
       sparks = res.sparksAwarded;
     } else {
-      final prefs = await SharedPreferences.getInstance();
-      await prefs.setString(_storeKey, jsonEncode(_saved));
+      final prefs = SharedPreferencesAsync();
+      final capped = _saved.map(
+        (k, v) => MapEntry(
+          k,
+          v.length > _maxAnswersPerWorksheet
+              ? v.sublist(v.length - _maxAnswersPerWorksheet)
+              : v,
+        ),
+      );
+      await prefs.setString(_storeKey, jsonEncode(capped));
       await RecoveryPetService.logToolWorksheet(id);
     }
     await FeedbackService.reward();

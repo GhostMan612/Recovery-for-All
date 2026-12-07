@@ -14,14 +14,14 @@ import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:recovery_for_all/features/circle/application/cooperative_quest_coordinator.dart';
 import 'package:recovery_for_all/screens/wellbriety_circles_screen.dart';
-import 'package:shared_preferences/shared_preferences.dart';
+import '../prefs_test_helper.dart';
 
 void main() {
   group('WellbrietyCirclesScreen Circle Quests', () {
     late CooperativeQuestCoordinator coordinator;
 
     setUp(() {
-      SharedPreferences.setMockInitialValues({});
+      setMockPrefsValues({});
       coordinator = CooperativeQuestCoordinator();
     });
 

@@ -48,6 +48,11 @@ class CustomWorkbookScreen extends StatefulWidget {
 class _CustomWorkbookScreenState extends State<CustomWorkbookScreen> {
   static const String _keyWorkbooks = 'custom_workbooks_v1';
 
+  /// Cap-and-prune (x-m18): the whole workbook list is one prefs JSON blob
+  /// and it grows with every import. Keep the 100 newest; evicted entries'
+  /// files are deleted best-effort so they do not orphan on disk.
+  static const int _maxWorkbooks = 100;
+
   List<Map<String, dynamic>> _workbooks = [];
   bool _loaded = false;
 
@@ -58,8 +63,8 @@ class _CustomWorkbookScreenState extends State<CustomWorkbookScreen> {
   }
 
   Future<void> _load() async {
-    final prefs = await SharedPreferences.getInstance();
-    final raw = prefs.getString(_keyWorkbooks);
+    final prefs = SharedPreferencesAsync();
+    final raw = await prefs.getString(_keyWorkbooks);
     List<Map<String, dynamic>> list = [];
     if (raw != null) {
       try {
@@ -140,10 +145,11 @@ class _CustomWorkbookScreenState extends State<CustomWorkbookScreen> {
         'importedAt': DateTime.now().millisecondsSinceEpoch,
         'size': await File(destPath).length(),
       };
-      final prefs = await SharedPreferences.getInstance();
+      final prefs = SharedPreferencesAsync();
       final updated = [..._workbooks, entry];
-      await prefs.setString(_keyWorkbooks, jsonEncode(updated));
-      if (mounted) setState(() => _workbooks = updated);
+      final capped = _capWorkbooks(updated);
+      await prefs.setString(_keyWorkbooks, jsonEncode(capped));
+      if (mounted) setState(() => _workbooks = capped);
       if (mounted) {
         ScaffoldMessenger.of(context).showSnackBar(
           SnackBar(content: Text('Imported $destName'), backgroundColor: Theme.of(context).colorScheme.surfaceContainer),
@@ -168,12 +174,28 @@ class _CustomWorkbookScreenState extends State<CustomWorkbookScreen> {
     }
   }
 
+  /// Keeps the newest [_maxWorkbooks] entries (list is in import order).
+  /// Evicted entries' files are deleted best-effort.
+  List<Map<String, dynamic>> _capWorkbooks(List<Map<String, dynamic>> list) {
+    if (list.length <= _maxWorkbooks) return list;
+    final evicted = list.sublist(0, list.length - _maxWorkbooks);
+    for (final entry in evicted) {
+      final path = entry['path'] as String?;
+      if (path != null) {
+        try {
+          File(path).deleteSync();
+        } catch (_) {}
+      }
+    }
+    return list.sublist(list.length - _maxWorkbooks);
+  }
+
   Future<void> _delete(Map<String, dynamic> entry) async {
     final path = entry['path'] as String?;
     if (path != null) {
       try { await File(path).delete(); } catch (_) {}
     }
-    final prefs = await SharedPreferences.getInstance();
+    final prefs = SharedPreferencesAsync();
     final updated = _workbooks.where((e) => e['path'] != path).toList();
     await prefs.setString(_keyWorkbooks, jsonEncode(updated));
     if (mounted) setState(() => _workbooks = updated);

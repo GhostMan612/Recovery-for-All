@@ -199,8 +199,8 @@ class _PetTrialsScreenState extends ConsumerState<PetTrialsScreen>
   }
 
   Future<void> _maybeShowTutorial() async {
-    final prefs = await SharedPreferences.getInstance();
-    if (prefs.getBool('seen_trials_tutorial') ?? false) return;
+    final prefs = SharedPreferencesAsync();
+    if (await prefs.getBool('seen_trials_tutorial') ?? false) return;
     await Future<void>.delayed(const Duration(milliseconds: 700));
     if (!mounted) return;
     await prefs.setBool('seen_trials_tutorial', true);

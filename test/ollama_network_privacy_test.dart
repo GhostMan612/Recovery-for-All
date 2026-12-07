@@ -5,15 +5,15 @@
 // ============================================================
 
 import 'package:flutter_test/flutter_test.dart';
-import 'package:shared_preferences/shared_preferences.dart';
 import 'package:recovery_for_all/core/privacy/privacy_capability.dart';
 import 'package:recovery_for_all/services/ollama_service.dart';
+import 'prefs_test_helper.dart';
 
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
 
   setUp(() {
-    SharedPreferences.setMockInitialValues({});
+    setMockPrefsValues({});
     PrivacyCapabilityService.resetForTesting();
   });
 
@@ -42,7 +42,7 @@ void main() {
   });
 
   test('Persisted grant never authorizes Ollama on a fresh process', () async {
-    SharedPreferences.setMockInitialValues({
+    setMockPrefsValues({
       'privacy_consent_v1_ollamaBridge': 'granted',
     });
     await PrivacyCapabilityService.loadState();

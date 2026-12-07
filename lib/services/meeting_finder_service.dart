@@ -12,6 +12,7 @@ import 'dart:math' as math;
 import 'package:crypto/crypto.dart';
 import 'package:flutter/foundation.dart' show debugPrint, visibleForTesting;
 import 'package:http/http.dart' as http;
+import 'package:path/path.dart' as p;
 import 'package:path_provider/path_provider.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
@@ -252,8 +253,8 @@ class MeetingFinderService {
   // ------------------------------------------------------------------
 
   Future<List<String>> getSources() async {
-    final prefs = await SharedPreferences.getInstance();
-    final raw = prefs.getString(_keySources);
+    final prefs = SharedPreferencesAsync();
+    final raw = await prefs.getString(_keySources);
     if (raw == null) return List<String>.from(defaultSources);
     try {
       final list = (jsonDecode(raw) as List).map((e) => e.toString()).toList();
@@ -288,13 +289,13 @@ class MeetingFinderService {
   final Map<String, String> lastRefreshErrors = {};
 
   Future<void> setSources(List<String> urls) async {
-    final prefs = await SharedPreferences.getInstance();
+    final prefs = SharedPreferencesAsync();
     await prefs.setString(_keySources, jsonEncode(urls));
   }
 
   Future<DateTime?> lastRefreshed() async {
-    final prefs = await SharedPreferences.getInstance();
-    final ms = prefs.getInt(_keyCacheStamp);
+    final prefs = SharedPreferencesAsync();
+    final ms = await prefs.getInt(_keyCacheStamp);
     return ms == null ? null : DateTime.fromMillisecondsSinceEpoch(ms);
   }
 
@@ -585,7 +586,7 @@ class MeetingFinderService {
     );
     if (!keepOldCache && meetings.isNotEmpty) {
       await _writeCacheBlob(jsonEncode([for (final m in meetings) m.toJson()]));
-      final prefs = await SharedPreferences.getInstance();
+      final prefs = SharedPreferencesAsync();
       await prefs.setInt(
         _keyCacheStamp,
         DateTime.now().millisecondsSinceEpoch,
@@ -927,13 +928,13 @@ class MeetingFinderService {
   /// documents directory; only the cheap freshness stamp stays in prefs.
   static Future<Directory> _cacheDir() async {
     final base = await getApplicationDocumentsDirectory();
-    final dir = Directory('${base.path}/meeting_cache');
+    final dir = Directory(p.join(base.path, 'meeting_cache'));
     if (!dir.existsSync()) dir.createSync(recursive: true);
     return dir;
   }
 
   static Future<File> _cacheFile() async =>
-      File('${(await _cacheDir()).path}/meetings.json');
+      File(p.join((await _cacheDir()).path, 'meetings.json'));
 
   /// Reads the cache, migrating the legacy SharedPreferences blob on first hit.
   static Future<String?> _readCacheBlob() async {
@@ -946,8 +947,8 @@ class MeetingFinderService {
     } catch (_) {
       // fall through to the legacy path
     }
-    final prefs = await SharedPreferences.getInstance();
-    final legacy = prefs.getString(_keyCache);
+    final prefs = SharedPreferencesAsync();
+    final legacy = await prefs.getString(_keyCache);
     if (legacy == null || legacy.isEmpty) return null;
     // Migrate so the megabyte stops being parsed on every cold start.
     try {
@@ -964,7 +965,7 @@ class MeetingFinderService {
     // Write-then-rename so a crash mid-write cannot leave a truncated cache
     // that then fails jsonDecode and reads as "no meetings offline".
     final dir = await _cacheDir();
-    final tmp = File('${dir.path}/meetings.json.tmp');
+    final tmp = File(p.join(dir.path, 'meetings.json.tmp'));
     final target = await _cacheFile();
     await tmp.writeAsString(contents, flush: true);
     if (target.existsSync()) target.deleteSync();

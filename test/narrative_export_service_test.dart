@@ -11,7 +11,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:recovery_for_all/database/recovery_database.dart';
 import 'package:recovery_for_all/services/journal_crypto_service.dart';
 import 'package:recovery_for_all/services/narrative_export_service.dart';
-import 'package:shared_preferences/shared_preferences.dart';
+import 'prefs_test_helper.dart';
 
 void main() {
   late RecoveryDatabase db;
@@ -23,7 +23,7 @@ void main() {
     // method deliberately refuses to store plaintext.
     FlutterSecureStoragePlatform.instance =
         TestFlutterSecureStoragePlatform({});
-    SharedPreferences.setMockInitialValues({});
+    setMockPrefsValues({});
     db = RecoveryDatabase.forTesting(NativeDatabase.memory() as QueryExecutor);
     // v18: pet_events.pet_id is a foreign key to recovery_pets(id), so the
     // pet the events below belong to must exist first. Previously these

@@ -10,6 +10,7 @@ import 'package:shared_preferences/shared_preferences.dart';
 
 import 'package:recovery_for_all/core/providers.dart';
 import 'package:recovery_for_all/core/theme/app_colors.dart';
+import 'prefs_test_helper.dart';
 
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
@@ -62,7 +63,7 @@ void main() {
 
   group('ThemeNotifier persistence', () {
     test('setPalette and setMode persist and restore across restart', () async {
-      SharedPreferences.setMockInitialValues({});
+      setMockPrefsValues({});
       final first = ProviderContainer();
       addTearDown(first.dispose);
       expect(first.read(themeProvider).palette, AppTheme.midnightSlate);
@@ -73,9 +74,9 @@ void main() {
       expect(first.read(themeProvider).palette, AppTheme.deepForest);
       expect(first.read(themeProvider).mode, AppThemeMode.system);
 
-      final prefs = await SharedPreferences.getInstance();
-      expect(prefs.getString('theme_preference_v1'), 'deepForest');
-      expect(prefs.getString('theme_mode_v1'), 'system');
+      final prefs = SharedPreferencesAsync();
+      expect(await prefs.getString('theme_preference_v1'), 'deepForest');
+      expect(await prefs.getString('theme_mode_v1'), 'system');
 
       final second = ProviderContainer();
       addTearDown(second.dispose);
@@ -86,7 +87,7 @@ void main() {
     });
 
     test('unknown persisted values fall back to dark default', () async {
-      SharedPreferences.setMockInitialValues({
+      setMockPrefsValues({
         'theme_preference_v1': 'nope',
         'theme_mode_v1': 'nope',
       });

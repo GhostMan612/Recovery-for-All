@@ -502,7 +502,7 @@ class SettingsScreenState extends ConsumerState<SettingsScreen> {
     await service.setEnabled(value);
     // R24: toggling in Settings clears persistent chat dismissal
     if (value) {
-      final prefs = await SharedPreferences.getInstance();
+      final prefs = SharedPreferencesAsync();
       await prefs.remove('gguf_download_dismissed_v1');
     }
     if (!mounted) return;
@@ -531,7 +531,7 @@ class SettingsScreenState extends ConsumerState<SettingsScreen> {
     if (ok) {
       await service.setSelectedModelId(model.id);
       // Clear chat dismissal so offline AI prompt respects new download
-      final prefs = await SharedPreferences.getInstance();
+      final prefs = SharedPreferencesAsync();
       await prefs.remove('gguf_download_dismissed_v1');
       if (!mounted) return;
       setState(() {

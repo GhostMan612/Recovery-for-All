@@ -18,6 +18,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 import 'package:recovery_for_all/core/dashboard_providers.dart';
+import 'prefs_test_helper.dart';
 
 ProviderContainer _container() {
   final c = ProviderContainer();
@@ -63,8 +64,8 @@ void main() {
   });
 
   group('DashboardLayoutNotifier persistence', () {
-    setUp(() => SharedPreferences.setMockInitialValues({}));
-    tearDown(() => SharedPreferences.setMockInitialValues({}));
+    setUp(() => setMockPrefsValues({}));
+    tearDown(() => setMockPrefsValues({}));
 
     test('saveToolOrder round-trips under the pre-existing key', () async {
       final c = _container();
@@ -72,13 +73,13 @@ void main() {
             ['b', 'a'],
             {'z'},
           );
-      final prefs = await SharedPreferences.getInstance();
-      expect(prefs.getStringList('dashboard_tool_order_v1'), ['b', 'a']);
-      expect(prefs.getStringList('dashboard_hidden_tools_v1'), ['z']);
+      final prefs = SharedPreferencesAsync();
+      expect(await prefs.getStringList('dashboard_tool_order_v1'), ['b', 'a']);
+      expect(await prefs.getStringList('dashboard_hidden_tools_v1'), ['z']);
     });
 
     test('restores a previously saved layout', () async {
-      SharedPreferences.setMockInitialValues({
+      setMockPrefsValues({
         'dashboard_tool_order_v1': <String>['b', 'a'],
         'dashboard_hidden_library_v1': <String>['q'],
       });
@@ -103,8 +104,8 @@ void main() {
   });
 
   group('MeetingRadiusNotifier', () {
-    setUp(() => SharedPreferences.setMockInitialValues({}));
-    tearDown(() => SharedPreferences.setMockInitialValues({}));
+    setUp(() => setMockPrefsValues({}));
+    tearDown(() => setMockPrefsValues({}));
 
     test('defaults to enforcing the radius with no cached fix', () {
       final c = _container();
@@ -114,7 +115,7 @@ void main() {
     });
 
     test('restores a cached fix and the stored enforce flag', () async {
-      SharedPreferences.setMockInitialValues({
+      setMockPrefsValues({
         'last_known_location_lat_v1': 44.9778,
         'last_known_location_lng_v1': -93.2650,
         'last_known_location_time_v1': 123,
@@ -132,7 +133,7 @@ void main() {
     });
 
     test('setEnforce toggles without losing the cached fix', () async {
-      SharedPreferences.setMockInitialValues({
+      setMockPrefsValues({
         'last_known_location_lat_v1': 44.9,
         'last_known_location_lng_v1': -93.2,
       });
@@ -143,29 +144,29 @@ void main() {
       final s = c.read(meetingRadiusProvider);
       expect(s.enforce, isFalse);
       expect(s.hasFix, isTrue, reason: 'toggling must not discard the fix');
-      final prefs = await SharedPreferences.getInstance();
-      expect(prefs.getBool('dashboard_enforce_radius_v1'), isFalse);
+      final prefs = SharedPreferencesAsync();
+      expect(await prefs.getBool('dashboard_enforce_radius_v1'), isFalse);
     });
   });
 
   group('DailyPledgeNotifier', () {
-    setUp(() => SharedPreferences.setMockInitialValues({}));
-    tearDown(() => SharedPreferences.setMockInitialValues({}));
+    setUp(() => setMockPrefsValues({}));
+    tearDown(() => setMockPrefsValues({}));
 
     test('starts unpledged and persists today on mark', () async {
       final c = _container();
       expect(c.read(dailyPledgeProvider), isFalse);
       await c.read(dailyPledgeProvider.notifier).markPledged();
       expect(c.read(dailyPledgeProvider), isTrue);
-      final prefs = await SharedPreferences.getInstance();
+      final prefs = SharedPreferencesAsync();
       expect(
-        prefs.getString('daily_pledge_date'),
+        await prefs.getString('daily_pledge_date'),
         DateTime.now().toIso8601String().substring(0, 10),
       );
     });
 
     test('a stale date does not count as pledged', () async {
-      SharedPreferences.setMockInitialValues({'daily_pledge_date': '1999-01-01'});
+      setMockPrefsValues({'daily_pledge_date': '1999-01-01'});
       final c = _container();
       c.read(dailyPledgeProvider);
       await Future<void>.delayed(Duration.zero);
@@ -209,11 +210,11 @@ void main() {
   });
 
   group('SkyNameNotifier', () {
-    setUp(() => SharedPreferences.setMockInitialValues({}));
-    tearDown(() => SharedPreferences.setMockInitialValues({}));
+    setUp(() => setMockPrefsValues({}));
+    tearDown(() => setMockPrefsValues({}));
 
     test('restores and updates the saved sky name', () async {
-      SharedPreferences.setMockInitialValues(
+      setMockPrefsValues(
           {'constellation_sky_name_v1': 'Old Sky'});
       final c = _container();
       c.read(skyNameProvider);
@@ -221,8 +222,8 @@ void main() {
       expect(c.read(skyNameProvider), 'Old Sky');
       await c.read(skyNameProvider.notifier).setName('New Sky');
       expect(c.read(skyNameProvider), 'New Sky');
-      final prefs = await SharedPreferences.getInstance();
-      expect(prefs.getString('constellation_sky_name_v1'), 'New Sky');
+      final prefs = SharedPreferencesAsync();
+      expect(await prefs.getString('constellation_sky_name_v1'), 'New Sky');
     });
   });
 }

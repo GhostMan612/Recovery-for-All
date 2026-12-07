@@ -58,6 +58,7 @@ import 'package:crypto/crypto.dart';
 import 'package:flutter/foundation.dart' show debugPrint, visibleForTesting;
 import 'package:flutter/services.dart';
 import 'package:package_info_plus/package_info_plus.dart';
+import 'package:path/path.dart' as p;
 import 'package:path_provider/path_provider.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
@@ -250,9 +251,9 @@ class SharedGgufStoreService {
 
   /// True when the shared folder is set up (a tree URI is stored).
   Future<bool> isSetup() async {
-    final prefs = await SharedPreferences.getInstance();
-    final setup = prefs.getBool(keySetup) ?? false;
-    final treeUri = prefs.getString(keyTreeUri);
+    final prefs = SharedPreferencesAsync();
+    final setup = await prefs.getBool(keySetup) ?? false;
+    final treeUri = await prefs.getString(keyTreeUri);
     return setup && treeUri != null && treeUri.isNotEmpty;
   }
 
@@ -261,13 +262,13 @@ class SharedGgufStoreService {
   /// downloads still allowed) from "grant lost" (re-prompt, never
   /// silently download privately).
   Future<bool> wasSetup() async {
-    final prefs = await SharedPreferences.getInstance();
-    return prefs.getBool(keySetup) ?? false;
+    final prefs = SharedPreferencesAsync();
+    return await prefs.getBool(keySetup) ?? false;
   }
 
   Future<String?> _storedTreeUri() async {
-    final prefs = await SharedPreferences.getInstance();
-    return prefs.getString(keyTreeUri);
+    final prefs = SharedPreferencesAsync();
+    return await prefs.getString(keyTreeUri);
   }
 
   /// True when a stored grant exists and the OS still honors it.
@@ -367,7 +368,7 @@ class SharedGgufStoreService {
     final picked = await _invoke('pickTree') as String?;
     if (picked == null || picked.isEmpty) return null; // user cancelled
     final folder = await _ensureStoreFolder(picked);
-    final prefs = await SharedPreferences.getInstance();
+    final prefs = SharedPreferencesAsync();
     await prefs.setString(keyTreeUri, picked);
     await prefs.setBool(keySetup, true);
     _folderInfo = folder;
@@ -826,7 +827,7 @@ class SharedGgufStoreService {
     }
     final folder = await getFolderInfo();
     final tmpDir = await getTemporaryDirectory();
-    final tmpFile = File('${tmpDir.path}/gguf_shared_${model.id}.tmp');
+    final tmpFile = File(p.join(tmpDir.path, 'gguf_shared_${model.id}.tmp'));
     try {
       if (tmpFile.existsSync()) await tmpFile.delete();
       final ok = await GgufModelService().downloadAndVerifyToTemp(
@@ -1266,7 +1267,7 @@ class SharedGgufStoreService {
 
   /// Records a migration decline for the current app version.
   Future<void> declineMigration() async {
-    final prefs = await SharedPreferences.getInstance();
+    final prefs = SharedPreferencesAsync();
     await prefs.setString(keyDeclinedVersion, await _currentAppVersion());
   }
 
@@ -1419,8 +1420,8 @@ class SharedGgufStoreService {
   // ---- prefs + catalog helpers ----
 
   Future<Set<String>> _movedLegacyPaths() async {
-    final prefs = await SharedPreferences.getInstance();
-    final raw = prefs.getString(keyMigrated);
+    final prefs = SharedPreferencesAsync();
+    final raw = await prefs.getString(keyMigrated);
     if (raw == null) return {};
     try {
       final list = jsonDecode(raw) as List;
@@ -1431,15 +1432,15 @@ class SharedGgufStoreService {
   }
 
   Future<void> _markLegacyMoved(String legacyPath) async {
-    final prefs = await SharedPreferences.getInstance();
+    final prefs = SharedPreferencesAsync();
     final moved = await _movedLegacyPaths();
     moved.add(legacyPath);
     await prefs.setString(keyMigrated, jsonEncode(moved.toList()));
   }
 
   Future<String?> _declinedVersion() async {
-    final prefs = await SharedPreferences.getInstance();
-    return prefs.getString(keyDeclinedVersion);
+    final prefs = SharedPreferencesAsync();
+    return await prefs.getString(keyDeclinedVersion);
   }
 
   Future<String> _currentAppVersion() async {

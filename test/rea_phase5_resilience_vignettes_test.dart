@@ -10,7 +10,6 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_secure_storage/test/test_flutter_secure_storage_platform.dart';
 import 'package:flutter_secure_storage_platform_interface/flutter_secure_storage_platform_interface.dart';
 import 'package:flutter_test/flutter_test.dart';
-import 'package:shared_preferences/shared_preferences.dart';
 
 import 'package:recovery_for_all/core/providers.dart' show databaseProvider;
 import 'package:recovery_for_all/database/recovery_database.dart';
@@ -19,6 +18,7 @@ import 'package:recovery_for_all/features/vignettes/application/resilience_modif
 import 'package:recovery_for_all/features/vignettes/data/vignette_catalog.dart';
 import 'package:recovery_for_all/features/vignettes/domain/resilience_check_models.dart';
 import 'package:recovery_for_all/screens/story_vignette_screen.dart';
+import 'prefs_test_helper.dart';
 
 import 'bounded_pump.dart';
 
@@ -28,7 +28,7 @@ void main() {
   late RecoveryDatabase db;
 
   setUp(() {
-    SharedPreferences.setMockInitialValues({});
+    setMockPrefsValues({});
     // P20 (PR #127): the vignette screen's load path reads the SOS
     // settings out of secure storage
     // (`ResilienceModifierService.buildContext` ->

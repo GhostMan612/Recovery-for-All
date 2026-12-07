@@ -32,7 +32,7 @@ import 'package:recovery_for_all/core/dashboard_providers.dart';
 import 'package:recovery_for_all/core/providers.dart';
 import 'package:recovery_for_all/database/recovery_database.dart';
 import 'package:recovery_for_all/services/recovery_pet_service.dart';
-import 'package:shared_preferences/shared_preferences.dart';
+import 'prefs_test_helper.dart';
 
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
@@ -45,7 +45,7 @@ void main() {
     db = RecoveryDatabase.forTesting(NativeDatabase.memory() as QueryExecutor);
     previousDb = RecoveryPetService.database;
     RecoveryPetService.bindDatabase(db);
-    SharedPreferences.setMockInitialValues({});
+    setMockPrefsValues({});
     container = ProviderContainer(
       overrides: [databaseProvider.overrideWithValue(db)],
     );

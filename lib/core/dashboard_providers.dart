@@ -108,6 +108,11 @@ class DashboardLayout {
   }
 }
 
+List<String> _stringList(Object? value) {
+  if (value is! List) return const <String>[];
+  return value.map((e) => e.toString()).toList();
+}
+
 class DashboardLayoutNotifier extends Notifier<DashboardLayout> {
   static const String toolOrderKey = 'dashboard_tool_order_v1';
   static const String libraryOrderKey = 'dashboard_library_order_v1';
@@ -121,14 +126,19 @@ class DashboardLayoutNotifier extends Notifier<DashboardLayout> {
   }
 
   Future<void> _restore() async {
-    final prefs = await SharedPreferences.getInstance();
+    final prefs = SharedPreferencesAsync();
     if (!ref.mounted) return;
+    // One getAll() snapshot, not four sequential awaits: the awaits could
+    // straddle a save/reset and restore a torn mix — the resetAll test
+    // caught it, with the restore re-applying the pre-reset order after
+    // resetAll had cleared it. The sync API read all four in one block;
+    // getAll() is the async equivalent.
+    final all = await prefs.getAll();
     final restored = DashboardLayout(
-      toolOrder: prefs.getStringList(toolOrderKey) ?? const <String>[],
-      libraryOrder: prefs.getStringList(libraryOrderKey) ?? const <String>[],
-      hiddenTools: (prefs.getStringList(hiddenToolsKey) ?? const <String>[]).toSet(),
-      hiddenLibrary:
-          (prefs.getStringList(hiddenLibraryKey) ?? const <String>[]).toSet(),
+      toolOrder: _stringList(all[toolOrderKey]),
+      libraryOrder: _stringList(all[libraryOrderKey]),
+      hiddenTools: _stringList(all[hiddenToolsKey]).toSet(),
+      hiddenLibrary: _stringList(all[hiddenLibraryKey]).toSet(),
     );
     if (restored.toolOrder.isNotEmpty ||
         restored.libraryOrder.isNotEmpty ||
@@ -140,21 +150,21 @@ class DashboardLayoutNotifier extends Notifier<DashboardLayout> {
 
   Future<void> saveToolOrder(List<String> order, Set<String> hidden) async {
     state = state.copyWith(toolOrder: order, hiddenTools: hidden);
-    final prefs = await SharedPreferences.getInstance();
+    final prefs = SharedPreferencesAsync();
     await prefs.setStringList(toolOrderKey, order);
     await prefs.setStringList(hiddenToolsKey, hidden.toList());
   }
 
   Future<void> saveLibraryOrder(List<String> order, Set<String> hidden) async {
     state = state.copyWith(libraryOrder: order, hiddenLibrary: hidden);
-    final prefs = await SharedPreferences.getInstance();
+    final prefs = SharedPreferencesAsync();
     await prefs.setStringList(libraryOrderKey, order);
     await prefs.setStringList(hiddenLibraryKey, hidden.toList());
   }
 
   Future<void> resetAll() async {
     state = const DashboardLayout();
-    final prefs = await SharedPreferences.getInstance();
+    final prefs = SharedPreferencesAsync();
     await prefs.remove(toolOrderKey);
     await prefs.remove(libraryOrderKey);
     await prefs.remove(hiddenToolsKey);
@@ -212,15 +222,19 @@ class MeetingRadiusNotifier extends Notifier<MeetingRadiusState> {
   }
 
   Future<void> _restore() async {
-    final prefs = await SharedPreferences.getInstance();
+    final prefs = SharedPreferencesAsync();
     if (!ref.mounted) return;
+    // One getAll() snapshot: five sequential awaits could straddle a
+    // setFix/setEnforce and restore a torn mix (same class as the
+    // DashboardLayoutNotifier restore race — see there).
+    final all = await prefs.getAll();
     final restored = MeetingRadiusState(
-      lat: prefs.getDouble(MeetingRadiusKeys.lat),
-      lng: prefs.getDouble(MeetingRadiusKeys.lng),
-      cachedAtMs: prefs.getInt(MeetingRadiusKeys.time),
-      enforce: prefs.getBool(MeetingRadiusKeys.enforce) ?? true,
+      lat: all[MeetingRadiusKeys.lat] as double?,
+      lng: all[MeetingRadiusKeys.lng] as double?,
+      cachedAtMs: all[MeetingRadiusKeys.time] as int?,
+      enforce: all[MeetingRadiusKeys.enforce] as bool? ?? true,
       radiusMiles: MeetingRadiusPrefs.sanitizeRadiusMiles(
-        prefs.getDouble(MeetingRadiusKeys.radiusMiles),
+        all[MeetingRadiusKeys.radiusMiles] as double?,
       ),
     );
     // Gate on having *anything worth restoring*. The old condition
@@ -241,7 +255,7 @@ class MeetingRadiusNotifier extends Notifier<MeetingRadiusState> {
   /// no fix at all) for the rest of the session and the meeting card silently
   /// showed statewide results with no tier label. One owner, one value.
   Future<void> setFix(double lat, double lng, int atMs) async {
-    final prefs = await SharedPreferences.getInstance();
+    final prefs = SharedPreferencesAsync();
     await prefs.setDouble(MeetingRadiusPrefs.latKey, lat);
     await prefs.setDouble(MeetingRadiusPrefs.lngKey, lng);
     await prefs.setInt(MeetingRadiusPrefs.timeKey, atMs);
@@ -251,7 +265,7 @@ class MeetingRadiusNotifier extends Notifier<MeetingRadiusState> {
 
   Future<void> setEnforce(bool value) async {
     state = state.copyWith(enforce: value);
-    final prefs = await SharedPreferences.getInstance();
+    final prefs = SharedPreferencesAsync();
     await prefs.setBool(MeetingRadiusKeys.enforce, value);
   }
 
@@ -262,7 +276,7 @@ class MeetingRadiusNotifier extends Notifier<MeetingRadiusState> {
     final safe = MeetingRadiusPrefs.sanitizeRadiusMiles(miles);
     if (safe == state.radiusMiles) return;
     state = state.copyWith(radiusMiles: safe);
-    final prefs = await SharedPreferences.getInstance();
+    final prefs = SharedPreferencesAsync();
     await prefs.setDouble(MeetingRadiusKeys.radiusMiles, safe);
   }
 }
@@ -283,9 +297,9 @@ class DailyPledgeNotifier extends Notifier<bool> {
   }
 
   Future<void> _restore() async {
-    final prefs = await SharedPreferences.getInstance();
+    final prefs = SharedPreferencesAsync();
     if (!ref.mounted) return;
-    final pledged = prefs.getString(key) == _today();
+    final pledged = await prefs.getString(key) == _today();
     if (pledged) state = true;
   }
 
@@ -293,7 +307,7 @@ class DailyPledgeNotifier extends Notifier<bool> {
 
   Future<void> markPledged() async {
     state = true;
-    final prefs = await SharedPreferences.getInstance();
+    final prefs = SharedPreferencesAsync();
     await prefs.setString(key, _today());
   }
 }
@@ -453,15 +467,15 @@ class SkyNameNotifier extends Notifier<String?> {
   }
 
   Future<void> _restore() async {
-    final prefs = await SharedPreferences.getInstance();
+    final prefs = SharedPreferencesAsync();
     if (!ref.mounted) return;
-    final name = prefs.getString(key);
+    final name = await prefs.getString(key);
     if (name != null && name.isNotEmpty) state = name;
   }
 
   Future<void> setName(String value) async {
     state = value;
-    final prefs = await SharedPreferences.getInstance();
+    final prefs = SharedPreferencesAsync();
     await prefs.setString(key, value);
   }
 }

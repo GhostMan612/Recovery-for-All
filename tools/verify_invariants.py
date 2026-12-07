@@ -305,6 +305,11 @@ REQUIRED_KEYS = {
     # (WellbrietyCirclesScreen): one versioned JSON blob holding
     # memberships + per-quest counts + processed contribution ids.
     "coop_quest_state_v1": "features/circle/application/cooperative_quest_coordinator.dart",
+    # One-time legacy->async prefs migration marker (P26). Renaming it
+    # re-runs the copy and overwrites newer async values with stale legacy
+    # ones, so the literal is load-bearing. Owner is lib/main.dart, where
+    # the migration runs before any other prefs read.
+    "prefs_async_migration_completed_v1": "main.dart",
 }
 
 # The prefix set must cover every REQUIRED_KEYS entry, or a key can be listed
@@ -348,9 +353,19 @@ KEY_PAT = re.compile(
     r"steps_completed_v1|steps_worksheets_v1|steps_signoffs_v1|"
     r"tool_worksheets_v1|constellation_sky_name_v1|"
     r"recovery_quest_instances_v1|recovery_quest_streak_v1|pet_quest_v1|privacy_consent_v1_|"
-    r"resource_link_health_v1|active_user_profile|coop_quest_state_v1)"
+    r"resource_link_health_v1|active_user_profile|coop_quest_state_v1|"
+    r"prefs_async_migration_completed_v1)"
     r"[A-Za-z0-9_]*)['\"]"
 )
+
+# Literals KEY_PAT matches that are NOT SharedPreferences keys, subtracted
+# from the "unexpected keys" note. `gguf_models` is a directory name under
+# the app documents dir (gguf_model_service.dart) — the P26 p.join()
+# conversion exposed it as a bare literal, where the old interpolated form
+# ('${base.path}/gguf_models') never matched because the quote sat before
+# the interpolation. Do NOT add a real prefs key here; a real new key goes
+# in REQUIRED_KEYS + KEY_PAT instead, so a future rename is caught.
+NON_PREFS_KEY_LITERALS = frozenset({"gguf_models"})
 
 # Dynamic keys: a second scanner (M11).
 #
@@ -461,7 +476,9 @@ def check_prefs_keys(lib_dir):
                 % (template, owner)
             )
 
-    unexpected = sorted(set(found_keys) - set(REQUIRED_KEYS))
+    unexpected = sorted(
+        set(found_keys) - set(REQUIRED_KEYS) - NON_PREFS_KEY_LITERALS
+    )
     if unexpected:
         out_notes.append(
             "New SharedPreferences key(s) present: %s. Intentional? If so add them "

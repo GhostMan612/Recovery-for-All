@@ -10,7 +10,6 @@ import 'dart:math' as math;
 import 'package:flutter/material.dart';
 import 'package:flutter/semantics.dart';
 import 'package:flutter_test/flutter_test.dart';
-import 'package:shared_preferences/shared_preferences.dart';
 
 import 'package:recovery_for_all/features/game/application/recovery_codex_service.dart';
 import 'package:recovery_for_all/features/game/data/battle_catalog.dart';
@@ -22,6 +21,7 @@ import 'package:recovery_for_all/screens/recovery_codex_screen.dart';
 import 'package:recovery_for_all/services/feedback_service.dart';
 import 'package:recovery_for_all/widgets/app_primitives.dart';
 import 'package:recovery_for_all/widgets/trial_monster_painter.dart';
+import 'prefs_test_helper.dart';
 
 BattleState _makeBattle({
   int claritySurge = 0,
@@ -61,7 +61,7 @@ void main() {
   setUp(() {
     // Haptics off: the tap paths call HapticFeedback through a platform
     // channel, which is garnish here, not behaviour under test.
-    SharedPreferences.setMockInitialValues({'feedback_haptics_v1': false});
+    setMockPrefsValues({'feedback_haptics_v1': false});
     // Swallow the SFX cue path: tapping "Log Study Scan" plays through
     // FeedbackService, and opening a real audioplayers channel under test
     // is not what these tests are pinning. Haptics are off via the mock

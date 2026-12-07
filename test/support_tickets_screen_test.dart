@@ -17,12 +17,12 @@ import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 import 'package:flutter_secure_storage/test/test_flutter_secure_storage_platform.dart';
 import 'package:flutter_secure_storage_platform_interface/flutter_secure_storage_platform_interface.dart';
 import 'package:flutter_test/flutter_test.dart';
-import 'package:shared_preferences/shared_preferences.dart';
 
 import 'package:recovery_for_all/database/recovery_database.dart';
 import 'package:recovery_for_all/features/tickets/application/ticket_service.dart';
 import 'package:recovery_for_all/screens/support_tickets_screen.dart';
 import 'package:recovery_for_all/services/journal_crypto_service.dart';
+import 'prefs_test_helper.dart';
 
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
@@ -31,7 +31,7 @@ void main() {
   late Uint8List key;
 
   setUp(() async {
-    SharedPreferences.setMockInitialValues({});
+    setMockPrefsValues({});
     FlutterSecureStoragePlatform.instance =
         TestFlutterSecureStoragePlatform({});
     JournalCryptoService.lockSession();

@@ -21,6 +21,7 @@ import 'package:recovery_for_all/features/scenarios/application/daily_scenario_s
 import 'package:recovery_for_all/features/scenarios/domain/recovery_scenario_models.dart';
 import 'package:recovery_for_all/screens/daily_scenario_screen.dart';
 import 'package:recovery_for_all/services/feedback_service.dart';
+import 'prefs_test_helper.dart';
 
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
@@ -30,7 +31,7 @@ void main() {
   setUp(() {
     // Haptics off: the tap paths call HapticFeedback through a platform
     // channel, which is garnish here, not behaviour under test.
-    SharedPreferences.setMockInitialValues({'feedback_haptics_v1': false});
+    setMockPrefsValues({'feedback_haptics_v1': false});
     db = RecoveryDatabase.forTesting(NativeDatabase.memory());
     // Swallow the SFX cue path: the trap-round reward and the dilemma tap
     // both play through FeedbackService, and opening a real audioplayers
@@ -325,9 +326,9 @@ void main() {
           find.text('You keep the evening free and the urge passes.'),
           findsOneWidget,
         );
-        final prefs = await SharedPreferences.getInstance();
+        final prefs = SharedPreferencesAsync();
         expect(
-          prefs.getString('scenario_history_v1'),
+          await prefs.getString('scenario_history_v1'),
           contains('old_contact_text'),
         );
       });

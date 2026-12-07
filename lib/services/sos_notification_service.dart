@@ -76,8 +76,8 @@ class SosNotificationService {
   /// platform API is unavailable.
   static Future<bool?> ensureNotificationPermission() async {
     try {
-      final prefs = await SharedPreferences.getInstance();
-      if (prefs.getBool(prefNotifPermissionRequested) ?? false) return true;
+      final prefs = SharedPreferencesAsync();
+      if (await prefs.getBool(prefNotifPermissionRequested) ?? false) return true;
       final android = _notificationsPlugin
           .resolvePlatformSpecificImplementation<AndroidFlutterLocalNotificationsPlugin>();
       final granted = await android?.requestNotificationsPermission();
@@ -133,15 +133,26 @@ class SosNotificationService {
     return secureValue ?? legacyValue;
   }
 
-  /// Deletes any legacy plaintext prefs copies of the SOS trio. Called on
-  /// every save so a stale plaintext entry can never survive alongside the
-  /// secure copy.
-  static Future<void> _deleteLegacyPrefsCopies() async {
+  /// Deletes any plaintext prefs copies of the SOS trio, from BOTH prefs
+  /// stores. Called on every save so a stale plaintext entry can never
+  /// survive alongside the secure copy — and called from `main()` right
+  /// after the P26 legacy->async migration, because that copy carries
+  /// every legacy key into the async store too, including any surviving
+  /// plaintext trio entry. `_readSecureOrMigrate` only ever looks at the
+  /// legacy store, so without the async pass here the migrated copy
+  /// would linger unread and undeleted.
+  static Future<void> deletePlaintextPrefsCopies() async {
     try {
       final prefs = await SharedPreferences.getInstance();
       await prefs.remove(secureSponsor);
       await prefs.remove(secureCustom);
       await prefs.remove(secureSafetyPlan);
+    } catch (_) {}
+    try {
+      final asyncPrefs = SharedPreferencesAsync();
+      await asyncPrefs.remove(secureSponsor);
+      await asyncPrefs.remove(secureCustom);
+      await asyncPrefs.remove(secureSafetyPlan);
     } catch (_) {}
   }
 
@@ -156,7 +167,7 @@ class SosNotificationService {
     if (sponsor != null) await _writeSecure(secureSponsor, sponsor);
     if (custom != null) await _writeSecure(secureCustom, custom);
     if (safetyPlan != null) await _writeSecure(secureSafetyPlan, safetyPlan);
-    await _deleteLegacyPrefsCopies();
+    await deletePlaintextPrefsCopies();
   }
 
   /// Reads the SOS settings: the contact trio from secure storage (with
@@ -167,14 +178,14 @@ class SosNotificationService {
   /// that distinction (a cleared number must not resurrect the stale
   /// onboarding value held in the profile).
   static Future<({String? custom, bool enabled, bool lockScreenPublic, String safetyPlan, String? sponsor})> getStoredSettings() async {
-    final prefs = await SharedPreferences.getInstance();
+    final prefs = SharedPreferencesAsync();
     final sponsor = await _readSecureOrMigrate(secureSponsor);
     final custom = await _readSecureOrMigrate(secureCustom);
     final safetyPlan = await _readSecureOrMigrate(secureSafetyPlan);
     return (
       custom: custom,
-      enabled: prefs.getBool(prefEnabled) ?? true,
-      lockScreenPublic: prefs.getBool(prefLockScreenPublic) ?? true,
+      enabled: await prefs.getBool(prefEnabled) ?? true,
+      lockScreenPublic: await prefs.getBool(prefLockScreenPublic) ?? true,
       safetyPlan: safetyPlan ?? '',
       sponsor: sponsor,
     );

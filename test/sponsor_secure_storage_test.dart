@@ -20,6 +20,7 @@ import 'package:flutter_secure_storage_platform_interface/flutter_secure_storage
 import 'package:flutter_test/flutter_test.dart';
 import 'package:recovery_for_all/services/sponsor_link_service.dart';
 import 'package:shared_preferences/shared_preferences.dart';
+import 'prefs_test_helper.dart';
 
 /// A deterministic 32-byte Ed25519-shaped public key, base64. Only the
 /// fingerprint/checksum shape matters to the pairing-code tests.
@@ -38,8 +39,8 @@ Future<String?> _secureSponsorRaw() =>
     _secure.read(key: 'sponsor_registered_v1');
 
 Future<String?> _prefsSponsorRaw() async {
-  final prefs = await SharedPreferences.getInstance();
-  return prefs.getString('sponsor_registered_v1');
+  final prefs = SharedPreferencesAsync();
+  return await prefs.getString('sponsor_registered_v1');
 }
 
 void main() {
@@ -48,7 +49,7 @@ void main() {
   setUp(() {
     FlutterSecureStoragePlatform.instance =
         TestFlutterSecureStoragePlatform({});
-    SharedPreferences.setMockInitialValues({});
+    setMockPrefsValues({});
   });
 
   group('registerSponsor stores the pairing code in secure storage', () {
@@ -106,7 +107,7 @@ void main() {
   group('legacy plaintext prefs entry migrates once, then is deleted', () {
     test('a legacy entry moves to secure storage on first read', () async {
       final code = _validCode();
-      SharedPreferences.setMockInitialValues({
+      setMockPrefsValues({
         'sponsor_registered_v1': jsonEncode({
           'alias': 'Ada',
           'pairingCode': code,
@@ -133,7 +134,7 @@ void main() {
 
     test('a legacy entry that carries a publicKey keeps it', () async {
       final code = _validCode();
-      SharedPreferences.setMockInitialValues({
+      setMockPrefsValues({
         'sponsor_registered_v1': jsonEncode({
           'alias': 'Ada',
           'pairingCode': code,
@@ -152,7 +153,7 @@ void main() {
 
     test('an unreadable legacy entry is deleted, not kept in plaintext',
         () async {
-      SharedPreferences.setMockInitialValues({
+      setMockPrefsValues({
         'sponsor_registered_v1': 'not-json{{{',
       });
 

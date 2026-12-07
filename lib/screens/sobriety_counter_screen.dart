@@ -258,9 +258,9 @@ class _SobrietyCounterScreenState extends State<SobrietyCounterScreen> {
   Future<void> _awardNewMilestones(List<Counter> counters) async {
     for (final counter in counters) {
       if (!counter.isActive) continue;
-      final prefs = await SharedPreferences.getInstance();
+      final prefs = SharedPreferencesAsync();
       final key = 'counter_chips_${counter.id}';
-      final awarded = (prefs.getStringList(key) ?? <String>[]).toSet();
+      final awarded = (await prefs.getStringList(key) ?? <String>[]).toSet();
       final start = DateTime.fromMillisecondsSinceEpoch(counter.startDateTime);
       final elapsed = DateTime.now().difference(start);
       for (final chip in _chips) {
@@ -414,7 +414,7 @@ class _SobrietyCounterScreenState extends State<SobrietyCounterScreen> {
       // details sheet re-fetches instead of showing the stale list.
       _lapsesByCounter.remove(counter.id);
       try {
-        final prefs = await SharedPreferences.getInstance();
+        final prefs = SharedPreferencesAsync();
         await prefs.remove('counter_chips_${counter.id}');
       } catch (_) {}
       await widget.database.updateCounterAnniversary(counter.id, now);

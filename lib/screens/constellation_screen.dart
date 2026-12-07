@@ -135,10 +135,14 @@ class _ConstellationScreenState extends State<ConstellationScreen> {
   }
 
   Future<void> _loadSkyName() async {
-    final prefs = await SharedPreferences.getInstance();
+    final prefs = SharedPreferencesAsync();
+    // Awaited BEFORE setState: the closure is synchronous, so the read
+    // cannot live inside it (Async getters are Futures, unlike the old
+    // sync API). Same value, same timing.
+    final skyName = await prefs.getString(_skyNameKey);
     if (!mounted) return;
     setState(() {
-      _skyName = prefs.getString(_skyNameKey);
+      _skyName = skyName;
     });
   }
 
@@ -193,7 +197,7 @@ class _ConstellationScreenState extends State<ConstellationScreen> {
     // Dialog-local controller: the dialog reads its text on Save (before
     // pop), so it is safe — and required — to dispose once showDialog returns.
     controller.dispose();
-    final prefs = await SharedPreferences.getInstance();
+    final prefs = SharedPreferencesAsync();
     if (name == null) return;
     if (name.isEmpty) {
       await prefs.remove(_skyNameKey);

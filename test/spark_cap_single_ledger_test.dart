@@ -18,6 +18,7 @@ import 'package:recovery_for_all/features/progression/domain/recovery_action.dar
 import 'package:recovery_for_all/features/progression/domain/reward_policy.dart';
 import 'package:recovery_for_all/services/recovery_pet_service.dart';
 import 'package:shared_preferences/shared_preferences.dart';
+import 'prefs_test_helper.dart';
 
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
@@ -27,7 +28,7 @@ void main() {
   setUp(() async {
     db = RecoveryDatabase.forTesting(NativeDatabase.memory());
     RecoveryPetService.bindDatabase(db);
-    SharedPreferences.setMockInitialValues({});
+    setMockPrefsValues({});
   });
 
   tearDown(() async {
@@ -109,12 +110,12 @@ void main() {
     // with no matching Drift row (e.g. granted while no DB was bound).
     final now = DateTime.now();
     final dayKey = '${now.year}-${now.month}-${now.day}';
-    final prefs = await SharedPreferences.getInstance();
+    final prefs = SharedPreferencesAsync();
     await prefs.setString('recovery_pet_earn_day_v1', '$dayKey:40');
 
     expect(await RecoveryPetService.earnedToday(), 40,
         reason: 'the legacy balance must count toward today\'s cap');
-    expect(prefs.getString('recovery_pet_earn_day_v1'), isNull,
+    expect(await prefs.getString('recovery_pet_earn_day_v1'), isNull,
         reason: 'migration removes the legacy key once carried over');
     expect(await RecoveryPetService.earnedToday(), 40,
         reason: 'migration is idempotent — no double-count on re-read');
@@ -136,12 +137,12 @@ void main() {
     ));
     final now = DateTime.now();
     final dayKey = '${now.year}-${now.month}-${now.day}';
-    final prefs = await SharedPreferences.getInstance();
+    final prefs = SharedPreferencesAsync();
     await prefs.setString('recovery_pet_earn_day_v1', '$dayKey:40');
 
     expect(await RecoveryPetService.earnedToday(), 40,
         reason: 'the balance is already in Drift — no carry-over event');
-    expect(prefs.getString('recovery_pet_earn_day_v1'), isNull,
+    expect(await prefs.getString('recovery_pet_earn_day_v1'), isNull,
         reason: 'migration removes the legacy key once reconciled');
   });
 
@@ -178,12 +179,12 @@ void main() {
     await RecoveryPetService.ensureHatched();
     final yesterday = DateTime.now().subtract(const Duration(days: 1));
     final dayKey = '${yesterday.year}-${yesterday.month}-${yesterday.day}';
-    final prefs = await SharedPreferences.getInstance();
+    final prefs = SharedPreferencesAsync();
     await prefs.setString('recovery_pet_earn_day_v1', '$dayKey:140');
 
     expect(await RecoveryPetService.earnedToday(), 0,
         reason: 'yesterday\'s allowance must not consume today\'s cap');
-    expect(prefs.getString('recovery_pet_earn_day_v1'), isNull,
+    expect(await prefs.getString('recovery_pet_earn_day_v1'), isNull,
         reason: 'migration removes the stale legacy key');
   });
 }

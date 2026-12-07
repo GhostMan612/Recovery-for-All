@@ -373,8 +373,8 @@ class RecoveryPetService {
   /// Today's invitation, rolling over at local midnight. Deterministic
   /// day-of-year rotation so both fresh installs and old pets agree.
   static Future<({String id, String title, bool done})> todayQuest() async {
-    final prefs = await SharedPreferences.getInstance();
-    final raw = prefs.getString(_keyQuest);
+    final prefs = SharedPreferencesAsync();
+    final raw = await prefs.getString(_keyQuest);
     final today = _todayKey();
     if (raw != null) {
       try {
@@ -412,8 +412,8 @@ class RecoveryPetService {
     required int earnedSoFar,
   }) async {
     try {
-      final prefs = await SharedPreferences.getInstance();
-      final raw = prefs.getString(_keyQuest);
+      final prefs = SharedPreferencesAsync();
+      final raw = await prefs.getString(_keyQuest);
       if (raw == null) return 0;
       final decoded = jsonDecode(raw) as Map<String, dynamic>;
       if (decoded['done'] == true || decoded['id'] != type) return 0;
@@ -803,9 +803,9 @@ class RecoveryPetService {
   /// next cap read retries; the Drift ledger stays authoritative.
   static Future<void> migrateLegacyEarnDayLedger() async {
     // No database bound: there is nowhere to carry the balance into.
-    // Check FIRST, before touching SharedPreferences — getInstance()
-    // never completes in a harness that never registered a prefs store
-    // (a widget test without setMockInitialValues), and a best-effort
+    // Check FIRST, before touching SharedPreferences — a
+    // SharedPreferencesAsync read never completes in a harness that never
+    // registered a prefs store (a widget test without setMockInitialValues), and a best-effort
     // migration must not block the caller on that. The key stays in
     // place for a retry once a database is bound (same as before; the
     // old code checked _db after the prefs read, which is exactly the
@@ -817,10 +817,10 @@ class RecoveryPetService {
       // read is milliseconds when the store works, so 500ms only ever
       // fires when it never would have returned. The key stays in place
       // and the next cap read retries.
-      final prefs = await SharedPreferences.getInstance().timeout(
-        const Duration(milliseconds: 500),
-      );
-      final stored = prefs.getString(_keyEarnDayLegacy);
+      final prefs = SharedPreferencesAsync();
+      final stored = await prefs
+          .getString(_keyEarnDayLegacy)
+          .timeout(const Duration(milliseconds: 500));
       if (stored == null) return;
       final dayKey = _todayKey();
       if (stored.startsWith(dayKey)) {
@@ -851,9 +851,9 @@ class RecoveryPetService {
 
   static Future<RecoveryPet> logWalk(
       {bool requireVerification = true, bool isManualFallback = false}) async {
-    final prefs = await SharedPreferences.getInstance();
+    final prefs = SharedPreferencesAsync();
     final dayKey = _todayKey();
-    final stored = prefs.getString(_keyWalkDay);
+    final stored = await prefs.getString(_keyWalkDay);
     final count = stored == null || !stored.startsWith(dayKey)
         ? 0
         : int.tryParse(stored.split(':').last) ?? 0;
@@ -1187,6 +1187,10 @@ class RecoveryPetService {
     return updated;
   }
 
+  // Deliberately still the sync API (P26): this is the Drift fallback
+  // mirror, and the sync and async APIs store under different physical keys
+  // (legacy prefixes `flutter.`), so this write and the ensureHatched
+  // mirror read must stay on the SAME API or the fallback splits in two.
   static Future<void> _savePet(RecoveryPet pet, SharedPreferences prefs) async {
     final Map<String, dynamic> data = {
       'id': pet.id,

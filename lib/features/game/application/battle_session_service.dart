@@ -31,13 +31,18 @@ class BattleSessionService {
   static const String _keyActiveSession = 'pet_trials_active_session_v1';
   static const String _keyRewardedSessions = 'pet_trials_rewarded_sessions_v1';
 
+  /// Cap-and-prune (x-m18): battleLog grows one entry per turn and the
+  /// whole session is one prefs JSON blob. Persist only the newest lines;
+  /// the live in-memory state keeps the full log for the session.
+  static const int _maxPersistedLogLines = 100;
+
   /// Returns count of battles completed today.
   static Future<int> getBattlesToday() async {
     try {
-      final prefs = await SharedPreferences.getInstance();
+      final prefs = SharedPreferencesAsync();
       final today = DateTime.now().toIso8601String().substring(0, 10);
-      if (prefs.getString('${_keyBattles}_date') != today) return 0;
-      return prefs.getInt('${_keyBattles}_count') ?? 0;
+      if (await prefs.getString('${_keyBattles}_date') != today) return 0;
+      return await prefs.getInt('${_keyBattles}_count') ?? 0;
     } catch (_) {
       return 0;
     }
@@ -46,7 +51,7 @@ class BattleSessionService {
   /// Increments the count of battles completed today.
   static Future<void> incrementBattlesToday() async {
     try {
-      final prefs = await SharedPreferences.getInstance();
+      final prefs = SharedPreferencesAsync();
       final today = DateTime.now().toIso8601String().substring(0, 10);
       final count = await getBattlesToday();
       await prefs.setString('${_keyBattles}_date', today);
@@ -57,10 +62,10 @@ class BattleSessionService {
   /// Returns count of rewarded Quiet Reflection runs completed today.
   static Future<int> getQuietRunsToday() async {
     try {
-      final prefs = await SharedPreferences.getInstance();
+      final prefs = SharedPreferencesAsync();
       final today = DateTime.now().toIso8601String().substring(0, 10);
-      if (prefs.getString('${_keyQuietBattles}_date') != today) return 0;
-      return prefs.getInt('${_keyQuietBattles}_count') ?? 0;
+      if (await prefs.getString('${_keyQuietBattles}_date') != today) return 0;
+      return await prefs.getInt('${_keyQuietBattles}_count') ?? 0;
     } catch (_) {
       return 0;
     }
@@ -68,7 +73,7 @@ class BattleSessionService {
 
   static Future<void> incrementQuietRunsToday() async {
     try {
-      final prefs = await SharedPreferences.getInstance();
+      final prefs = SharedPreferencesAsync();
       final today = DateTime.now().toIso8601String().substring(0, 10);
       final count = await getQuietRunsToday();
       await prefs.setString('${_keyQuietBattles}_date', today);
@@ -170,11 +175,18 @@ class BattleSessionService {
   /// Saves the active in-progress session to survive rotations and rebuilds.
   static Future<void> saveActiveSession(BattleState state) async {
     try {
-      final prefs = await SharedPreferences.getInstance();
+      final prefs = SharedPreferencesAsync();
       if (state.isTerminal) {
         await prefs.remove(_keyActiveSession);
       } else {
-        await prefs.setString(_keyActiveSession, jsonEncode(state.toJson()));
+        final toSave = state.battleLog.length > _maxPersistedLogLines
+            ? state.copyWith(
+                battleLog: state.battleLog.sublist(
+                  state.battleLog.length - _maxPersistedLogLines,
+                ),
+              )
+            : state;
+        await prefs.setString(_keyActiveSession, jsonEncode(toSave.toJson()));
       }
     } catch (_) {}
   }
@@ -182,8 +194,8 @@ class BattleSessionService {
   /// Restores active session if one was in progress.
   static Future<BattleState?> loadActiveSession() async {
     try {
-      final prefs = await SharedPreferences.getInstance();
-      final raw = prefs.getString(_keyActiveSession);
+      final prefs = SharedPreferencesAsync();
+      final raw = await prefs.getString(_keyActiveSession);
       if (raw == null) return null;
       try {
         final json = jsonDecode(raw) as Map<String, dynamic>;
@@ -200,7 +212,7 @@ class BattleSessionService {
   /// Clears active session (e.g. on exit or abandonment).
   static Future<void> clearActiveSession() async {
     try {
-      final prefs = await SharedPreferences.getInstance();
+      final prefs = SharedPreferencesAsync();
       await prefs.remove(_keyActiveSession);
     } catch (_) {}
   }
@@ -241,8 +253,8 @@ class BattleSessionService {
 
     final stableEventId = 'battle_event_${state.sessionId}';
     try {
-      final prefs = await SharedPreferences.getInstance();
-      final rewarded = prefs.getStringList(_keyRewardedSessions) ?? [];
+      final prefs = SharedPreferencesAsync();
+      final rewarded = await prefs.getStringList(_keyRewardedSessions) ?? [];
       if (rewarded.contains(state.sessionId)) {
         return const RewardResult(
           outcome: RewardOutcome.alreadyApplied,
@@ -281,8 +293,8 @@ class BattleSessionService {
     }
 
     try {
-      final prefs = await SharedPreferences.getInstance();
-      final rewarded = prefs.getStringList(_keyRewardedSessions) ?? [];
+      final prefs = SharedPreferencesAsync();
+      final rewarded = await prefs.getStringList(_keyRewardedSessions) ?? [];
       rewarded.add(state.sessionId);
       if (rewarded.length > 50) rewarded.removeAt(0);
       await prefs.setStringList(_keyRewardedSessions, rewarded);

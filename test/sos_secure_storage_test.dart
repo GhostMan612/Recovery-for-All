@@ -137,6 +137,33 @@ void main() {
     expect(settings.lockScreenPublic, isTrue);
   });
 
+  test(
+      'P20 x P26: async-store plaintext trio copies (left by the boot migration) are deleted too',
+      () async {
+    // The P26 boot migration copies every legacy key into the async
+    // store, including any surviving plaintext trio entry — but
+    // `_readSecureOrMigrate` only ever looks at the legacy store, so
+    // without an async pass that copy would linger with no reader.
+    final asyncPrefs = SharedPreferencesAsync();
+    await asyncPrefs.setString('sos_sponsor_phone', '612-555-0400');
+    await asyncPrefs.setString('sos_custom_help_phone', '612-555-0401');
+    await asyncPrefs.setString('sos_safety_plan', 'Async plan text.');
+    await seedLegacyPrefs();
+
+    await SosNotificationService.deletePlaintextPrefsCopies();
+
+    expect(
+      await asyncPrefs.containsKey('sos_sponsor_phone'),
+      isFalse,
+      reason: 'no plaintext SOS contact may survive in the async store',
+    );
+    expect(await asyncPrefs.containsKey('sos_custom_help_phone'), isFalse);
+    expect(await asyncPrefs.containsKey('sos_safety_plan'), isFalse);
+    expect(await prefsHas('sos_sponsor_phone'), isFalse);
+    expect(await prefsHas('sos_custom_help_phone'), isFalse);
+    expect(await prefsHas('sos_safety_plan'), isFalse);
+  });
+
   testWidgets(
       'getStoredSettings completes with no secure-storage platform (rea5 regression)',
       (tester) async {

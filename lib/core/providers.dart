@@ -49,7 +49,7 @@ class ThemeNotifier extends Notifier<ThemePreference> {
   }
 
   Future<void> _restore() async {
-    final prefs = await SharedPreferences.getInstance();
+    final prefs = SharedPreferencesAsync();
     if (!ref.mounted) return;
     // The read and the write are separated by a getInstance() await. If the
     // user changed the theme inside that window, this write put the STALE read
@@ -58,8 +58,8 @@ class ThemeNotifier extends Notifier<ThemePreference> {
     // incremented by every setter lets us detect exactly that.
     final gen = _generation;
     final restored = ThemePreference.fromJson({
-      'palette': prefs.getString(_paletteKey) ?? '',
-      'mode': prefs.getString(ThemePreference.modeKey) ?? '',
+      'palette': await prefs.getString(_paletteKey) ?? '',
+      'mode': await prefs.getString(ThemePreference.modeKey) ?? '',
     });
     if (!ref.mounted || gen != _generation) return;
     if (restored.palette != state.palette || restored.mode != state.mode) {
@@ -72,14 +72,14 @@ class ThemeNotifier extends Notifier<ThemePreference> {
   Future<void> setPalette(AppTheme palette) async {
     _generation++;
     state = ThemePreference(palette: palette, mode: state.mode);
-    final prefs = await SharedPreferences.getInstance();
+    final prefs = SharedPreferencesAsync();
     await prefs.setString(_paletteKey, palette.name);
   }
 
   Future<void> setMode(AppThemeMode mode) async {
     _generation++;
     state = ThemePreference(palette: state.palette, mode: mode);
-    final prefs = await SharedPreferences.getInstance();
+    final prefs = SharedPreferencesAsync();
     await prefs.setString(ThemePreference.modeKey, mode.name);
   }
 }

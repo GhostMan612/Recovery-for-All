@@ -20,6 +20,8 @@ import 'package:recovery_for_all/screens/gratitude_entry_screen.dart';
 import 'package:recovery_for_all/services/journal_crypto_service.dart';
 import 'package:recovery_for_all/services/recovery_pet_service.dart';
 
+import 'prefs_test_helper.dart';
+
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
 
@@ -30,6 +32,12 @@ void main() {
     FlutterSecureStoragePlatform.instance = TestFlutterSecureStoragePlatform({});
     JournalCryptoService.lockSession();
     JournalCryptoService.initLifecycleObserver();
+
+    // ChatbotScreen shows the offline-AI download prompt in place of the
+    // input row until the prompt is dismissed; seed the dismissal so the
+    // crisis-path test reaches the input row (P26: the async prefs store
+    // starts empty in tests, so an unseeded read reports "not dismissed").
+    setMockPrefsValues({'gguf_download_dismissed_v1': true});
 
     masterKey = Uint8List.fromList(List<int>.generate(32, (i) => i * 2 + 1));
     const storage = FlutterSecureStorage();

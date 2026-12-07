@@ -11,7 +11,7 @@ import 'package:recovery_for_all/features/progression/domain/reward_policy.dart'
 import 'package:recovery_for_all/features/quests/application/quest_progressor.dart';
 import 'package:recovery_for_all/features/quests/domain/quest_instance.dart';
 import 'package:recovery_for_all/services/recovery_pet_service.dart';
-import 'package:shared_preferences/shared_preferences.dart';
+import '../prefs_test_helper.dart';
 
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
@@ -20,7 +20,7 @@ void main() {
   late QuestProgressor progressor;
 
   setUp(() async {
-    SharedPreferences.setMockInitialValues({});
+    setMockPrefsValues({});
     db = RecoveryDatabase.forTesting(NativeDatabase.memory());
     RecoveryPetService.bindDatabase(db);
     await RecoveryPetService.ensureHatched();

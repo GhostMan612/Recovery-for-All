@@ -12,6 +12,7 @@ import 'package:recovery_for_all/core/resources/resource_router.dart';
 import 'package:recovery_for_all/screens/resource_viewer/resource_pdf_screen.dart';
 import 'package:recovery_for_all/screens/steps_viewer_screen.dart';
 import 'package:shared_preferences/shared_preferences.dart';
+import '../prefs_test_helper.dart';
 
 import '../bounded_pump.dart';
 
@@ -19,7 +20,7 @@ void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
 
   setUp(() {
-    SharedPreferences.setMockInitialValues({});
+    setMockPrefsValues({});
   });
 
   testWidgets(
@@ -144,8 +145,8 @@ void main() {
           reason: 'the same step panel must still be open on return');
     }
 
-    final prefs = await SharedPreferences.getInstance();
-    expect(prefs.getString('steps_completed_v1'), isNull);
+    final prefs = SharedPreferencesAsync();
+    expect(await prefs.getString('steps_completed_v1'), isNull);
   });
 
   testWidgets('a local workbook reader never deletes its caller-owned file',

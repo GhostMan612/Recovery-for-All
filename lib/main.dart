@@ -11,6 +11,8 @@ import 'package:firebase_core/firebase_core.dart';
 import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:shared_preferences/shared_preferences.dart';
+import 'package:shared_preferences/util/legacy_to_async_migration_util.dart';
 
 import 'core/app_navigator.dart';
 import 'core/frame_telemetry.dart';
@@ -31,6 +33,17 @@ import 'services/journal_crypto_service.dart';
 
 void main() async {
   WidgetsFlutterBinding.ensureInitialized();
+
+  // 0. One-time prefs migration (P26): the legacy sync API stores keys
+  // under the `flutter.` prefix while SharedPreferencesAsync stores them
+  // bare, so a bare API swap would orphan every stored setting. Copy once,
+  // gated by the marker below in the async store; safe to re-run, and a
+  // failure here must never block boot (every reader falls back to empty).
+  try {
+    await _migratePrefsToAsync().timeout(const Duration(seconds: 8));
+  } catch (e) {
+    debugPrint('[boot] prefs migration skipped: $e');
+  }
 
   // P6 (X-M6): bounded image-cache budget. Flutter's default is 100 MiB;
   // the app decodes full-screen 768x1376 JPEG backdrops plus map tiles, so
@@ -129,6 +142,37 @@ void main() async {
       child: RecoveryCompanionApp(database: database),
     ),
   );
+}
+
+/// Marker in the async store recording that the one-time legacy prefs
+/// migration has run. Pinned by invariant 3: renaming it re-runs the copy
+/// and overwrites newer async values with stale legacy ones, so the literal
+/// must never change. (The pet dual-write mirror is NOT part of the copy's
+/// consumers — `_savePet` still writes the legacy store.)
+const String prefsAsyncMigrationCompletedKey =
+    'prefs_async_migration_completed_v1';
+
+/// Copies every legacy prefs value into the SharedPreferencesAsync store,
+/// once. The legacy instance here exists solely to feed this migration;
+/// the only other `getInstance()` calls in `lib/` are the pet dual-write
+/// fallback (deliberate Drift fallback, P26) and the SOS trio's
+/// legacy-store reads in `SosNotificationService` (`_readSecureOrMigrate`
+/// + `deletePlaintextPrefsCopies`, P20 — those must target the legacy
+/// store, because that is where the plaintext entries live).
+Future<void> _migratePrefsToAsync() async {
+  final legacy = await SharedPreferences.getInstance();
+  await migrateLegacySharedPreferencesToSharedPreferencesAsyncIfNecessary(
+    legacySharedPreferencesInstance: legacy,
+    sharedPreferencesAsyncOptions: const SharedPreferencesOptions(),
+    migrationCompletedKey: prefsAsyncMigrationCompletedKey,
+  );
+  // P20 x P26: the copy above carries every legacy key into the async
+  // store, including any surviving plaintext SOS trio entry. The trio
+  // lives in secure storage now, so drop the async copies — otherwise a
+  // plaintext contact would survive the migration with no reader and no
+  // deleter. (The legacy copies are migrated to secure storage by
+  // `SosNotificationService._readSecureOrMigrate` on first read.)
+  await SosNotificationService.deletePlaintextPrefsCopies();
 }
 
 class RecoveryCompanionApp extends ConsumerWidget {

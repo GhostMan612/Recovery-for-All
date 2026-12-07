@@ -9,7 +9,6 @@ import 'package:flutter/material.dart';
 import 'package:flutter/semantics.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
-import 'package:shared_preferences/shared_preferences.dart';
 
 import 'package:recovery_for_all/core/providers.dart' show databaseProvider;
 import 'package:recovery_for_all/database/recovery_database.dart';
@@ -19,6 +18,7 @@ import 'package:recovery_for_all/screens/lantern_walk_screen.dart';
 import 'package:recovery_for_all/widgets/app_primitives.dart';
 
 import 'bounded_pump.dart';
+import 'prefs_test_helper.dart';
 
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
@@ -26,7 +26,7 @@ void main() {
   late RecoveryDatabase db;
 
   setUp(() {
-    SharedPreferences.setMockInitialValues({});
+    setMockPrefsValues({});
     db = RecoveryDatabase.forTesting(NativeDatabase.memory());
   });
 

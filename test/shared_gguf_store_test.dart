@@ -26,7 +26,7 @@ import 'package:recovery_for_all/services/gguf_model_service.dart';
 import 'package:recovery_for_all/services/shared_gguf_index.dart';
 import 'package:recovery_for_all/services/shared_gguf_models.dart';
 import 'package:recovery_for_all/services/shared_gguf_store_service.dart';
-import 'package:shared_preferences/shared_preferences.dart';
+import 'prefs_test_helper.dart';
 
 // ---- GGUF header builder (test-only) ----
 
@@ -661,7 +661,7 @@ void main() {
     final ensureFolderArgs = <Map<Object?, Object?>>[];
 
     setUp(() {
-      SharedPreferences.setMockInitialValues({
+      setMockPrefsValues({
         SharedGgufStoreService.keyTreeUri: treeUri,
         SharedGgufStoreService.keySetup: true,
       });

@@ -96,7 +96,7 @@ class _ChatbotScreenState extends State<ChatbotScreen> {
     final suggested = svc.suggestedModelForTier;
     final needsFile = suggested != null &&
         !(await SharedGgufStoreService().isModelAvailable(suggested.id));
-    final dismissed = (await SharedPreferences.getInstance()).getBool(_keyDownloadDismissed) ?? false;
+    final dismissed = (await SharedPreferencesAsync().getBool(_keyDownloadDismissed)) ?? false;
     final needs = needsFile && tier != DeviceTier.low && !dismissed;
     if (!mounted) return;
     setState(() {
@@ -131,7 +131,7 @@ class _ChatbotScreenState extends State<ChatbotScreen> {
     if (ok) {
       await svc.setEnabled(true);
       // Clear persistent dismissal on successful download
-      final prefs = await SharedPreferences.getInstance();
+      final prefs = SharedPreferencesAsync();
       await prefs.remove(_keyDownloadDismissed);
       if (!mounted) return;
       setState(() {
@@ -725,7 +725,7 @@ $text
                             const SizedBox(width: 8),
                             TextButton(
                               onPressed: () async {
-                                final prefs = await SharedPreferences.getInstance();
+                                final prefs = SharedPreferencesAsync();
                                 await prefs.setBool(_keyDownloadDismissed, true);
                                 if (!mounted) return;
                                 setState(() => _needsDownload = false);
