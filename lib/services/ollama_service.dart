@@ -4,6 +4,7 @@
 // ============================================================
 
 import 'dart:convert';
+import 'package:flutter/foundation.dart' show debugPrint;
 import 'package:http/http.dart' as http;
 import '../core/privacy/privacy_capability.dart';
 
@@ -121,8 +122,12 @@ class OllamaService {
           if (msg is! Map) continue;
           final content = msg['content'];
           if (content is String && content.isNotEmpty) yield content;
-        } catch (_) {
-          // A partial or non-JSON keep-alive line must not kill the stream.
+        } catch (e) {
+          // A partial or non-JSON keep-alive line must not kill the stream,
+          // but it must not vanish silently either: a feed that starts
+          // emitting garbage is a broken server, not a quiet stream.
+          // (Q4: the bare `catch (_){}` this replaces swallowed it.)
+          debugPrint('[ollama] skipping malformed stream line: $e');
         }
       }
     } finally {

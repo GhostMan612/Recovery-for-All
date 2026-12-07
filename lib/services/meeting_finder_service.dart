@@ -275,6 +275,15 @@ class MeetingFinderService {
     return ResourcePolicy.defaultPolicy.unsafeHttpsReason(uri) == null;
   }
 
+  /// Injectable HTTP client for tests (mirrors
+  /// `MapTileCache.clientForTesting`). Production always uses a fresh
+  /// `http.Client`; tests set a `MockClient` so `refresh()` never touches
+  /// live feed servers. The Q9 soak lane reuses this seam for its
+  /// repeated-refresh bounded-growth tests: set it once in `setUp`, assert
+  /// the request count, and reset it to null in `tearDown`.
+  @visibleForTesting
+  static http.Client? clientForTesting;
+
   /// Most recent failed source URLs from [refresh], keyed by host/URL for Settings UX.
   final Map<String, String> lastRefreshErrors = {};
 
@@ -523,11 +532,16 @@ class MeetingFinderService {
     var sourcesOk = 0;
     lastRefreshErrors.clear();
 
+    // One client for the whole refresh (a MockClient in tests, a fresh
+    // http.Client in production). The injected client is owned by the
+    // test and must not be closed here — MapTileCache does the same.
+    final client = clientForTesting ?? http.Client();
+    try {
     for (final url in sources) {
       try {
         final uri = _buildUri(url, lat: lat, lng: lng);
         final response =
-            await http.get(uri, headers: {'Accept': 'application/json'}).timeout(
+            await client.get(uri, headers: {'Accept': 'application/json'}).timeout(
           const Duration(seconds: 25),
         );
         if (response.statusCode != 200) {
@@ -553,6 +567,9 @@ class MeetingFinderService {
       } catch (e) {
         lastRefreshErrors[url] = e.runtimeType.toString();
       }
+    }
+    } finally {
+      if (clientForTesting == null) client.close();
     }
 
     final meetings = all.values.toList();
@@ -683,7 +700,12 @@ class MeetingFinderService {
     final out = <RecoveryMeeting>[];
     for (final raw in items) {
       if (raw is! Map<String, dynamic>) continue;
-      final name = (raw['name'] as String?)?.trim();
+      final rawName = (raw['name'] as String?)?.trim();
+      // Feed-shape drift: a feed may rename `name` (the Q5 golden fixture
+      // pins `meeting_name` as the known rename). An entry with neither
+      // key still has no name and is skipped below.
+      final name = rawName ??
+          (raw['meeting_name'] as String?)?.trim();
       if (name == null || name.isEmpty) continue;
 
       // Coordinates: newer feeds nest them; others use flat keys or a

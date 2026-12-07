@@ -275,24 +275,14 @@ class GgufInferenceService {
           });
           try {
             _llama!.setPrompt(prompt);
-            final buffer = StringBuffer();
-            var tokenCount = 0;
-
-            await for (final token in _llama!.generateText()) {
-              if (cancelled) break;
-              buffer.write(token);
-              tokenCount++;
-              // Yield to event loop every 15 tokens — keeps watchdog happy
-              // and lets UI remain responsive on 4 GB Moto G 2025.
-              if (tokenCount % 15 == 0) {
-                await Future<void>.delayed(Duration.zero);
-              }
-              if (tokenCount >= maxTokens) break;
-            }
-
-            final result = buffer.toString().trim();
-            debugPrint('[gguf] generated $tokenCount tokens, ${result.length} chars');
-            return result.isEmpty ? null : result;
+            final result = await foldTokenStreamForTest(
+              _llama!.generateText(),
+              maxTokens: maxTokens,
+              isCancelled: () => cancelled,
+            );
+            debugPrint(
+                '[gguf] generated ${result?.length ?? 0} chars');
+            return result;
           } catch (e) {
             debugPrint('[gguf] generation failed: $e');
             return null;
@@ -306,6 +296,39 @@ class GgufInferenceService {
       debugPrint('[gguf] generate refused: $e');
       return null;
     }
+  }
+
+  /// Folds a native token stream into the final response string.
+  ///
+  /// This is the accumulation half of [generate], extracted so it can be
+  /// replay-tested without a loaded model: the native `generateText()`
+  /// stream cannot run on the host (no model, no native llama context),
+  /// but the folding rules can — join in order, stop at [maxTokens] or
+  /// when [isCancelled] fires, yield to the event loop every 15 tokens
+  /// (cooperative yielding prevents ANR/watchdog kills on Samsung,
+  /// ASK-1), trim, and return null for an empty/whitespace-only stream.
+  /// Pinned by `test/fixtures/gguf_token_stream.json` (Q4).
+  @visibleForTesting
+  static Future<String?> foldTokenStreamForTest(
+    Stream<String> tokens, {
+    int maxTokens = 256,
+    bool Function()? isCancelled,
+  }) async {
+    final buffer = StringBuffer();
+    var tokenCount = 0;
+    await for (final token in tokens) {
+      if (isCancelled != null && isCancelled()) break;
+      buffer.write(token);
+      tokenCount++;
+      // Yield to event loop every 15 tokens — keeps watchdog happy
+      // and lets UI remain responsive on 4 GB Moto G 2025.
+      if (tokenCount % 15 == 0) {
+        await Future<void>.delayed(Duration.zero);
+      }
+      if (tokenCount >= maxTokens) break;
+    }
+    final result = buffer.toString().trim();
+    return result.isEmpty ? null : result;
   }
 
   /// Clears the conversation context (start fresh).
