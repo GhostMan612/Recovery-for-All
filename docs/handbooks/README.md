@@ -91,3 +91,17 @@ Corrections: the book's size numbers are template values, not Glenn's repos (Pac
 NOTE: docs/ is gitignored in this repo (.gitignore:198) — these files were force-added, as with the TS/Node + HTML/CSS/JS handbooks in PR #85, the Dart/Flutter 10-pack in PR #98, the Git/CI-CD 10-pack in PR #101, and the Testing/QA 10-pack in PR #102.
 
 Working notes (tuned to this repo): `~/workspace/research_notes/offline-backup-restore-portability-master-handbook-notes.md` on Phoenix's side.
+
+## SQL & SQLite Complete 10-Pack Masterbook (Dec 2026)
+
+Reference set handed over by Glenn, 4 Dec 2026. Keep in repo so any agent working the app can read the same source.
+
+- `sql_sqlite_complete_masterbook_2_1837.pdf` — SQL & SQLite Complete 10-Pack Masterbook, all 10 packs, 24 pp (Core Queries, Joins, Grouping & CTEs; FTS5, JSONB, sqlite-vec & Graph CTEs; Indexing, WAL PRAGMAs, Migrations & Pitfalls; Window Functions & Keyset Pagination; Transactions, WAL & Lock Elimination; Schema Craft: STRICT & Triggers; Covering Indexes & EXPLAIN PLAN; Migrations, Backups & Recovery; Python, Room, Node & CI Gates; Schema Gallery & Master Index). This is the 10-pack EXPANSION of the original 4-pack (Packs 1–3 reproduced verbatim — 9 pp; Packs 4–9 new, 2 pp each; Pack 10 revised — 18-row superset decoder, all 10 original rows preserved + 8 new).
+
+Fit here: the repo runs Drift/SQLite v18 everywhere. Pack 3's 5-PRAGMA block is the lens behind M7 (merged #45) and the SQL guards (merged #71). Pack 7's Equality-Range-Cover rule + Pack 9's EXPLAIN plan-gate test is the lens for any future index work on Drift DAO hot queries. Pack 5's BEGIN IMMEDIATE + single-writer rule is the mechanism behind SQLITE_BUSY flakes. Pack 4's keyset pagination (unique-id tie-breaker rule) is the shape for any paginated list. Pack 8's 12-step atomic rebuild + foreign_key_check is the migration shape (Drift-side, not Room). Pack 2's FTS5 half has no live surface here — zero FTS5 hits in lib/.
+
+Corrections: Pack 9's plan-gate assertion as printed is too blunt — a covering-index scan prints as `SCAN … USING COVERING INDEX`, which contains the substring SCAN, so `assert "SCAN" not in plan` rejects even the fastest scan form; assert no `SCAN <table>` without a `USING … INDEX` clause instead. Pack 8's 12-step rebuild never mentions re-creating triggers/views after the RENAME (DROP TABLE drops them). Pack 9's Node row (`node:sqlite`) has no home here — Glenn's TS runtime is Bun. The vec0 examples use 384d (MiniLM default) — Glenn's embeddings are 768d (EmbeddingGemma). The "100x faster" and "saves 30–45% space" figures are the handbook's, not independently measured.
+
+NOTE: docs/ is gitignored in this repo (.gitignore:198) — these files were force-added, as with the TS/Node + HTML/CSS/JS handbooks in PR #85, the Dart/Flutter 10-pack in PR #98, the Git/CI-CD 10-pack in PR #101, and the Testing/QA 10-pack in PR #102.
+
+Working notes (tuned to this repo): `~/workspace/research_notes/sql-sqlite-master-handbook-notes.md` on Phoenix's side.
