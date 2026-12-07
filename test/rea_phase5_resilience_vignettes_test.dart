@@ -18,6 +18,8 @@ import 'package:recovery_for_all/features/vignettes/data/vignette_catalog.dart';
 import 'package:recovery_for_all/features/vignettes/domain/resilience_check_models.dart';
 import 'package:recovery_for_all/screens/story_vignette_screen.dart';
 
+import 'bounded_pump.dart';
+
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
 
@@ -105,7 +107,12 @@ void main() {
           ),
         ),
       );
-      await tester.pumpAndSettle();
+      // Bounded pump, NOT pumpAndSettle (P16): StoryVignetteScreen mounts
+      // AppScreenLoader while loading; its pulse/shimmer repeat forever.
+      await pumpUntil(
+        tester,
+        () => find.text('Resilience Vignettes').evaluate().isNotEmpty,
+      );
       expect(tester.takeException(), isNull);
       expect(find.text('Resilience Vignettes'), findsOneWidget);
       expect(find.text('Sanctuary Rest'), findsOneWidget);

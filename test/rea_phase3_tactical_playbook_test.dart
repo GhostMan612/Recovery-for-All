@@ -16,6 +16,8 @@ import 'package:recovery_for_all/features/playbook/domain/tactical_playbook.dart
 import 'package:recovery_for_all/screens/tactical_playbook_screen.dart';
 import 'package:recovery_for_all/services/encrypted_worksheet_service.dart';
 
+import 'bounded_pump.dart';
+
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
 
@@ -76,7 +78,14 @@ void main() {
           ),
         ),
       );
-      await tester.pumpAndSettle();
+      // Bounded pump, NOT pumpAndSettle (P16): TacticalPlaybookScreen
+      // mounts AppScreenLoader while the vault loads, and its pulse/shimmer
+      // repeat forever — pumpAndSettle only settled because the load
+      // happened to finish mid-settle.
+      await pumpUntil(
+        tester,
+        () => find.text('Tactical Event Playbook').evaluate().isNotEmpty,
+      );
       expect(tester.takeException(), isNull);
       expect(find.text('Tactical Event Playbook'), findsOneWidget);
     });

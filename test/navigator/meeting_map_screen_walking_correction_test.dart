@@ -21,6 +21,8 @@ import 'package:recovery_for_all/services/meeting_finder_service.dart';
 import 'package:recovery_for_all/screens/meeting_map_screen.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
+import '../bounded_pump.dart';
+
 class _SlowCancelableAtlasBridge extends AtlasBridge {
   final List<String> plannedRequestIds = [];
   final List<String> canceledRequestIds = [];
@@ -262,7 +264,20 @@ void main() {
 
       Future<void> openInFlightSheet() async {
         await tester.tap(find.text('Summit Hill Step Group'));
-        await tester.pumpAndSettle();
+        // Bounded pump, NOT pumpAndSettle (P16): the sheet's FutureBuilder
+        // mounts AppLoadingState ('Planning transit route…') while the plan
+        // future is pending, and its pulse repeats forever.
+        await pumpUntil(
+          tester,
+          () => find.text('Get Directions').evaluate().isNotEmpty,
+        );
+        // The button enters the tree while the sheet is still animating
+        // in — below the 800x600 viewport — so a tap on the very next
+        // frame misses it (hit-test warning, no loading state). Let the
+        // entrance animation land first, then scroll it into view.
+        await pumpFrames(tester, frames: 8);
+        await tester.ensureVisible(find.text('Get Directions'));
+        await pumpFrames(tester);
         await tester.tap(find.text('Get Directions'));
         await tester.pump();
         await tester.pump(const Duration(milliseconds: 50));
@@ -273,7 +288,18 @@ void main() {
       await openInFlightSheet();
       expect(bridge.plannedRequestIds, hasLength(1));
       await tester.tap(find.byTooltip('Close'));
-      await tester.pumpAndSettle();
+      // Wait for the SHEET to be gone, not just the loading text or the
+      // Close button: Close cancels the request first, which swaps the
+      // loader for the error state while the pop animation is still
+      // running — so the loading text vanishes before the route is
+      // removed — and the Close button lives only in the loading branch,
+      // so it can vanish when the FutureBuilder switches branches while
+      // the sheet is still mounted. The map itself shows the meeting
+      // name exactly once, so count == 1 is the sheet fully gone.
+      await pumpUntil(
+        tester,
+        () => find.text('Summit Hill Step Group').evaluate().length == 1,
+      );
       expect(bridge.canceledRequestIds, [bridge.plannedRequestIds[0]]);
       expect(find.text('Planning transit route…'), findsNothing);
 
@@ -281,7 +307,11 @@ void main() {
       await openInFlightSheet();
       expect(bridge.plannedRequestIds, hasLength(2));
       await tester.fling(find.byTooltip('Close'), const Offset(0, 400), 800.0);
-      await tester.pumpAndSettle();
+      // Sheet-gone wait (see step 1): count == 1 is the map alone again.
+      await pumpUntil(
+        tester,
+        () => find.text('Summit Hill Step Group').evaluate().length == 1,
+      );
       expect(find.text('Planning transit route…'), findsNothing);
       expect(bridge.canceledRequestIds, [
         bridge.plannedRequestIds[0],
@@ -292,7 +322,11 @@ void main() {
       await openInFlightSheet();
       expect(bridge.plannedRequestIds, hasLength(3));
       await tester.binding.handlePopRoute();
-      await tester.pumpAndSettle();
+      // Sheet-gone wait (see step 1): count == 1 is the map alone again.
+      await pumpUntil(
+        tester,
+        () => find.text('Summit Hill Step Group').evaluate().length == 1,
+      );
       expect(find.text('Planning transit route…'), findsNothing);
       expect(bridge.canceledRequestIds, [
         bridge.plannedRequestIds[0],
@@ -309,7 +343,14 @@ void main() {
           home: const Scaffold(body: SizedBox.shrink()),
         ),
       );
-      await tester.pumpAndSettle();
+      // Sheet-gone wait (see step 1): the whole tree is replaced here,
+      // so the loading text is gone on the first pump. (The count == 1
+      // condition the other steps use cannot apply — the map itself is
+      // gone too, so the name count is 0.)
+      await pumpUntil(
+        tester,
+        () => find.text('Planning transit route…').evaluate().isEmpty,
+      );
       expect(bridge.canceledRequestIds, [
         bridge.plannedRequestIds[0],
         bridge.plannedRequestIds[1],

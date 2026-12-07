@@ -395,11 +395,22 @@ void main() {
             child: MaterialApp(home: SettingsScreen(database: db)),
           ),
         );
-        await tester.pumpAndSettle();
+        // Bounded pump, NOT pumpAndSettle (P16): SettingsScreen mounts
+        // AppScreenLoader while the profile read finishes, and its
+        // pulse/shimmer repeat forever.
+        await pumpUntil(
+          tester,
+          () => find
+              .widgetWithText(ListTile, 'Gemma 3 270M')
+              .evaluate()
+              .isNotEmpty,
+        );
 
         final gemmaTile = find.widgetWithText(ListTile, 'Gemma 3 270M');
         await tester.ensureVisible(gemmaTile);
-        await tester.pumpAndSettle();
+        // Loader is gone by now; only the scroll needs frames.
+        await tester.pump();
+        await tester.pump(const Duration(milliseconds: 100));
         expect(gemmaTile, findsOneWidget);
         final gemmaDownload = find.descendant(
           of: gemmaTile,

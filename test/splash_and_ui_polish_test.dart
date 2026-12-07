@@ -23,6 +23,8 @@ import 'package:recovery_for_all/screens/splash_screen.dart';
 import 'package:recovery_for_all/widgets/app_primitives.dart';
 import 'package:recovery_for_all/widgets/celestial_artwork.dart';
 
+import 'bounded_pump.dart';
+
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
 
@@ -142,7 +144,13 @@ void main() {
       // Initial frame shows branded loader before profile read finishes.
       expect(find.byType(AppScreenLoader), findsOneWidget);
 
-      await tester.pumpAndSettle();
+      // Bounded pump, NOT pumpAndSettle (P16): SettingsScreen mounts
+      // AppScreenLoader (branded loader, asserted above) while the profile
+      // read finishes, and its pulse/shimmer repeat forever.
+      await pumpUntil(
+        tester,
+        () => find.text('Midnight Slate').evaluate().isNotEmpty,
+      );
 
       expect(find.text('Midnight Slate'), findsOneWidget);
       expect(find.text('Deep Forest'), findsOneWidget);
@@ -154,13 +162,14 @@ void main() {
       final reduceSwitch = find.text('Reduce motion');
       await tester.ensureVisible(reduceSwitch);
       await tester.tap(reduceSwitch);
-      await tester.pumpAndSettle();
+      // Loader is gone by now; only the switch animation needs frames.
+      await pumpFrames(tester);
       expect(AppMotion.userReduceMotion.value, isTrue);
 
       // Switch palette to Deep Forest via palette card.
       await tester.ensureVisible(find.text('Deep Forest'));
       await tester.tap(find.text('Deep Forest'));
-      await tester.pumpAndSettle();
+      await pumpFrames(tester);
 
       expect(tester.takeException(), isNull);
     });
