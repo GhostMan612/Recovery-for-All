@@ -39,6 +39,12 @@ class CooperativeQuestCoordinator {
   final ValueNotifier<List<CooperativeQuest>> questsNotifier =
       ValueNotifier<List<CooperativeQuest>>([]);
 
+  /// Counts persist failures (P-RT-5 / RT-C1). Every increment means one
+  /// mutation was rolled back because its durable write failed; the
+  /// screen observes this and surfaces a SnackBar. Starts at 0; only
+  /// ever incremented, never reset outside [resetForTesting].
+  final ValueNotifier<int> persistFailures = ValueNotifier<int>(0);
+
   CooperativeQuestCoordinator({List<CooperativeQuest>? initialQuests}) {
     if (initialQuests != null) {
       for (final q in initialQuests) {
@@ -75,6 +81,7 @@ class CooperativeQuestCoordinator {
   void joinQuest(String questId, String actorRef) {
     final key = '$questId:$actorRef';
     final nowMs = DateTime.now().toUtc().millisecondsSinceEpoch;
+    final snapshot = _snapshot();
     _memberships[key] = QuestMembership(
       actorRef: actorRef,
       questId: questId,
@@ -84,16 +91,17 @@ class CooperativeQuestCoordinator {
     // Membership is observed state (the card swaps Join for Leave), so a
     // join/leave must notify just like a contribution does.
     _notify();
-    _schedulePersist();
+    _schedulePersist(snapshot);
   }
 
   void leaveQuest(String questId, String actorRef) {
     final key = '$questId:$actorRef';
     final existing = _memberships[key];
     if (existing != null) {
+      final snapshot = _snapshot();
       _memberships[key] = existing.copyWith(isActive: false);
       _notify();
-      _schedulePersist();
+      _schedulePersist(snapshot);
     }
   }
 
@@ -114,6 +122,9 @@ class CooperativeQuestCoordinator {
       return true; // Already recorded
     }
 
+    // Snapshot first, then mutate: a failed persist below must restore
+    // the pre-tap state (Pack 4 rollback shape, P-RT-5).
+    final snapshot = _snapshot();
     _processedContributions.add(contribution.contributionId);
     // Bounded by design (see [maxProcessedContributionIds]): the Set
     // is insertion-ordered, so the oldest id is the first element.
@@ -124,7 +135,7 @@ class CooperativeQuestCoordinator {
       currentContributions: quest.currentContributions + 1,
     );
     _notify();
-    _schedulePersist();
+    _schedulePersist(snapshot);
     return true;
   }
 
@@ -132,24 +143,80 @@ class CooperativeQuestCoordinator {
     questsNotifier.value = List.unmodifiable(_quests.values.toList());
   }
 
+  /// In-memory snapshot for the Pack 4 rollback shape (P-RT-5): the
+  /// pre-mutation memberships, quest counts, and processed ids, so a
+  /// failed persist can restore exactly what the tap changed.
+  ({Map<String, QuestMembership> memberships,
+    Map<String, CooperativeQuest> quests,
+    Set<String> processed}) _snapshot() => (
+    memberships: Map<String, QuestMembership>.of(_memberships),
+    quests: Map<String, CooperativeQuest>.of(_quests),
+    processed: Set<String>.of(_processedContributions),
+  );
+
+  void _restoreSnapshot(
+    ({Map<String, QuestMembership> memberships,
+      Map<String, CooperativeQuest> quests,
+      Set<String> processed}) snapshot,
+  ) {
+    _memberships
+      ..clear()
+      ..addAll(snapshot.memberships);
+    _quests
+      ..clear()
+      ..addAll(snapshot.quests);
+    _processedContributions
+      ..clear()
+      ..addAll(snapshot.processed);
+  }
+
   /// Best-effort durable write after every mutation. The in-memory maps
   /// are the source of truth for this session; a failed write (no prefs
   /// in a unit test, a platform error) must never break join/contribute,
   /// so every failure is swallowed here. The screen awaits [persist]
   /// explicitly where it needs the write to have landed.
-  void _schedulePersist() {
-    unawaited(persist());
+  ///
+  /// P-RT-5: the write is still best-effort, but it is no longer silent.
+  /// When it fails, the mutation that triggered it is rolled back to its
+  /// pre-tap snapshot and [persistFailures] increments, so the screen can
+  /// surface a SnackBar and the card reverts instead of showing joined
+  /// state that will not survive a restart.
+  void _schedulePersist(
+    ({Map<String, QuestMembership> memberships,
+      Map<String, CooperativeQuest> quests,
+      Set<String> processed}) snapshot,
+  ) {
+    unawaited(_persistThenRollback(snapshot));
+  }
+
+  Future<void> _persistThenRollback(
+    ({Map<String, QuestMembership> memberships,
+      Map<String, CooperativeQuest> quests,
+      Set<String> processed}) snapshot,
+  ) async {
+    if (await _tryPersist()) return;
+    _restoreSnapshot(snapshot);
+    _notify();
+    persistFailures.value++;
+  }
+
+  /// The durable write, reporting success. [persist] keeps its exact
+  /// signature (and never-throws contract) for the prefs-seams overlap;
+  /// this is the same write with its outcome visible to the caller.
+  Future<bool> _tryPersist({SharedPreferencesAsync? prefs}) async {
+    try {
+      final store = prefs ?? SharedPreferencesAsync();
+      await store.setString(prefsKey, jsonEncode(toJson()));
+      return true;
+    } catch (_) {
+      return false;
+    }
   }
 
   /// Writes the durable slice (memberships, per-quest counts, processed
   /// contribution ids) to [prefsKey]. Never throws.
   Future<void> persist({SharedPreferencesAsync? prefs}) async {
-    try {
-      final store = prefs ?? SharedPreferencesAsync();
-      await store.setString(prefsKey, jsonEncode(toJson()));
-    } catch (_) {
-      // Persistence is best-effort; see _schedulePersist.
-    }
+    await _tryPersist(prefs: prefs);
   }
 
   /// Restores the durable slice written by [persist]. Missing, empty, or
@@ -236,12 +303,14 @@ class CooperativeQuestCoordinator {
   /// coordinator) calls this; an injected coordinator stays its caller's.
   void dispose() {
     questsNotifier.dispose();
+    persistFailures.dispose();
   }
 
   void resetForTesting() {
     _quests.clear();
     _memberships.clear();
     _processedContributions.clear();
+    persistFailures.value = 0;
     _notify();
   }
 }

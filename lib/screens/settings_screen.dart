@@ -6,7 +6,6 @@
 import 'dart:io';
 
 import 'package:flutter/material.dart';
-import 'package:flutter/services.dart';
 import 'package:app_settings/app_settings.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:local_auth/local_auth.dart';
@@ -1269,17 +1268,14 @@ class SettingsScreenState extends ConsumerState<SettingsScreen> {
       style: TextStyle(color: Theme.of(context).colorScheme.onSurface),
       keyboardType: TextInputType.phone,
       inputFormatters: [
-        FilteringTextInputFormatter.allow(RegExp(r'[0-9+() -]')),
+        SosNotificationService.phoneInputFormatter,
       ],
       decoration: _fieldDecoration(label: label, hint: hint).copyWith(
         prefixIcon: Icon(Icons.phone, color: Theme.of(context).colorScheme.outline),
       ),
-      validator: (value) {
-        if (value == null || value.trim().isEmpty) return null;
-        final digits = value.replaceAll(RegExp(r'\D'), '');
-        if (digits.length < 7) return 'Enter a valid phone number';
-        return null;
-      },
+      // P-RT-6: the shared SOS phone rule — same floor and same error
+      // string as the onboarding writer.
+      validator: SosNotificationService.validatePhoneNumber,
     );
   }
 

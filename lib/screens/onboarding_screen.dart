@@ -12,6 +12,7 @@ import '../core/motion/app_motion.dart';
 import '../core/resources/external_launch_helper.dart';
 import '../core/theme/app_colors.dart';
 import '../services/recovery_pet_service.dart';
+import '../services/sos_notification_service.dart';
 import '../widgets/app_primitives.dart';
 import '../widgets/celestial_artwork.dart';
 import '../widgets/cosmetic_icon_painter.dart';
@@ -51,6 +52,7 @@ class _OnboardingScreenState extends State<OnboardingScreen> {
   double _spiritualOpenness = 0.5;
 
   static const int _valuesStepIndex = 4;
+  static const int _phoneStepIndex = 5;
   static const int _lastStepIndex = 6;
 
   String? _selectedPreset;
@@ -147,6 +149,24 @@ class _OnboardingScreenState extends State<OnboardingScreen> {
         ),
       );
       return;
+    }
+    // P-RT-6: the sponsor phone uses the same shared SOS rule as
+    // Settings — a too-short number blocks leaving this step with the
+    // same error Settings shows, so onboarding can no longer store a
+    // number Settings would reject. Empty stays valid (optional).
+    if (_currentStep == _phoneStepIndex) {
+      final phoneError = SosNotificationService.validatePhoneNumber(
+        _sponsorPhoneController.text,
+      );
+      if (phoneError != null) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(
+            content: Text(phoneError),
+            backgroundColor: Theme.of(context).colorScheme.surfaceContainer,
+          ),
+        );
+        return;
+      }
     }
     if (_currentStep < _lastStepIndex) {
       _goToStep(_currentStep + 1);
@@ -819,6 +839,10 @@ class _OnboardingScreenState extends State<OnboardingScreen> {
             TextField(
               controller: _sponsorPhoneController,
               keyboardType: TextInputType.phone,
+              // P-RT-6: same dialable-characters filter as Settings.
+              inputFormatters: [
+                SosNotificationService.phoneInputFormatter,
+              ],
               style: TextStyle(color: Theme.of(context).colorScheme.onSurface),
               decoration: InputDecoration(
                 hintText: 'For the immediate SOS dialer.',

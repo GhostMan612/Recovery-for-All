@@ -104,13 +104,33 @@ class _WellbrietyCirclesScreenState extends State<WellbrietyCirclesScreen> {
     _coordinator =
         widget.coordinator ?? CooperativeQuestCoordinator();
     _actorRef = widget.actorRef;
+    // P-RT-5: a failed quest persist rolls the coordinator back and
+    // increments persistFailures; surface it so the user knows the tap
+    // did not stick instead of seeing joined state that will not
+    // survive a restart.
+    _coordinator.persistFailures.addListener(_onQuestPersistFailed);
     _loadQuestState();
   }
 
   @override
   void dispose() {
+    _coordinator.persistFailures.removeListener(_onQuestPersistFailed);
     if (_ownsCoordinator) _coordinator.dispose();
     super.dispose();
+  }
+
+  void _onQuestPersistFailed() {
+    if (!mounted) return;
+    ScaffoldMessenger.of(context).showSnackBar(
+      SnackBar(
+        backgroundColor: Theme.of(context).colorScheme.surfaceContainer,
+        content: Text(
+          "Couldn't save your Circle Quest change — it was undone. "
+          'Please try again.',
+          style: TextStyle(color: Theme.of(context).colorScheme.onSurface),
+        ),
+      ),
+    );
   }
 
   Future<void> _loadQuestState() async {

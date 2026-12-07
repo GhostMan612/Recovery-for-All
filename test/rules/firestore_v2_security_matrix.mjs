@@ -77,9 +77,27 @@ const testEnv = await initializeTestEnvironment({
 let passed = 0;
 let failed = 0;
 
+// Per-test timeout (P-RT-8 / RT-D2): a hung emulator call used to hang
+// the whole job until CI's 45-minute job timeout. Each test now races
+// its body against this timeout and FAILS fast instead of hanging.
+// 30 s is far above a healthy emulator round-trip (ms); override with
+// RFA_RULES_TEST_TIMEOUT_MS on a slow host, never below a few seconds.
+const TEST_TIMEOUT_MS = Number(process.env.RFA_RULES_TEST_TIMEOUT_MS ?? 30_000);
+
+function timeoutReject(ms) {
+  return new Promise((_, reject) => {
+    setTimeout(
+      () => reject(new Error(
+        `test timed out after ${ms} ms (emulator hung or unreachable mid-suite)`,
+      )),
+      ms,
+    );
+  });
+}
+
 async function runTest(name, fn) {
   try {
-    await fn();
+    await Promise.race([fn(), timeoutReject(TEST_TIMEOUT_MS)]);
     console.log(`  ✓ PASS: ${name}`);
     passed++;
   } catch (err) {

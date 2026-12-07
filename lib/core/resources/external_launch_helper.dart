@@ -47,6 +47,11 @@ class ExternalLaunchHelper {
       }
     } else if (scheme == 'tel' || scheme == 'sms') {
       final path = uri.path.trim();
+      // P-RT-6: this >= 3 floor is the DIAL guard, not the stored-contact
+      // rule — it must stay low so emergency short codes (911) still
+      // dial. Stored SOS contacts use the >= 7-digit floor in
+      // SosNotificationService.validatePhoneNumber; do not lower that
+      // one to match this, or raise this one to match it.
       if (path.isEmpty || !RegExp(r'^\+?[0-9(). ,;*#-]{3,40}$').hasMatch(path)) {
         return 'Invalid phone number link.';
       }
