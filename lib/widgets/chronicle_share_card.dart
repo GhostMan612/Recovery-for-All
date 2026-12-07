@@ -47,7 +47,10 @@ class _ChronicleShareCardState extends State<ChronicleShareCard> {
 
       final tempDir = await getTemporaryDirectory();
       final file = await File('${tempDir.path}/kins_chronicle_${DateTime.now().millisecondsSinceEpoch}.png').create();
-      await file.writeAsBytes(pngBytes);
+      // P8 (x-m19): flush so the PNG bytes reach disk before share_plus
+      // reads the file — without it a share started immediately after
+      // the write could read a partial file.
+      await file.writeAsBytes(pngBytes, flush: true);
 
       final params = ShareParams(
         text: 'My recovery reflection for the week.',

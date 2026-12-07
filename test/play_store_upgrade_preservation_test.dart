@@ -8,6 +8,7 @@ import 'dart:io';
 import 'dart:typed_data';
 
 import 'package:drift/drift.dart' show QueryExecutor;
+import 'package:drift/isolate.dart' show DriftRemoteException;
 import 'package:drift/native.dart';
 import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 import 'package:flutter_secure_storage/test/test_flutter_secure_storage_platform.dart';
@@ -752,9 +753,23 @@ void main() {
           enforceSqlCipher: true,
         );
 
+        // P7 (X-M7): with `NativeDatabase.createInBackground` the
+        // `setup` cipher check runs on the background isolate, and Drift
+        // wraps a remote failure in `DriftRemoteException` — the
+        // fail-closed property is the inner `remoteCause`, still a
+        // `DatabaseEncryptionException` with the same message, and the
+        // open still refuses. No production code catches
+        // `DatabaseEncryptionException` (only this test asserts on it),
+        // so the wrapper changes no app behaviour.
         expect(
           () async => await db.customSelect('SELECT 1').get(),
-          throwsA(isA<DatabaseEncryptionException>()),
+          throwsA(
+            isA<DriftRemoteException>().having(
+              (e) => e.remoteCause,
+              'remoteCause',
+              isA<DatabaseEncryptionException>(),
+            ),
+          ),
         );
       },
       skip: RecoveryDatabase.isSqlCipherActive()
