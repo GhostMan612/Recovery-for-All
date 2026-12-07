@@ -773,7 +773,7 @@ void main() {
         );
       },
       skip: RecoveryDatabase.isSqlCipherActive()
-          ? 'Native SQLCipher library is active in current test runner; negative ordinary-SQLite test applies on platforms without SQLCipher'
+          ? 'Native SQLCipher library is active in current test runner; negative ordinary-SQLite test applies on platforms without SQLCipher (tracking: #132)'
           : null,
     );
 
@@ -958,7 +958,7 @@ void main() {
         await reopenedDb.close();
       },
       skip: !RecoveryDatabase.isSqlCipherActive()
-          ? 'Native SQLCipher library not active in current test runner (supported on Android and Linux CI with libsqlcipher-dev)'
+          ? 'Native SQLCipher library not active in current test runner (supported on Android and Linux CI with libsqlcipher-dev) (tracking: #132)'
           : null,
     );
 
