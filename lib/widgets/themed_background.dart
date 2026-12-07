@@ -188,23 +188,29 @@ class _ThemedBackgroundState extends State<ThemedBackground>
         fit: StackFit.expand,
         children: [
           baseGradient,
-          Opacity(
-            opacity: artOpacity,
-            child: Transform.scale(
-              scale: 1.03,
-              child: Image.asset(
-                resolvedAsset,
-                fit: BoxFit.cover,
-                cacheWidth: decodeWidth,
-                cacheHeight: decodeHeight,
-                color: !isOled && scheme.primary.g > scheme.primary.b
-                    ? scheme.tertiary.withValues(alpha: 0.14)
-                    : null,
-                colorBlendMode: !isOled && scheme.primary.g > scheme.primary.b
-                    ? BlendMode.softLight
-                    : null,
-                errorBuilder: (_, _, _) => const SizedBox.shrink(),
-              ),
+          // P3 (X-M3): paint-level alpha, not an Opacity widget. `Image.opacity`
+          // folds the alpha into the drawImage paint (`paintImage` sets
+          // `paint.color` from it), so the full-screen Ken Burns frame no
+          // longer pays a saveLayer per frame. Visually identical to the
+          // Opacity it replaces: the tint below is composited first, then
+          // the whole image is modulated by artOpacity.
+          // Rebase (hygiene #123, kept): bounded decode via cacheWidth/
+          // cacheHeight so the full-res asset is never decoded at native size.
+          Transform.scale(
+            scale: 1.03,
+            child: Image.asset(
+              resolvedAsset,
+              fit: BoxFit.cover,
+              cacheWidth: decodeWidth,
+              cacheHeight: decodeHeight,
+              opacity: AlwaysStoppedAnimation(artOpacity),
+              color: !isOled && scheme.primary.g > scheme.primary.b
+                  ? scheme.tertiary.withValues(alpha: 0.14)
+                  : null,
+              colorBlendMode: !isOled && scheme.primary.g > scheme.primary.b
+                  ? BlendMode.softLight
+                  : null,
+              errorBuilder: (_, _, _) => const SizedBox.shrink(),
             ),
           ),
           if (animate)

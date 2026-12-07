@@ -4,6 +4,7 @@
 // ============================================================
 
 import 'dart:math';
+import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 
 import '../core/theme/app_colors.dart';
@@ -138,8 +139,17 @@ double zoomFor3D(double zoom2d) =>
 
 class _RecoveryConstellation3DWidgetState
     extends State<RecoveryConstellation3DWidget> {
-  double _yaw = 0.0;
-  double _pitch = 0.0;
+  /// Drag rotation, held in a ValueNotifier instead of setState (P4/X-M4).
+  /// A pan update writes one Offset; the painter repaints itself through
+  /// its `repaint` listenable and the widget tree never rebuilds mid-drag.
+  /// `dx` is yaw, `dy` is pitch.
+  final ValueNotifier<Offset> _rotation = ValueNotifier<Offset>(Offset.zero);
+
+  @override
+  void dispose() {
+    _rotation.dispose();
+    super.dispose();
+  }
 
   @override
   Widget build(BuildContext context) {
@@ -153,10 +163,8 @@ class _RecoveryConstellation3DWidgetState
           '${widget.nodes.length == 1 ? 'star' : 'stars'}. Drag to rotate.',
       child: GestureDetector(
         onPanUpdate: (details) {
-          setState(() {
-            _yaw += details.delta.dx * 0.01;
-            _pitch += details.delta.dy * 0.01;
-          });
+          _rotation.value +=
+              Offset(details.delta.dx * 0.01, details.delta.dy * 0.01);
         },
         // `HitTestBehavior.opaque`, not the default `deferToChild`.
         //
@@ -180,17 +188,19 @@ class _RecoveryConstellation3DWidgetState
             width: double.infinity,
             height: double.infinity,
             color: theme.colorScheme.surface,
-            child: CustomPaint(
-              painter: Constellation3DPainter(
-                nodes: widget.nodes,
-                yaw: _yaw,
-                pitch: _pitch,
-                zoom: RecoveryConstellation3DWidget._zoomFor3D(widget.zoom),
-                pan: widget.pan,
-                centerColor: theme.colorScheme.primary,
-                linkColor: AppColors.accentSky,
-                starColor: theme.colorScheme.onSurface,
-                labelColor: theme.colorScheme.onSurfaceVariant,
+            // P4: isolates the canvas so a repaint never touches siblings.
+            child: RepaintBoundary(
+              child: CustomPaint(
+                painter: Constellation3DPainter(
+                  nodes: widget.nodes,
+                  rotation: _rotation,
+                  zoom: RecoveryConstellation3DWidget._zoomFor3D(widget.zoom),
+                  pan: widget.pan,
+                  centerColor: theme.colorScheme.primary,
+                  linkColor: AppColors.accentSky,
+                  starColor: theme.colorScheme.onSurface,
+                  labelColor: theme.colorScheme.onSurfaceVariant,
+                ),
               ),
             ),
           ),
@@ -202,8 +212,27 @@ class _RecoveryConstellation3DWidgetState
 
 class Constellation3DPainter extends CustomPainter {
   final List<ConstellationNode3D> nodes;
-  final double yaw;
-  final double pitch;
+
+  /// Rotation source. When the widget drives rotation from a
+  /// `ValueNotifier` (P4/X-M4) this is the painter's `repaint` listenable
+  /// and `yaw`/`pitch` read live from it, so a drag repaints without a
+  /// widget rebuild. When null (direct construction, e.g. tests), the
+  /// plain [yaw]/[pitch] values below are used instead.
+  final ValueListenable<Offset>? rotation;
+
+  // Backing fields for [yaw]/[pitch] when no rotation notifier is given.
+  // Assigned in the constructor body (not the initializer list) so the
+  // named `yaw`/`pitch` parameters — the public API the tests pin — stay
+  // as they are.
+  late double _yaw;
+  late double _pitch;
+
+  /// Yaw read live from [rotation] when present, else the constructed value.
+  double get yaw => rotation?.value.dx ?? _yaw;
+
+  /// Pitch read live from [rotation] when present, else the constructed value.
+  double get pitch => rotation?.value.dy ?? _pitch;
+
   final double zoom;
   final Color centerColor;
   final Color linkColor;
@@ -219,17 +248,51 @@ class Constellation3DPainter extends CustomPainter {
   /// dragged the 2D sky.
   final Offset pan;
 
+  // P4 (x-m6): paints and scratch buffers reused across paints instead of
+  // allocated per node per paint. `paint` is synchronous on the UI isolate,
+  // so sharing these mutable objects is safe.
+  late final Paint _centerPaint = Paint()
+    ..color = centerColor.withValues(alpha: 0.3)
+    ..style = PaintingStyle.fill;
+  late final Paint _corePaint = Paint()
+    ..color = centerColor
+    ..style = PaintingStyle.fill;
+  late final Paint _linePaint = Paint()
+    ..color = linkColor.withValues(alpha: 0.3)
+    ..strokeWidth = 1.5
+    ..style = PaintingStyle.stroke;
+  final Paint _glowPaint = Paint()..style = PaintingStyle.fill;
+  final Paint _starPaint = Paint()..style = PaintingStyle.fill;
+
+  /// Shared blur for the star glow — one const, not one per star per paint.
+  static const MaskFilter _glowBlur = MaskFilter.blur(BlurStyle.normal, 6.0);
+
+  /// Projected points and depths, reused across paints.
+  final List<Offset> _projectedPoints = [];
+  final List<double> _depths = [];
+
+  /// Label painters cached per node index. A label's style depends only on
+  /// depth (quantised to a 0.05 bucket) and the fixed label colour/size
+  /// scale, so a rotation that stays inside a bucket reuses the laid-out
+  /// painter instead of allocating + laying out a fresh TextPainter.
+  final Map<int, _CachedLabel> _labelCache = {};
+
   Constellation3DPainter({
     required this.nodes,
-    required this.yaw,
-    required this.pitch,
+    double yaw = 0.0,
+    double pitch = 0.0,
+    this.rotation,
     this.zoom = 1.0,
     this.pan = Offset.zero,
     required this.centerColor,
     required this.linkColor,
     required this.starColor,
     required this.labelColor,
-  });
+  }) : super(repaint: rotation) {
+    _yaw = yaw;
+    _pitch = pitch;
+    _glowPaint.maskFilter = _glowBlur;
+  }
 
   @override
   void paint(Canvas canvas, Size size) {
@@ -242,17 +305,9 @@ class Constellation3DPainter extends CustomPainter {
     // centre dot that contradicts every other framing cue.
     final hub = Offset(cx + pan.dx, cy + pan.dy);
 
-    final centerPaint = Paint()
-      ..color = centerColor.withValues(alpha: 0.3)
-      ..style = PaintingStyle.fill;
+    canvas.drawCircle(hub, 8.0, _centerPaint);
 
-    canvas.drawCircle(hub, 8.0, centerPaint);
-
-    final corePaint = Paint()
-      ..color = centerColor
-      ..style = PaintingStyle.fill;
-
-    canvas.drawCircle(hub, 4.0, corePaint);
+    canvas.drawCircle(hub, 4.0, _corePaint);
 
     if (nodes.isEmpty) return;
 
@@ -261,8 +316,9 @@ class Constellation3DPainter extends CustomPainter {
     final cosP = cos(pitch);
     final sinP = sin(pitch);
 
-    final List<Offset> projectedPoints = [];
-    final List<double> depths = [];
+    // Reused scratch buffers (P4/x-m6): no per-paint list allocation.
+    _projectedPoints.clear();
+    _depths.clear();
 
     for (var node in nodes) {
       double x1 = node.x * (size.width * 0.5);
@@ -279,28 +335,23 @@ class Constellation3DPainter extends CustomPainter {
       double px = cx + x2 * scale + pan.dx;
       double py = cy + y3 * scale + pan.dy;
 
-      projectedPoints.add(Offset(px, py));
-      depths.add(z3);
+      _projectedPoints.add(Offset(px, py));
+      _depths.add(z3);
     }
-
-    final linePaint = Paint()
-      ..color = linkColor.withValues(alpha: 0.3)
-      ..strokeWidth = 1.5
-      ..style = PaintingStyle.stroke;
 
     // The hub the branch lines radiate from must move by the SAME pan as the
     // stars. Leaving it at the geometric centre while the stars are offset
     // detaches every line from its origin — the lines would still point at the
     // right star but start from the wrong place, which reads as a rendering
     // bug rather than as a panned view.
-    for (int i = 0; i < projectedPoints.length; i++) {
+    for (int i = 0; i < _projectedPoints.length; i++) {
       canvas.drawLine(
         hub,
-        projectedPoints[i],
-        linePaint,
+        _projectedPoints[i],
+        _linePaint,
       );
       if (i > 0) {
-        canvas.drawLine(projectedPoints[i - 1], projectedPoints[i], linePaint);
+        canvas.drawLine(_projectedPoints[i - 1], _projectedPoints[i], _linePaint);
       }
     }
 
@@ -317,40 +368,45 @@ class Constellation3DPainter extends CustomPainter {
     // glow swamps the label it is meant to sit behind.
     final double sizeScale = zoom.clamp(0.85, 1.8);
 
-    for (int i = 0; i < projectedPoints.length; i++) {
-      final zVal = depths[i];
+    for (int i = 0; i < _projectedPoints.length; i++) {
+      final zVal = _depths[i];
       final double depthAlpha = ((150.0 - zVal) / 300.0).clamp(0.1, 1.0);
 
       final catColor = _categoryColor(nodes[i].category);
-      final starGlowPaint = Paint()
-        ..color = catColor.withValues(alpha: 0.4 * depthAlpha)
-        ..maskFilter = const MaskFilter.blur(BlurStyle.normal, 6.0)
-        ..style = PaintingStyle.fill;
-
-      final starPaint = Paint()
-        ..color = starColor.withValues(alpha: depthAlpha)
-        ..style = PaintingStyle.fill;
+      // Reused paints (P4/x-m6): only the colour changes per star.
+      _glowPaint.color = catColor.withValues(alpha: 0.4 * depthAlpha);
+      _starPaint.color = starColor.withValues(alpha: depthAlpha);
 
       canvas.drawCircle(
-          projectedPoints[i], 10.0 * depthAlpha * sizeScale, starGlowPaint);
+          _projectedPoints[i], 10.0 * depthAlpha * sizeScale, _glowPaint);
       canvas.drawCircle(
-          projectedPoints[i], 4.0 * depthAlpha * sizeScale, starPaint);
+          _projectedPoints[i], 4.0 * depthAlpha * sizeScale, _starPaint);
 
-      final textPainter = TextPainter(
-        text: TextSpan(
-          text: nodes[i].title,
-          style: TextStyle(
-            color: labelColor.withValues(alpha: depthAlpha),
-            fontSize: 9.0 * depthAlpha * sizeScale,
-            fontWeight: FontWeight.bold,
+      // Cached label (P4/x-m6): the style depends only on the quantised
+      // depth bucket, so most drag frames reuse the laid-out TextPainter
+      // instead of allocating + laying out a fresh one per node per paint.
+      final bucket = (depthAlpha * 20).round();
+      final cached = _labelCache[i];
+      final TextPainter textPainter;
+      if (cached == null || cached.bucket != bucket) {
+        textPainter = TextPainter(
+          text: TextSpan(
+            text: nodes[i].title,
+            style: TextStyle(
+              color: labelColor.withValues(alpha: depthAlpha),
+              fontSize: 9.0 * depthAlpha * sizeScale,
+              fontWeight: FontWeight.bold,
+            ),
           ),
-        ),
-        textDirection: TextDirection.ltr,
-      );
-      textPainter.layout();
+          textDirection: TextDirection.ltr,
+        )..layout();
+        _labelCache[i] = _CachedLabel(textPainter, bucket);
+      } else {
+        textPainter = cached.painter;
+      }
       textPainter.paint(
         canvas,
-        Offset(projectedPoints[i].dx + 8.0, projectedPoints[i].dy - 6.0),
+        Offset(_projectedPoints[i].dx + 8.0, _projectedPoints[i].dy - 6.0),
       );
     }
   }
@@ -379,4 +435,13 @@ class Constellation3DPainter extends CustomPainter {
         oldDelegate.zoom != zoom ||
         oldDelegate.pan != pan;
   }
+}
+
+/// A laid-out star label plus the depth bucket it was laid out for.
+/// Re-layouting happens only when the bucket changes (P4/x-m6).
+class _CachedLabel {
+  final TextPainter painter;
+  final int bucket;
+
+  const _CachedLabel(this.painter, this.bucket);
 }

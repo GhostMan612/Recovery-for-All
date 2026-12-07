@@ -14,6 +14,7 @@ library;
 
 import 'dart:math' as math;
 
+import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:shared_preferences/shared_preferences.dart';
@@ -540,7 +541,25 @@ class _ConstellationCanvasState extends State<_ConstellationCanvas> with TickerP
   /// another — it read as the sky sliding sideways rather than zooming; and
   /// (2) nothing ever called onZoomChanged, so the parent's _zoom stayed at
   /// 1.0 forever. A plain field in state makes every consumer agree.
-  double _zoom = 1.0;
+  ///
+  /// P4 (X-M4): the zoom and pan are ValueNotifiers now, not setState
+  /// fields. A pinch/drag writes one value; the painters repaint
+  /// themselves through their `repaint` listenables and the widget tree
+  /// (slider row, focus badge, toggle) never rebuilds mid-gesture. The
+  /// slider thumb follows via a ValueListenableBuilder, and the parent is
+  /// told only on gesture end.
+  late final ValueNotifier<double> _zoomN;
+  late final ValueNotifier<Offset> _panN;
+
+  /// Merged listenable driving the 2D painter's repaints (zoom + pan +
+  /// focus progress). Created once in initState so the painter is not
+  /// handed a fresh merge object on every build.
+  late final Listenable _canvasRepaint;
+
+  /// Zoom + pan only, for the 3D widget wrapper (focus ticks must not
+  /// rebuild it).
+  late final Listenable _zoomPanRepaint;
+
   double _pinchBaseZoom = 1.0;
 
   /// Pan offset in canvas logical pixels, applied after the zoom scaling.
@@ -549,7 +568,8 @@ class _ConstellationCanvasState extends State<_ConstellationCanvas> with TickerP
   /// centre, so a node even slightly off-centre leaves the screen by ~2.5x.
   /// Pan is what makes the sky draggable, and [clampSkyPan] is what guarantees
   /// that no combination of zoom and pan can strand a star off-screen.
-  Offset _pan = Offset.zero;
+  ///
+  /// Lives in [_panN] (see the zoom note above).
   Offset _panAtGestureStart = Offset.zero;
   Offset _focalAtGestureStart = Offset.zero;
 
@@ -569,8 +589,11 @@ class _ConstellationCanvasState extends State<_ConstellationCanvas> with TickerP
   void initState() {
     super.initState();
     _twinkleController = AnimationController(vsync: this, duration: const Duration(seconds: 4));
-    _zoom = widget.zoom;
+    _zoomN = ValueNotifier<double>(widget.zoom);
+    _panN = ValueNotifier<Offset>(Offset.zero);
     _focusController = AnimationController(vsync: this, duration: const Duration(milliseconds: 500));
+    _canvasRepaint = Listenable.merge([_zoomN, _panN, _focusController]);
+    _zoomPanRepaint = Listenable.merge([_zoomN, _panN]);
   }
 
   @override
@@ -589,8 +612,8 @@ class _ConstellationCanvasState extends State<_ConstellationCanvas> with TickerP
   @override
   void didUpdateWidget(covariant _ConstellationCanvas oldWidget) {
     super.didUpdateWidget(oldWidget);
-    if (oldWidget.zoom != widget.zoom && (widget.zoom - _zoom).abs() > 0.001) {
-      _zoom = widget.zoom.clamp(_minZoom, _maxZoom);
+    if (oldWidget.zoom != widget.zoom && (widget.zoom - _zoomN.value).abs() > 0.001) {
+      _zoomN.value = widget.zoom.clamp(_minZoom, _maxZoom);
     }
   }
 
@@ -598,6 +621,8 @@ class _ConstellationCanvasState extends State<_ConstellationCanvas> with TickerP
   void dispose() {
     _twinkleController.dispose();
     _focusController.dispose();
+    _zoomN.dispose();
+    _panN.dispose();
     super.dispose();
   }
 
@@ -606,24 +631,22 @@ class _ConstellationCanvasState extends State<_ConstellationCanvas> with TickerP
   /// never drift apart again.
   ///
   /// The pinch path deliberately does not come through here: it has a focal
-  /// point and sets `_zoom` and `_pan` together in one `setState`, because a
-  /// focal-anchored zoom is not expressible as "scale the old zoom".
+  /// point and sets `_zoom` and `_pan` together in one notifier write,
+  /// because a focal-anchored zoom is not expressible as "scale the old zoom".
   void _setZoom(double value, {bool notifyParent = false}) {
     final next = value.clamp(_minZoom, _maxZoom);
-    if ((next - _zoom).abs() <= 0.001) return;
-    setState(() {
-      final previous = _zoom;
-      _zoom = next;
-      if (_zoom <= _minZoom) {
-        // Minimum zoom is the "go home" state, so the pan resets there.
-        _pan = Offset.zero;
-      } else {
-        // Scale the pan by the same factor, which keeps the view scaling about
-        // the canvas centre: a point at `C + d` moves to `C + d*r`. Without
-        // this, dragging the slider would also slide the sky sideways.
-        _pan = _pan * (next / previous);
-      }
-    });
+    if ((next - _zoomN.value).abs() <= 0.001) return;
+    final previous = _zoomN.value;
+    _zoomN.value = next;
+    if (next <= _minZoom) {
+      // Minimum zoom is the "go home" state, so the pan resets there.
+      _panN.value = Offset.zero;
+    } else {
+      // Scale the pan by the same factor, which keeps the view scaling about
+      // the canvas centre: a point at `C + d` moves to `C + d*r`. Without
+      // this, dragging the slider would also slide the sky sideways.
+      _panN.value = _panN.value * (next / previous);
+    }
     // Only tell the parent on gesture end. Pushing on every drag frame would
     // setState the whole screen ~60x/sec for no benefit.
     if (notifyParent) widget.onZoomChanged(next);
@@ -655,8 +678,8 @@ class _ConstellationCanvasState extends State<_ConstellationCanvas> with TickerP
   Widget build(BuildContext context) {
     return GestureDetector(
       onScaleStart: (d) {
-        _pinchBaseZoom = _zoom;
-        _panAtGestureStart = _pan;
+        _pinchBaseZoom = _zoomN.value;
+        _panAtGestureStart = _panN.value;
         _focalAtGestureStart = d.localFocalPoint;
       },
       onScaleUpdate: (d) {
@@ -665,6 +688,9 @@ class _ConstellationCanvasState extends State<_ConstellationCanvas> with TickerP
         // One handler for both gestures, because a one-finger drag arrives
         // here too with scale == 1.0. Zooming and panning in separate
         // callbacks is what made them fight each other.
+        //
+        // P4 (X-M4): notifier writes, not setState — the painters repaint
+        // themselves and the widget tree stays still mid-gesture.
         final next = (_pinchBaseZoom * d.scale).clamp(_minZoom, _maxZoom);
         final pan = gesturePan(
           basePan: _panAtGestureStart,
@@ -674,26 +700,22 @@ class _ConstellationCanvasState extends State<_ConstellationCanvas> with TickerP
           startFocal: _focalAtGestureStart,
           size: size,
         );
-        setState(() {
-          _zoom = next;
-          _pan = pan;
-        });
+        _zoomN.value = next;
+        _panN.value = pan;
       },
       onScaleEnd: (_) {
         // Snap back inside the reachable range so a fling cannot leave the sky
         // stranded somewhere the user cannot drag out of.
         final size = context.size;
         if (size != null) {
-          setState(() {
-            _pan = clampSkyPan(
-              normalised: _normalisedNodes(),
-              size: size,
-              zoom: _zoom,
-              desired: _pan,
-            );
-          });
+          _panN.value = clampSkyPan(
+            normalised: _normalisedNodes(),
+            size: size,
+            zoom: _zoomN.value,
+            desired: _panN.value,
+          );
         }
-        widget.onZoomChanged(_zoom);
+        widget.onZoomChanged(_zoomN.value);
       },
       onTapUp: (details) {
         final size = context.size;
@@ -701,13 +723,13 @@ class _ConstellationCanvasState extends State<_ConstellationCanvas> with TickerP
         final pan = clampSkyPan(
           normalised: _normalisedNodes(),
           size: size,
-          zoom: _zoom,
-          desired: _pan,
+          zoom: _zoomN.value,
+          desired: _panN.value,
         );
         final positions = skyPositions(
           normalised: _normalisedNodes(),
           size: size,
-          zoom: _zoom,
+          zoom: _zoomN.value,
           pan: pan,
         );
         double bestDist = double.infinity;
@@ -716,7 +738,7 @@ class _ConstellationCanvasState extends State<_ConstellationCanvas> with TickerP
           final dist = (details.localPosition - positions[i]).distance;
           // The hit radius tracks the drawn star, so a zoomed-in star is still
           // easy to tap and a zoomed-out one is not fiddly to miss.
-          final radius = 30.0 * skyStarScale(_zoom);
+          final radius = 30.0 * skyStarScale(_zoomN.value);
           if (dist < radius && dist < bestDist) {
             bestDist = dist;
             bestIndex = i;
@@ -731,22 +753,34 @@ class _ConstellationCanvasState extends State<_ConstellationCanvas> with TickerP
       child: Stack(
         fit: StackFit.expand,
         children: [
-          // Animated starfield background
-          AnimatedBuilder(animation: _twinkleController, builder: (context, _) => CustomPaint(painter: _StarFieldPainter(time: _twinkleController.value, starColor: Theme.of(context).colorScheme.onSurface))),
+          // Animated starfield background. The painter repaints itself off
+          // the twinkle controller (P4/X-M4); the AnimatedBuilder wrapper
+          // and its per-tick widget rebuild are gone.
+          RepaintBoundary(
+            child: CustomPaint(
+              painter: _StarFieldPainter(
+                time: _twinkleController,
+                starColor: Theme.of(context).colorScheme.onSurface,
+              ),
+            ),
+          ),
           // Main constellation with zoom + branch lines + focus highlight.
-          // Reads _zoom directly now that zoom lives in state, so this
-          // repaints on every _setZoom — same as the slider below.
-          AnimatedBuilder(
-            animation: _focusController,
-            builder: (context, _) => CustomPaint(painter: _ConstellationCanvasPainter(
-              nodes: widget.nodes,
-              zoom: _zoom,
-              pan: _pan,
-              focusedIndex: _focusedStarIndex,
-              focusProgress: _focusController.value,
-              fallbackColor: Theme.of(context).colorScheme.primary,
-              branchColor: Theme.of(context).colorScheme.primary,
-            )),
+          // The painter reads zoom/pan/focus from its listenables and
+          // repaints itself (P4/X-M4); no AnimatedBuilder, no per-frame
+          // rebuild of this Stack.
+          RepaintBoundary(
+            child: CustomPaint(
+              painter: _ConstellationCanvasPainter(
+                repaint: _canvasRepaint,
+                nodes: widget.nodes,
+                zoom: _zoomN,
+                pan: _panN,
+                focusedIndex: _focusedStarIndex,
+                focusProgress: _focusController,
+                fallbackColor: Theme.of(context).colorScheme.primary,
+                branchColor: Theme.of(context).colorScheme.primary,
+              ),
+            ),
           ),
           // 3D view.
           //
@@ -770,13 +804,18 @@ class _ConstellationCanvasState extends State<_ConstellationCanvas> with TickerP
           // not a test; this is.
           if (_is3DView)
             Positioned.fill(
-              child: RecoveryConstellation3DWidget(
-                nodes: widget.nodes,
-                // Carried across so the slider below keeps meaning the same
-                // thing in both modes. Without these the slider is visible,
-                // draggable, and inert in 3D.
-                zoom: _zoom,
-                pan: _pan,
+              // P4: the 3D projection follows the 2D zoom/pan notifiers, so
+              // a pinch updates it without a setState of the whole canvas.
+              child: ListenableBuilder(
+                listenable: _zoomPanRepaint,
+                builder: (context, _) => RecoveryConstellation3DWidget(
+                  nodes: widget.nodes,
+                  // Carried across so the slider below keeps meaning the same
+                  // thing in both modes. Without these the slider is visible,
+                  // draggable, and inert in 3D.
+                  zoom: _zoomN.value,
+                  pan: _panN.value,
+                ),
               ),
             ),
           // 3D view toggle
@@ -824,13 +863,18 @@ class _ConstellationCanvasState extends State<_ConstellationCanvas> with TickerP
           // drives the 3D projection instead of doing nothing.
           Positioned(left: 16, right: 16, bottom: 84, child: Row(children: [
             Icon(Icons.zoom_out, size: 16, color: Theme.of(context).colorScheme.onSurface.withValues(alpha: 0.38)),
-            Expanded(child: Slider(
-              value: _zoom,
-              min: _minZoom,
-              max: _maxZoom,
-              activeColor: Theme.of(context).colorScheme.primary,
-              onChanged: (v) => _setZoom(v),
-              onChangeEnd: (v) => widget.onZoomChanged(v),
+            // P4: the thumb follows the zoom notifier, so a pinch moves it
+            // without rebuilding the canvas Stack.
+            Expanded(child: ValueListenableBuilder<double>(
+              valueListenable: _zoomN,
+              builder: (context, zoom, _) => Slider(
+                value: zoom,
+                min: _minZoom,
+                max: _maxZoom,
+                activeColor: Theme.of(context).colorScheme.primary,
+                onChanged: (v) => _setZoom(v),
+                onChangeEnd: (v) => widget.onZoomChanged(v),
+              ),
             )),
             Icon(Icons.zoom_in, size: 16, color: Theme.of(context).colorScheme.onSurface.withValues(alpha: 0.38)),
           ])),
@@ -889,44 +933,63 @@ class _ConstellationCanvasState extends State<_ConstellationCanvas> with TickerP
 /// Custom painter for the 2D constellation canvas with branch lines and focus highlight
 class _ConstellationCanvasPainter extends CustomPainter {
   final List<ConstellationNode3D> nodes;
-  final double zoom;
 
-  /// Requested pan. The *effective* pan is derived from it in [paint] via
-  /// [clampSkyPan], so a caller can never strand the sky off-screen.
-  final Offset pan;
+  /// Zoom, pan and focus progress, read live from these listenables in
+  /// [paint]. The widget passes a merged listenable as `repaint`, so a
+  /// pinch/drag/focus tick repaints the canvas without rebuilding the
+  /// widget tree (P4/X-M4).
+  final ValueListenable<double> zoom;
+  final ValueListenable<Offset> pan;
   final int? focusedIndex;
-  final double focusProgress;
+  final ValueListenable<double> focusProgress;
   final Color fallbackColor;
   final Color branchColor;
 
+  // P4 (x-m6): paints and the branch path reused across paints instead of
+  // allocated per edge / per star per paint.
+  final Paint _branchPaint = Paint()..style = PaintingStyle.stroke;
+  final Paint _glowPaint = Paint()..style = PaintingStyle.fill;
+  final Paint _starPaint = Paint()..style = PaintingStyle.fill;
+  final Paint _ringPaint = Paint()..style = PaintingStyle.stroke;
+  final Path _branchPath = Path();
+
+  /// Shared glow blur — one const, not one per star per paint.
+  static const MaskFilter _glowBlur = MaskFilter.blur(BlurStyle.normal, 8.0);
+
   _ConstellationCanvasPainter({
+    required Listenable repaint,
     required this.nodes,
     required this.zoom,
     required this.pan,
     required this.fallbackColor,
     required this.branchColor,
     this.focusedIndex,
-    this.focusProgress = 0.0,
-  });
+    required this.focusProgress,
+  }) : super(repaint: repaint) {
+    _glowPaint.maskFilter = _glowBlur;
+  }
 
   @override
   void paint(Canvas canvas, Size size) {
+    final zoomValue = zoom.value;
+    final panValue = pan.value;
+    final focusValue = focusProgress.value;
     final normalised = [for (final n in nodes) Offset(n.x, n.y)];
     final effectivePan = clampSkyPan(
       normalised: normalised,
       size: size,
-      zoom: zoom,
-      desired: pan,
+      zoom: zoomValue,
+      desired: panValue,
     );
     final points = skyPositions(
       normalised: normalised,
       size: size,
-      zoom: zoom,
+      zoom: zoomValue,
       pan: effectivePan,
     );
     // Star radius grows with zoom so zooming reads as getting closer, not just
     // as the sky sliding apart.
-    final starScale = skyStarScale(zoom);
+    final starScale = skyStarScale(zoomValue);
 
     // Group nodes by category for branch lines
     final categoryGroups = <String, List<(ConstellationNode3D, int)>>{};
@@ -935,8 +998,11 @@ class _ConstellationCanvasPainter extends CustomPainter {
       categoryGroups.putIfAbsent(cat, () => []).add((nodes[i], i));
     }
 
-    // Draw branch lines first (behind stars)
-    final branchPaint = Paint()..color = branchColor.withValues(alpha: 0.15)..strokeWidth = 1.5..style = PaintingStyle.stroke;
+    // Draw branch lines first (behind stars). One reused path, reset per
+    // edge, instead of a fresh Path per edge per paint.
+    _branchPaint
+      ..color = branchColor.withValues(alpha: 0.15)
+      ..strokeWidth = 1.5;
 
     for (final entry in categoryGroups.entries) {
       final catNodes = entry.value;
@@ -947,8 +1013,11 @@ class _ConstellationCanvasPainter extends CustomPainter {
         final (currNode, currIndex) = catNodes[i];
         final p1 = points[prevIndex];
         final p2 = points[currIndex];
-        final path = Path()..moveTo(p1.dx, p1.dy)..quadraticBezierTo((p1.dx + p2.dx) / 2, (p1.dy + p2.dy) / 2 - 30, p2.dx, p2.dy);
-        canvas.drawPath(path, branchPaint);
+        _branchPath
+          ..reset()
+          ..moveTo(p1.dx, p1.dy)
+          ..quadraticBezierTo((p1.dx + p2.dx) / 2, (p1.dy + p2.dy) / 2 - 30, p2.dx, p2.dy);
+        canvas.drawPath(_branchPath, _branchPaint);
       }
     }
 
@@ -958,23 +1027,26 @@ class _ConstellationCanvasPainter extends CustomPainter {
       final at = points[i];
       final color = _colorForCategory(node.category);
       final isFocused = focusedIndex == i;
-      final focusScale = isFocused ? 1.0 + 0.5 * focusProgress : 1.0;
-      final focusAlpha = isFocused ? 1.0 : (focusProgress > 0 ? 0.3 : 1.0);
+      final focusScale = isFocused ? 1.0 + 0.5 * focusValue : 1.0;
+      final focusAlpha = isFocused ? 1.0 : (focusValue > 0 ? 0.3 : 1.0);
 
-      final glowPaint = Paint()..color = color.withValues(alpha: 0.4 * focusAlpha * focusScale)..maskFilter = const MaskFilter.blur(BlurStyle.normal, 8.0)..style = PaintingStyle.fill;
-      final starPaint = Paint()..color = color.withValues(alpha: focusAlpha)..style = PaintingStyle.fill;
+      // Reused paints: only the colour changes per star.
+      _glowPaint.color = color.withValues(alpha: 0.4 * focusAlpha * focusScale);
+      _starPaint.color = color.withValues(alpha: focusAlpha);
 
       // starScale is what makes zoom legible: without it a star stayed 6px at
       // every zoom level and zooming only moved it around.
       final starSize = 6.0 * focusScale * starScale;
       final glowSize = 14.0 * focusScale * starScale;
 
-      canvas.drawCircle(at, glowSize, glowPaint);
-      canvas.drawCircle(at, starSize, starPaint);
+      canvas.drawCircle(at, glowSize, _glowPaint);
+      canvas.drawCircle(at, starSize, _starPaint);
 
       if (isFocused) {
-        final ringPaint = Paint()..color = color.withValues(alpha: 0.5 * focusProgress)..style = PaintingStyle.stroke..strokeWidth = 3.0;
-        canvas.drawCircle(at, starSize + 8 + 10 * focusProgress, ringPaint);
+        _ringPaint
+          ..color = color.withValues(alpha: 0.5 * focusValue)
+          ..strokeWidth = 3.0;
+        canvas.drawCircle(at, starSize + 8 + 10 * focusValue, _ringPaint);
       }
     }
   }
@@ -983,35 +1055,73 @@ class _ConstellationCanvasPainter extends CustomPainter {
 
   @override
   bool shouldRepaint(covariant _ConstellationCanvasPainter oldDelegate) {
-    // pan is load-bearing here: without it in this list, panning repaints
-    // nothing and the sky appears frozen under the user's finger.
-    return oldDelegate.zoom != zoom || oldDelegate.pan != pan || oldDelegate.focusedIndex != focusedIndex || oldDelegate.focusProgress != focusProgress || oldDelegate.nodes != nodes || oldDelegate.fallbackColor != fallbackColor || oldDelegate.branchColor != branchColor;
+    // Zoom, pan and focus progress are listenable-driven now: a change
+    // notifies the painter directly, so they do not belong in this
+    // comparison. Only new-instance diffs (nodes, focus target, colours)
+    // are compared here.
+    return oldDelegate.focusedIndex != focusedIndex ||
+        oldDelegate.nodes != nodes ||
+        oldDelegate.fallbackColor != fallbackColor ||
+        oldDelegate.branchColor != branchColor;
   }
 }
 
 // ---- twinkling starfield background ----
 
 class _StarFieldPainter extends CustomPainter {
-  final double time;
+  /// Twinkle phase, read live; the painter repaints itself off this
+  /// listenable (P4/X-M4).
+  final ValueListenable<double> time;
   final Color starColor;
-  _StarFieldPainter({required this.time, required this.starColor});
+
+  /// Star field precomputed once per size (P4/x-m6): the field is
+  /// deterministic (seed 42), so allocating Random(42) plus 160
+  /// nextDouble() calls per paint was pure waste on a 4 s loop. The draw
+  /// order (x, y, radius per star) matches the old per-paint sequence, so
+  /// the field is pixel-identical.
+  Size? _cachedSize;
+  final List<_TwinkleStar> _stars = [];
+  final Paint _paint = Paint();
+
+  _StarFieldPainter({required this.time, required this.starColor})
+      : super(repaint: time);
 
   @override
   void paint(Canvas canvas, Size size) {
-    final rnd = math.Random(42); // deterministic
-    final paint = Paint();
-    for (var i = 0; i < 80; i++) {
-      final x = rnd.nextDouble() * size.width;
-      final y = rnd.nextDouble() * size.height;
-      final phase = (time * 2 * math.pi + i * 0.7) % (2 * math.pi);
+    if (_cachedSize != size) {
+      _cachedSize = size;
+      _stars.clear();
+      final rnd = math.Random(42); // deterministic
+      for (var i = 0; i < 80; i++) {
+        _stars.add(_TwinkleStar(
+          Offset(rnd.nextDouble() * size.width,
+              rnd.nextDouble() * size.height),
+          0.6 + rnd.nextDouble() * 1.0,
+          i * 0.7,
+        ));
+      }
+    }
+    final t = time.value;
+    for (final star in _stars) {
+      final phase = (t * 2 * math.pi + star.phase) % (2 * math.pi);
       final alpha = 0.08 + 0.18 * (0.5 + 0.5 * math.sin(phase));
-      paint.color = starColor.withValues(alpha: alpha);
-      canvas.drawCircle(Offset(x, y), 0.6 + rnd.nextDouble() * 1.0, paint);
+      _paint.color = starColor.withValues(alpha: alpha);
+      canvas.drawCircle(star.offset, star.radius, _paint);
     }
   }
 
   @override
-  bool shouldRepaint(covariant _StarFieldPainter oldDelegate) => oldDelegate.time != time || oldDelegate.starColor != starColor;
+  bool shouldRepaint(covariant _StarFieldPainter oldDelegate) =>
+      oldDelegate.starColor != starColor;
+}
+
+/// One precomputed twinkle star: position, radius and twinkle phase.
+class _TwinkleStar {
+  final Offset offset;
+  final double radius;
+  final double phase;
+
+  const _TwinkleStar(this.offset, this.radius, this.phase);
 }
 
 class _EmptySky extends StatelessWidget {

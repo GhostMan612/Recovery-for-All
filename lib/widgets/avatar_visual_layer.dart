@@ -364,14 +364,42 @@ class _AvatarVisualLayerState extends State<AvatarVisualLayer>
           if (showMoodLottie)
             Positioned(
               top: size * 0.16,
-              child: Opacity(
-                opacity: 0.9,
-                child: Lottie(
-                  composition: _moodComposition!,
-                  width: size * 0.5,
-                  height: size * 0.5,
-                  repeat: true,
-                  animate: true,
+              // P3 (X-M3): the 0.9 alpha is painted into the composition
+              // layers via a value delegate, not an Opacity widget — the
+              // looping Lottie no longer pays a saveLayer per frame.
+              //
+              // Why this exact shape: `ValueDelegate.opacity(['**'])`
+              // crashes lottie 3.5.1 — the bare globstar fully-resolves to
+              // the unnamed polystar/fill shapes in these files and the
+              // resolver null-checks `content.name`. A named keypath can't
+              // work either — the shapes are unnamed, so `['**', 'fill']`
+              // matches nothing and silently renders at 1.0. The layer
+              // property is `transformOpacity` (0-100, not 0-255), and the
+              // `['*']` keypath resolves every named top-level layer
+              // (spark_*/breath/bubble_*/mote_*/dim). The callback
+              // multiplies the layer's *animated* opacity by 0.9, which is
+              // exactly what the old Opacity did at the compositing level —
+              // a static value would have frozen the spark/bubble fades.
+              child: Lottie(
+                composition: _moodComposition!,
+                width: size * 0.5,
+                height: size * 0.5,
+                repeat: true,
+                animate: true,
+                delegates: LottieDelegates(
+                  values: [
+                    ValueDelegate.transformOpacity(
+                      const ['*'],
+                      callback: (frameInfo) {
+                        final start = frameInfo.startValue ?? 100;
+                        final end = frameInfo.endValue ?? start;
+                        final original = start +
+                            (end - start) *
+                                frameInfo.interpolatedKeyframeProgress;
+                        return (original * 0.9).round();
+                      },
+                    ),
+                  ],
                 ),
               ),
             ),
@@ -440,23 +468,27 @@ class _CelebrationOverlay extends StatelessWidget {
     final progressValue = progress.clamp(0.0, 1.0);
     final flashOpacity = (1.0 - progressValue).clamp(0.0, 1.0);
     final scale = 1.0 + 0.15 * (1.0 - (progressValue - 0.5).abs() * 2.0);
-    final alpha = (0.6 * (1.0 - progressValue).clamp(0.0, 1.0) * 255).round();
+    // P3 (X-M3): the flash alpha is folded into the gradient colours
+    // instead of an Opacity widget — the old Opacity multiplied the same
+    // gradient by flashOpacity once more, so the combined alpha is
+    // 0.6 * (1 - progress) * flashOpacity. No saveLayer per celebration
+    // frame, visually identical.
+    final alpha =
+        (0.6 * (1.0 - progressValue).clamp(0.0, 1.0) * flashOpacity * 255)
+            .round();
     final colorAlpha = color.withAlpha(alpha);
     final transparentColor = color.withAlpha(0);
 
     return Transform.scale(
       scale: scale,
-      child: Opacity(
-        opacity: flashOpacity,
-        child: SizedBox(
-          width: size,
-          height: size,
-          child: DecoratedBox(
-            decoration: BoxDecoration(
-              shape: BoxShape.circle,
-              gradient: RadialGradient(
-                colors: [colorAlpha, transparentColor],
-              ),
+      child: SizedBox(
+        width: size,
+        height: size,
+        child: DecoratedBox(
+          decoration: BoxDecoration(
+            shape: BoxShape.circle,
+            gradient: RadialGradient(
+              colors: [colorAlpha, transparentColor],
             ),
           ),
         ),

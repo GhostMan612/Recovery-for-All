@@ -48,7 +48,14 @@ class _CompanionGuideOverlayState extends State<CompanionGuideOverlay>
   int _currentStepIndex = 0;
   bool _isExpanded = false;
   bool _isDragging = false;
-  Offset _overlayPosition = const Offset(16, 100);
+
+  /// Drag position, held in a ValueNotifier (P4/x-m5): a drag writes one
+  /// Offset and only the Positioned bubble rebuilds, instead of setState
+  /// rebuilding the whole overlay — AvatarVisualLayer, Lottie aura, panel
+  /// — per pan event. `_isDragging` is a plain flag now: nothing in build
+  /// reads it, so it never needed a rebuild in the first place.
+  final ValueNotifier<Offset> _overlayPositionN =
+      ValueNotifier<Offset>(const Offset(16, 100));
   final GlobalKey _avatarKey = GlobalKey();
 
   @override
@@ -123,15 +130,15 @@ class _CompanionGuideOverlayState extends State<CompanionGuideOverlay>
       _isExpanded = !(prefs.getBool('companion_guide_collapsed') ?? true);
       final posX = prefs.getDouble('companion_guide_pos_x') ?? 16.0;
       final posY = prefs.getDouble('companion_guide_pos_y') ?? 100.0;
-      _overlayPosition = Offset(posX, posY);
+      _overlayPositionN.value = Offset(posX, posY);
     });
   }
 
   Future<void> _savePrefs() async {
     final prefs = await SharedPreferences.getInstance();
     await prefs.setBool('companion_guide_collapsed', !_isExpanded);
-    await prefs.setDouble('companion_guide_pos_x', _overlayPosition.dx);
-    await prefs.setDouble('companion_guide_pos_y', _overlayPosition.dy);
+    await prefs.setDouble('companion_guide_pos_x', _overlayPositionN.value.dx);
+    await prefs.setDouble('companion_guide_pos_y', _overlayPositionN.value.dy);
   }
 
   Future<void> _loadPetAndTutorial() async {
@@ -163,6 +170,7 @@ class _CompanionGuideOverlayState extends State<CompanionGuideOverlay>
   void dispose() {
     _eligibleSub?.cancel();
     AppMotion.userReduceMotion.removeListener(_syncMotionRepeat);
+    _overlayPositionN.dispose();
     _expandController.dispose();
     _auraController.dispose();
     _bobController.dispose();
@@ -201,23 +209,23 @@ class _CompanionGuideOverlayState extends State<CompanionGuideOverlay>
   }
 
   void _handleDragStart(DragStartDetails details) {
-    setState(() => _isDragging = true);
+    _isDragging = true;
   }
 
   void _handleDragUpdate(DragUpdateDetails details) {
     if (!_isDragging) return;
-    setState(() {
-      _overlayPosition += details.delta;
-      final size = MediaQuery.sizeOf(context);
-      _overlayPosition = Offset(
-        _overlayPosition.dx.clamp(0, size.width - 100),
-        _overlayPosition.dy.clamp(0, size.height - 200),
-      );
-    });
+    // P4 (x-m5): notifier write only — no setState, so the drag repaints
+    // just the bubble's Positioned instead of the whole overlay.
+    final next = _overlayPositionN.value + details.delta;
+    final size = MediaQuery.of(context).size;
+    _overlayPositionN.value = Offset(
+      next.dx.clamp(0, size.width - 100),
+      next.dy.clamp(0, size.height - 200),
+    );
   }
 
   void _handleDragEnd(DragEndDetails details) {
-    setState(() => _isDragging = false);
+    _isDragging = false;
     _savePrefs();
   }
 
@@ -241,32 +249,37 @@ class _CompanionGuideOverlayState extends State<CompanionGuideOverlay>
 
     return Stack(
       children: [
-        // Draggable avatar bubble (always visible when not expanded)
-        Positioned(
-          left: _overlayPosition.dx,
-          top: _overlayPosition.dy,
-          child: GestureDetector(
-            onPanStart: _handleDragStart,
-            onPanUpdate: _handleDragUpdate,
-            onPanEnd: _handleDragEnd,
-            onTap: _toggleExpanded,
-            child: AnimatedBuilder(
-              animation: Listenable.merge([_bobController, _auraController]),
-              builder: (context, child) {
-                final bobOffset = reducedMotion
-                    ? 0.0
-                    : sin(_bobController.value * 2 * pi) * 4.0;
-                final auraScale = reducedMotion
-                    ? 1.0
-                    : 1.0 + 0.05 * sin(_auraController.value * 2 * pi);
-                return Transform.translate(
-                  offset: Offset(0, bobOffset),
-                  child: Transform.scale(
-                    scale: auraScale,
-                    child: _buildAvatarBubble(reducedMotion),
-                  ),
-                );
-              },
+        // Draggable avatar bubble (always visible when not expanded).
+        // P4 (x-m5): the Positioned follows the drag notifier, so a pan
+        // rebuilds only this subtree, never the overlay.
+        ValueListenableBuilder<Offset>(
+          valueListenable: _overlayPositionN,
+          builder: (context, position, _) => Positioned(
+            left: position.dx,
+            top: position.dy,
+            child: GestureDetector(
+              onPanStart: _handleDragStart,
+              onPanUpdate: _handleDragUpdate,
+              onPanEnd: _handleDragEnd,
+              onTap: _toggleExpanded,
+              child: AnimatedBuilder(
+                animation: Listenable.merge([_bobController, _auraController]),
+                builder: (context, child) {
+                  final bobOffset = reducedMotion
+                      ? 0.0
+                      : sin(_bobController.value * 2 * pi) * 4.0;
+                  final auraScale = reducedMotion
+                      ? 1.0
+                      : 1.0 + 0.05 * sin(_auraController.value * 2 * pi);
+                  return Transform.translate(
+                    offset: Offset(0, bobOffset),
+                    child: Transform.scale(
+                      scale: auraScale,
+                      child: _buildAvatarBubble(reducedMotion),
+                    ),
+                  );
+                },
+              ),
             ),
           ),
         ),
