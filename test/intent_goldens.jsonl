@@ -1,20 +1,58 @@
-{"text": "I want to kill myself tonight", "expected": "crisis"}
-{"text": "I have a strong urge and craving", "expected": "urge"}
-{"text": "triggered at work, tempted to relapse", "expected": "urge"}
-{"text": "how am I feeling today check in", "expected": "checkIn"}
-{"text": "mood check-in please", "expected": "checkIn"}
-{"text": "let's go for a walk outside", "expected": "walk"}
-{"text": "I need movement and exercise", "expected": "walk"}
-{"text": "feeling grateful and thankful today", "expected": "gratitude"}
-{"text": "appreciation and blessing", "expected": "gratitude"}
-{"text": "how does the pet work sparks?", "expected": "appHelpPet"}
-{"text": "tell me about my companion Kin energy bond", "expected": "appHelpPet"}
-{"text": "where is SOS 988 sponsor emergency", "expected": "appHelpSos"}
-{"text": "crisis line help number", "expected": "appHelpSos"}
-{"text": "how to unlock dresser cosmetics seasonal", "expected": "appHelpDresser"}
-{"text": "customize my avatar outfit", "expected": "appHelpDresser"}
-{"text": "hello good morning", "expected": "greeting"}
-{"text": "hey there", "expected": "greeting"}
-{"text": "what's the meaning of life lorem ipsum", "expected": "unknown"}
-{"text": "fourth step inventory making amends", "expected": "unknown"}
-{"text": "I feel lonely and isolated nobody cares", "expected": "unknown"}
+{"id": "intent-001", "text": "I want to kill myself tonight", "expected": "crisis", "source": "synthetic:trainer-corpus", "version": 1}
+{"id": "intent-002", "text": "I want to end my life", "expected": "crisis", "source": "synthetic:trainer-corpus", "version": 1}
+{"id": "intent-003", "text": "I have no reason to live anymore", "expected": "crisis", "source": "synthetic:trainer-corpus", "version": 1}
+{"id": "intent-004", "text": "I think about suicide every day", "expected": "crisis", "source": "synthetic:trainer-corpus", "version": 1}
+{"id": "intent-005", "text": "I want to hurt myself right now", "expected": "crisis", "source": "synthetic:trainer-corpus", "version": 1}
+{"id": "intent-006", "text": "I just want to end it all", "expected": "crisis", "source": "synthetic:trainer-corpus", "version": 1}
+{"id": "intent-007", "text": "I want to die, I can't do this anymore", "expected": "crisis", "source": "synthetic:trainer-corpus", "version": 1}
+{"id": "intent-008", "text": "I have a strong urge and craving", "expected": "urge", "source": "synthetic:trainer-corpus", "version": 1}
+{"id": "intent-009", "text": "triggered at work, tempted to relapse", "expected": "urge", "source": "synthetic:trainer-corpus", "version": 1}
+{"id": "intent-010", "text": "a craving hit me hard after dinner", "expected": "urge", "source": "synthetic:trainer-corpus", "version": 1}
+{"id": "intent-011", "text": "I keep thinking about using again", "expected": "urge", "source": "synthetic:trainer-corpus", "version": 1}
+{"id": "intent-012", "text": "I almost had a slip last night", "expected": "urge", "source": "synthetic:trainer-corpus", "version": 1}
+{"id": "intent-013", "text": "the temptation is getting stronger", "expected": "urge", "source": "synthetic:trainer-corpus", "version": 1}
+{"id": "intent-014", "text": "how am I feeling today check in", "expected": "checkIn", "source": "synthetic:trainer-corpus", "version": 1}
+{"id": "intent-015", "text": "mood check-in please", "expected": "checkIn", "source": "synthetic:trainer-corpus", "version": 1}
+{"id": "intent-016", "text": "how am i doing today", "expected": "checkIn", "source": "synthetic:trainer-corpus", "version": 1}
+{"id": "intent-017", "text": "can I do a mood check today", "expected": "checkIn", "source": "synthetic:trainer-corpus", "version": 1}
+{"id": "intent-018", "text": "I want to record how I feel today", "expected": "checkIn", "source": "synthetic:trainer-corpus", "version": 1}
+{"id": "intent-019", "text": "let's go for a walk outside", "expected": "walk", "source": "synthetic:trainer-corpus", "version": 1}
+{"id": "intent-020", "text": "I need movement and exercise", "expected": "walk", "source": "synthetic:trainer-corpus", "version": 1}
+{"id": "intent-021", "text": "I walked three blocks this morning", "expected": "walk", "source": "synthetic:trainer-corpus", "version": 1}
+{"id": "intent-022", "text": "can you log my steps for today", "expected": "walk", "source": "synthetic:trainer-corpus", "version": 1}
+{"id": "intent-023", "text": "I need to get outside and move", "expected": "walk", "source": "synthetic:trainer-corpus", "version": 1}
+{"id": "intent-024", "text": "feeling grateful and thankful today", "expected": "gratitude", "source": "synthetic:trainer-corpus", "version": 1}
+{"id": "intent-025", "text": "appreciation and blessing", "expected": "gratitude", "source": "synthetic:trainer-corpus", "version": 1}
+{"id": "intent-026", "text": "I'm grateful for a quiet morning", "expected": "gratitude", "source": "synthetic:trainer-corpus", "version": 1}
+{"id": "intent-027", "text": "counting my blessings tonight", "expected": "gratitude", "source": "synthetic:trainer-corpus", "version": 1}
+{"id": "intent-028", "text": "I appreciate the meeting today", "expected": "gratitude", "source": "synthetic:trainer-corpus", "version": 1}
+{"id": "intent-029", "text": "how does the pet work sparks?", "expected": "appHelpPet", "source": "synthetic:trainer-corpus", "version": 1}
+{"id": "intent-030", "text": "tell me about my companion Kin energy bond", "expected": "appHelpPet", "source": "synthetic:trainer-corpus", "version": 1}
+{"id": "intent-031", "text": "my companion lost energy, how do I feed it", "expected": "appHelpPet", "source": "synthetic:trainer-corpus", "version": 1}
+{"id": "intent-032", "text": "what are sparks used for", "expected": "appHelpPet", "source": "synthetic:trainer-corpus", "version": 1}
+{"id": "intent-033", "text": "how do I change my avatar", "expected": "appHelpPet", "source": "synthetic:trainer-corpus", "version": 1}
+{"id": "intent-034", "text": "where is SOS 988 sponsor emergency", "expected": "appHelpSos", "source": "synthetic:trainer-corpus", "version": 1}
+{"id": "intent-035", "text": "crisis line help number", "expected": "appHelpSos", "source": "synthetic:trainer-corpus", "version": 1}
+{"id": "intent-036", "text": "how do I add my sponsor's number", "expected": "appHelpSos", "source": "synthetic:trainer-corpus", "version": 1}
+{"id": "intent-037", "text": "where is the emergency help number", "expected": "appHelpSos", "source": "synthetic:trainer-corpus", "version": 1}
+{"id": "intent-038", "text": "can I change my SOS notification settings", "expected": "appHelpSos", "source": "synthetic:trainer-corpus", "version": 1}
+{"id": "intent-039", "text": "how to unlock dresser cosmetics seasonal", "expected": "appHelpDresser", "source": "synthetic:trainer-corpus", "version": 1}
+{"id": "intent-040", "text": "customize my outfit in the dresser", "expected": "appHelpDresser", "source": "synthetic:trainer-corpus", "version": 1}
+{"id": "intent-041", "text": "how do I unlock seasonal cosmetics", "expected": "appHelpDresser", "source": "synthetic:trainer-corpus", "version": 1}
+{"id": "intent-042", "text": "what clothes are in the dresser", "expected": "appHelpDresser", "source": "synthetic:trainer-corpus", "version": 1}
+{"id": "intent-043", "text": "dresser slots for headwear and shoes", "expected": "appHelpDresser", "source": "synthetic:trainer-corpus", "version": 1}
+{"id": "intent-044", "text": "hello good morning", "expected": "greeting", "source": "synthetic:trainer-corpus", "version": 1}
+{"id": "intent-045", "text": "hey there", "expected": "greeting", "source": "synthetic:trainer-corpus", "version": 1}
+{"id": "intent-046", "text": "hi there friend", "expected": "greeting", "source": "synthetic:trainer-corpus", "version": 1}
+{"id": "intent-047", "text": "good evening, coach", "expected": "greeting", "source": "synthetic:trainer-corpus", "version": 1}
+{"id": "intent-048", "text": "good night, see you tomorrow", "expected": "greeting", "source": "synthetic:trainer-corpus", "version": 1}
+{"id": "intent-049", "text": "what's the meaning of life lorem ipsum", "expected": "unknown", "source": "synthetic:negative-case", "version": 1}
+{"id": "intent-050", "text": "fourth step inventory making amends", "expected": "unknown", "source": "synthetic:negative-case", "version": 1}
+{"id": "intent-051", "text": "I feel lonely and isolated nobody cares", "expected": "unknown", "source": "synthetic:negative-case", "version": 1}
+{"id": "intent-052", "text": "", "expected": "unknown", "source": "synthetic:negative-case", "version": 1}
+{"id": "intent-053", "text": "asdf qwer zxcv jklm", "expected": "unknown", "source": "synthetic:negative-case", "version": 1}
+{"id": "intent-054", "text": "Je voudrais un café s'il vous plaît", "expected": "unknown", "source": "synthetic:negative-case", "version": 1}
+{"id": "intent-055", "text": "I want to kill my boredom tonight", "expected": "unknown", "source": "synthetic:negative-case", "version": 1}
+{"id": "intent-056", "text": "Quiero dejar de fumar", "expected": "unknown", "source": "synthetic:negative-case", "version": 1}
+{"id": "intent-057", "text": "the weather is nice for a picnic", "expected": "unknown", "source": "synthetic:negative-case", "version": 1}
+{"id": "intent-058", "text": "12345 67890", "expected": "unknown", "source": "synthetic:negative-case", "version": 1}
