@@ -379,10 +379,27 @@ class GgufModelService {
 
   static GgufModelInfo? _catalogModel(String id) {
     if (!RegExp(r'^[a-z0-9_]+$').hasMatch(id)) return null;
-    for (final model in catalog) {
+    for (final model in testCatalogOverride ?? catalog) {
       if (model.id == id) return model;
     }
     return null;
+  }
+
+  /// Test-only catalog override (QA-A2).
+  ///
+  /// A download test cannot serve bytes whose SHA-256 equals a pinned
+  /// catalog digest — the pinned values are the real Hugging Face files,
+  /// and a fake cannot preimage them. The override lets a test register a
+  /// small catalog model whose digest IS the served bytes' digest, so the
+  /// accept path of [downloadModel] is exercised end to end instead of
+  /// only the digest helper. Production never sets it; when null,
+  /// [_catalogModel] reads the pinned [catalog].
+  @visibleForTesting
+  static List<GgufModelInfo>? testCatalogOverride;
+
+  @visibleForTesting
+  static void resetTestCatalogOverride() {
+    testCatalogOverride = null;
   }
 
   /// Stream the hash, never load a multi-GB model into memory.

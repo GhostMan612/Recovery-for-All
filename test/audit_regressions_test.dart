@@ -77,6 +77,49 @@ void main() {
       expect(SponsorLinkService.isValidPairingCodeFormat('short'), isFalse);
       expect(SponsorLinkService.isValidPairingCodeFormat(''), isFalse);
     });
+
+    test('a well-formed code with a wrong checksum is rejected (QA-A1)', () {
+      // The checksum used to be generated but never verified: only the
+      // shape was checked, so any mistyped code passed. These are all
+      // well-formed (right length, right alphabet) and must fail.
+      final code = SponsorLinkService.pairingCodeFromPublicKey(_pubKeyB64);
+      expect(SponsorLinkService.isValidPairingCodeFormat(code), isTrue);
+      final parts = code.split('-');
+      expect(parts, hasLength(2));
+      final body = parts[0];
+      final checksumChar = parts[1][0];
+      expect(parts[1], '$checksumChar$checksumChar',
+          reason: 'the presented checksum is the checksum char doubled');
+      // A different alphabet char in the checksum position.
+      final otherChar = checksumChar == 'A' ? 'B' : 'A';
+      expect(
+        SponsorLinkService.isValidPairingCodeFormat(
+            '$body-$otherChar$otherChar'),
+        isFalse,
+        reason: 'same shape, wrong checksum value',
+      );
+      // Two different checksum chars (not a doubled pair at all).
+      expect(
+        SponsorLinkService.isValidPairingCodeFormat('$body-AB'),
+        isFalse,
+        reason: 'the checksum chars must be a doubled pair',
+      );
+      // One mistyped body char: the recomputed checksum no longer matches.
+      final firstBodyChar = body[0];
+      final otherBodyChar = firstBodyChar == 'A' ? 'B' : 'A';
+      expect(
+        SponsorLinkService.isValidPairingCodeFormat(
+            '$otherBodyChar${body.substring(1)}-${parts[1]}'),
+        isFalse,
+        reason: 'a body typo changes the checksum',
+      );
+      // Case must not matter: the code is normalised to upper case on
+      // registration, so a lower-cased re-type still validates.
+      expect(
+        SponsorLinkService.isValidPairingCodeFormat(code.toLowerCase()),
+        isTrue,
+      );
+    });
   });
 
   group('constellation stars are idempotent within a day', () {

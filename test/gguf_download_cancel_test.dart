@@ -34,6 +34,7 @@
 import 'dart:async';
 import 'dart:io';
 
+import 'package:crypto/crypto.dart';
 import 'package:drift/native.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -233,7 +234,9 @@ void main() {
     // for them to be delivered forever. The controller is test-local and
     // dies with the test either way. The temp dir goes through the sync
     // form for the same fake-async reason (see the file header).
-    unawaited(chunks.close());
+    // Some tests close the controller themselves once the download has
+    // consumed every chunk; closing twice is a no-op here.
+    if (!chunks.isClosed) unawaited(chunks.close());
     await db.close();
     if (tempDir.existsSync()) tempDir.deleteSync(recursive: true);
     // X-M2: the widget tests deliberately orphan their download (see the
@@ -266,9 +269,41 @@ void main() {
         ),
       );
 
-  File tmpFile() =>
-      File('${tempDir.path}/gguf_models/gemma3_270m.gguf.tmp');
-  File finalFile() => File('${tempDir.path}/gguf_models/gemma3_270m.gguf');
+  File tmpFileFor(String modelId) =>
+      File('${tempDir.path}/gguf_models/$modelId.gguf.tmp');
+  File finalFileFor(String modelId) =>
+      File('${tempDir.path}/gguf_models/$modelId.gguf');
+
+  File tmpFile() => tmpFileFor('gemma3_270m');
+  File finalFile() => finalFileFor('gemma3_270m');
+
+  /// A test-only catalog model whose digest is the digest of the bytes the
+  /// fake serves, so the accept path of `downloadModel` can be exercised
+  /// end to end (QA-A2). Registered via
+  /// [GgufModelService.testCatalogOverride]; the pinned catalog digests are
+  /// the real Hugging Face files, which no fake can preimage.
+  GgufModelInfo qaShaTestModel(String sha256Hex) => GgufModelInfo(
+        id: 'qa_sha_test',
+        name: 'QA SHA test model',
+        description: 'Test-only model for the SHA-256 verification tests.',
+        downloadUrl: 'https://example.invalid/qa-sha-test.gguf',
+        fileSizeBytes: 3072,
+        minTier: DeviceTier.low,
+        contextWindow: 1024,
+        quantization: 'Q4_K_M',
+        sha256Hex: sha256Hex,
+      );
+
+  /// Serves [payload] in [chunkSize] chunks and then closes the stream, so
+  /// a download started before this call runs to completion.
+  Future<void> servePayload(List<int> payload, int chunkSize) async {
+    for (var i = 0; i < payload.length; i += chunkSize) {
+      final end =
+          (i + chunkSize > payload.length) ? payload.length : i + chunkSize;
+      chunks.add(payload.sublist(i, end));
+    }
+    await chunks.close();
+  }
 
   group('GGUF download cancel (M16)', () {
     test('service: downloadModel stops on isCancelled and deletes the partial file',
@@ -384,6 +419,88 @@ void main() {
         expect(find.text('Cancelling…'), findsOneWidget);
         expect(tester.takeException(), isNull);
       }, fakeDownload(chunkSize: 1024));
+    });
+  });
+
+  group('GGUF download SHA-256 verification (QA-A2)', () {
+    test('service: downloadModel accepts a matching digest and promotes the file',
+        () async {
+      // Before QA-A2 no test ever completed a download: the only
+      // `downloadModel` caller cancelled mid-flight, so the SHA branch at
+      // the end of `downloadAndVerifyToTemp` never ran.
+      const chunkSize = 1024;
+      final payload = List<int>.filled(chunkSize * 3, 0x5A);
+      final model = qaShaTestModel(sha256.convert(payload).toString());
+      GgufModelService.testCatalogOverride = [model];
+      try {
+        await HttpOverrides.runWithHttpOverrides(() async {
+          final download = GgufModelService().downloadModel(model);
+          await servePayload(payload, chunkSize);
+          final ok = await download.timeout(const Duration(seconds: 30));
+          expect(ok, isTrue);
+          expect(GgufModelService.lastDownloadError, isNull);
+
+          // Accepted AND renamed: the tmp is gone, the final file holds
+          // exactly the served bytes.
+          expect(tmpFileFor(model.id).existsSync(), isFalse);
+          final finalF = finalFileFor(model.id);
+          expect(finalF.existsSync(), isTrue);
+          expect(await finalF.readAsBytes(), payload);
+        }, fakeDownload(chunkSize: chunkSize));
+      } finally {
+        GgufModelService.resetTestCatalogOverride();
+      }
+    });
+
+    test('service: downloadModel rejects a mismatched digest, deletes the tmp, reports the SHA error',
+        () async {
+      // The fake serves zeros; the pinned gemma3_270m digest is the real
+      // Hugging Face file, so the digests cannot match.
+      const chunkSize = 1024;
+      await HttpOverrides.runWithHttpOverrides(() async {
+        final model = GgufModelService.catalog
+            .firstWhere((m) => m.id == 'gemma3_270m');
+        final download = GgufModelService().downloadModel(model);
+        await servePayload(List<int>.filled(chunkSize * 3, 0), chunkSize);
+        final ok = await download.timeout(const Duration(seconds: 30));
+
+        // `downloadModel` reports failure as false (with `lastDownloadError`
+        // set) instead of throwing; the throw itself is asserted on
+        // `downloadAndVerifyToTemp` below.
+        expect(ok, isFalse);
+        expect(GgufModelService.lastDownloadError,
+            contains('SHA-256 verification failed'));
+
+        // The corrupt tmp is deleted and nothing was promoted.
+        expect(tmpFile().existsSync(), isFalse);
+        expect(finalFile().existsSync(), isFalse);
+      }, fakeDownload(chunkSize: chunkSize));
+    });
+
+    test('service: downloadAndVerifyToTemp throws on a mismatched digest',
+        () async {
+      const chunkSize = 1024;
+      await HttpOverrides.runWithHttpOverrides(() async {
+        final model = GgufModelService.catalog
+            .firstWhere((m) => m.id == 'gemma3_270m');
+        final tmp = tmpFile();
+        // `downloadAndVerifyToTemp` takes the tmp file as given: the
+        // caller owns the destination, so the parent dir must exist
+        // (`downloadModel` creates it via `_modelDir`).
+        await tmp.parent.create(recursive: true);
+        final attempt =
+            GgufModelService().downloadAndVerifyToTemp(model, tmp);
+        await servePayload(List<int>.filled(chunkSize * 3, 0), chunkSize);
+        await expectLater(
+          attempt,
+          throwsA(isA<Exception>().having(
+            (e) => e.toString(),
+            'message',
+            contains('SHA-256 verification failed'),
+          )),
+        );
+        expect(tmp.existsSync(), isFalse);
+      }, fakeDownload(chunkSize: chunkSize));
     });
   });
 }
