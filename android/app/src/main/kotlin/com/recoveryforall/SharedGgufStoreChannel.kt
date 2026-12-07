@@ -28,10 +28,14 @@ import java.util.concurrent.Executors
  * Storage Access Framework bridge for the shared GGUF model store
  * (spec §2 D2/D3/D5, §5–§9).
  *
- * The user picks a parent folder once (canonical: the storage root
- * `/storage/emulated/0/`) through the system tree picker. This channel
- * creates or adopts the hidden
- * `.Sovereign_GGUFs` folder inside it, lists and hashes its `.gguf`
+ * The user picks a folder once through the system tree picker — the
+ * `.Sovereign_GGUFs` folder itself at the root of internal storage
+ * (canonical: `/storage/emulated/0/.Sovereign_GGUFs`), or any other
+ * parent, in which case this channel creates or adopts the hidden
+ * `.Sovereign_GGUFs` folder inside it. The picked tree itself is never
+ * nested: a picked `.Sovereign_GGUFs` is adopted directly (spec D2 —
+ * Android 11+ cannot pick the storage root itself, so the folder
+ * itself is the grant). This channel lists and hashes its `.gguf`
  * files, copies verified downloads into it, maintains `models.json`,
  * and opens model files as file descriptors so llama.cpp can load them
  * from `/proc/self/fd/<n>` without copying them into app-private storage.
@@ -113,7 +117,8 @@ class SharedGgufStoreChannel(private val activity: FragmentActivity) :
                     // No initial URI: Android 11+ SAF cannot take the
                     // storage root as an initial URI, so the picker opens
                     // at the system default and the Dart onboarding steers
-                    // the user to the top level of internal storage.
+                    // the user to pick the `.Sovereign_GGUFs` folder itself
+                    // at the top level of internal storage.
                     pickTreeLauncher.launch(null)
                 }
             }
@@ -126,28 +131,51 @@ class SharedGgufStoreChannel(private val activity: FragmentActivity) :
             "ensureStoreFolder" -> runOnFileThread(result) {
                 val treeUri = requiredUri(call, "treeUri")
                 requireGrant(treeUri)
-                val parent = DocumentFile.fromTreeUri(activity, treeUri)
+                val picked = DocumentFile.fromTreeUri(activity, treeUri)
                     ?: throw IoError("Could not open the picked folder")
-                val existing = parent.findFile(STORE_FOLDER_NAME)
-                if (existing != null && !existing.isDirectory) {
-                    // A stray *file* with the store name: adopt-if-exists
-                    // only ever applies to a directory. Refuse rather
-                    // than treating a file as the model folder.
-                    throw IoError(
-                        "$STORE_FOLDER_NAME exists in the picked folder " +
-                            "but is a file, not a folder",
+                // Folder-itself grant (spec D2): Android 11+ SAF cannot
+                // pick the storage root, so onboarding steers the user to
+                // pick the `.Sovereign_GGUFs` folder itself. When the
+                // picked tree IS the store folder, adopt it directly —
+                // never create a nested `.Sovereign_GGUFs` inside it, or
+                // no Sovereign app would share the same folder. Its
+                // parent is the storage root, which a tree URI cannot
+                // name, so the display name is the fixed
+                // "Internal storage"; the folderUri is authoritative.
+                // A picked *file* with the store name falls through to
+                // the parent branch below and fails at createDirectory
+                // rather than being adopted.
+                if (picked.isDirectory && picked.name == STORE_FOLDER_NAME) {
+                    result.success(
+                        mapOf(
+                            "treeUri" to treeUri.toString(),
+                            "folderUri" to treeUri.toString(),
+                            "parentName" to "Internal storage",
+                        ),
+                    )
+                } else {
+                    val existing = picked.findFile(STORE_FOLDER_NAME)
+                    if (existing != null && !existing.isDirectory) {
+                        // A stray *file* with the store name:
+                        // adopt-if-exists only ever applies to a
+                        // directory. Refuse rather than treating a file
+                        // as the model folder.
+                        throw IoError(
+                            "$STORE_FOLDER_NAME exists in the picked folder " +
+                                "but is a file, not a folder",
+                        )
+                    }
+                    val folder = existing
+                        ?: picked.createDirectory(STORE_FOLDER_NAME)
+                        ?: throw IoError("Could not create $STORE_FOLDER_NAME")
+                    result.success(
+                        mapOf(
+                            "treeUri" to treeUri.toString(),
+                            "folderUri" to folder.uri.toString(),
+                            "parentName" to (picked.name ?: "Internal storage"),
+                        ),
                     )
                 }
-                val folder = existing
-                    ?: parent.createDirectory(STORE_FOLDER_NAME)
-                    ?: throw IoError("Could not create $STORE_FOLDER_NAME")
-                result.success(
-                    mapOf(
-                        "treeUri" to treeUri.toString(),
-                        "folderUri" to folder.uri.toString(),
-                        "parentName" to (parent.name ?: "Internal storage"),
-                    ),
-                )
             }
             "getTreeDisplayName" -> runOnFileThread(result) {
                 val treeUri = requiredUri(call, "treeUri")

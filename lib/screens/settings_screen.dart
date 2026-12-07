@@ -1806,12 +1806,13 @@ class SettingsScreenState extends ConsumerState<SettingsScreen> {
                   ),
                   Text(
                     'Your Sovereign apps share one model folder, so you '
-                    'download each model once. Pick the top level of your '
-                    'phone\'s internal storage (the screen that lists '
-                    'folders like DCIM, Documents and Download) and we\'ll '
-                    'create a hidden .Sovereign_GGUFs folder there. If '
-                    'another Sovereign app already made one, we\'ll use it '
-                    'instead of making a second folder.',
+                    'download each model once. It lives at the root of '
+                    'your phone\'s internal storage: in the picker, open '
+                    'Internal storage and choose the hidden '
+                    '.Sovereign_GGUFs folder. If it isn\'t there yet, '
+                    'create it first (your file manager, or the picker\'s '
+                    'New folder) and then pick it — Android won\'t let an '
+                    'app pick the storage root itself.',
                     style: TextStyle(
                         color:
                             Theme.of(context).colorScheme.onSurfaceVariant,

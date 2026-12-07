@@ -94,14 +94,18 @@ class SharedFolderInfo {
     required this.parentName,
   });
 
-  /// The user-picked parent tree URI (persisted grant).
+  /// The user-picked tree URI (persisted grant): either the
+  /// `.Sovereign_GGUFs` folder itself or a parent containing it.
   final String treeUri;
 
-  /// The `.Sovereign_GGUFs` folder URI inside the parent.
+  /// The `.Sovereign_GGUFs` folder URI — equal to [treeUri] when the
+  /// picked tree IS the folder (folder-itself grant), otherwise the
+  /// child folder inside the picked parent.
   final String folderUri;
 
-  /// Display name of the parent (e.g. `Internal storage` for the
-  /// storage root).
+  /// Display name of the parent: `Internal storage` when the picked
+  /// tree is the store folder itself (its parent is the storage root),
+  /// else the picked parent's own name.
   final String parentName;
 }
 

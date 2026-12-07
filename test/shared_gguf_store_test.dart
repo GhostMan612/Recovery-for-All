@@ -11,6 +11,11 @@
 //   * Index merge — keyed by sha256, no-hash entries ignored, unknown
 //     fields ignored, last-writer-wins
 //   * Scan wiring — the store service against a mocked SAF channel
+//   * Folder-itself grant — the picked tree IS `.Sovereign_GGUFs`
+//     (folderUri == treeUri, adopted directly, never nested) vs a
+//     picked parent (child adopted/created inside it); the native
+//     branch itself is device-gated, this pins the Dart side of the
+//     contract
 //
 // No bytes leave the machine: headers are built in-test, the channel is
 // mocked, and no download runs.
@@ -582,6 +587,111 @@ void main() {
       final suggestion = await store.suggest();
       expect(suggestion.source, GgufSuggestionSource.present);
       expect(suggestion.sharedFile, 'Qwen3.5-0.8B-Q4_K_M.gguf');
+    });
+  });
+
+  group('folder-itself grant (mocked SAF channel)', () {
+    const channel = MethodChannel('com.recoveryforall/shared_gguf_store');
+    // The picked tree IS the store folder: the storage root cannot be
+    // picked on Android 11+, so the user picks `.Sovereign_GGUFs`
+    // itself and the native side adopts it directly (folderUri ==
+    // treeUri) — never a nested `.Sovereign_GGUFs/.Sovereign_GGUFs`.
+    // The native branch itself cannot run on host; this group pins the
+    // Dart side of the contract: when the channel returns
+    // folderUri == treeUri, setup persists and uses it as-is.
+    const folderTreeUri =
+        'content://com.android.externalstorage.documents/tree/primary%3A.Sovereign_GGUFs';
+    const rootTreeUri =
+        'content://com.android.externalstorage.documents/tree/primary%3A';
+    const rootFolderUri = '$rootTreeUri/document/primary%3A.Sovereign_GGUFs';
+
+    final ensureCalls = <String>[];
+    final listCalls = <String>[];
+    var pickedTreeUri = folderTreeUri;
+
+    setUp(() {
+      SharedPreferences.setMockInitialValues({});
+      SharedGgufStoreService().resetForTest();
+      ensureCalls.clear();
+      listCalls.clear();
+      pickedTreeUri = folderTreeUri;
+      TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger
+          .setMockMethodCallHandler(channel, (call) async {
+        switch (call.method) {
+          case 'pickTree':
+            return pickedTreeUri;
+          case 'ensureStoreFolder':
+            final treeUri = (call.arguments as Map)['treeUri'] as String;
+            ensureCalls.add(treeUri);
+            if (treeUri == folderTreeUri) {
+              // Folder-itself grant: the native side adopts the picked
+              // tree directly — folderUri IS the tree URI.
+              return {
+                'treeUri': treeUri,
+                'folderUri': treeUri,
+                'parentName': 'Internal storage',
+              };
+            }
+            return {
+              'treeUri': treeUri,
+              'folderUri': rootFolderUri,
+              'parentName': 'Internal storage',
+            };
+          case 'listStoreFiles':
+            listCalls.add(
+              (call.arguments as Map)['folderUri'] as String,
+            );
+            return [];
+          default:
+            return null;
+        }
+      });
+    });
+
+    tearDown(() {
+      TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger
+          .setMockMethodCallHandler(channel, null);
+      SharedGgufStoreService().resetForTest();
+    });
+
+    test('picking the folder itself adopts it directly, never nested',
+        () async {
+      final store = SharedGgufStoreService();
+      final folder = await store.pickAndSetupFolder();
+      expect(folder, isNotNull);
+      expect(folder!.treeUri, folderTreeUri);
+      expect(folder.folderUri, folderTreeUri);
+      expect(folder.parentName, 'Internal storage');
+      expect(
+        folder.folderUri.contains('.Sovereign_GGUFs/.Sovereign_GGUFs'),
+        isFalse,
+      );
+      final prefs = await SharedPreferences.getInstance();
+      expect(
+        prefs.getString(SharedGgufStoreService.keyTreeUri),
+        folderTreeUri,
+      );
+      expect(prefs.getBool(SharedGgufStoreService.keySetup), isTrue);
+      // The Dart side handed exactly the picked tree to the channel —
+      // no nested child URI was ever constructed.
+      expect(ensureCalls, [folderTreeUri]);
+      // A rescan lists files under the adopted folder itself.
+      expect(await store.scan(), isEmpty);
+      expect(listCalls, isNotEmpty);
+      expect(listCalls, everyElement(folderTreeUri));
+    });
+
+    test('picking a parent still adopts/creates the child inside it',
+        () async {
+      pickedTreeUri = rootTreeUri;
+      final store = SharedGgufStoreService();
+      final folder = await store.pickAndSetupFolder();
+      expect(folder, isNotNull);
+      expect(folder!.treeUri, rootTreeUri);
+      expect(folder.folderUri, rootFolderUri);
+      expect(folder.folderUri, isNot(folder.treeUri));
+      expect(folder.parentName, 'Internal storage');
+      expect(ensureCalls, [rootTreeUri]);
     });
   });
 }

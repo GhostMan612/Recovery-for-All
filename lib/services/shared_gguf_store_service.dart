@@ -7,11 +7,15 @@
 //
 // Shared GGUF model store (spec §2–§10): one `.Sovereign_GGUFs` folder,
 // picked once through the SAF tree picker, shared by every Sovereign app
-// on the phone. Canonical parent: the storage root `/storage/emulated/0/`
-// (spec D2). The picker opens at the system default — Android 11+ cannot
+// on the phone. Canonical location: `/storage/emulated/0/.Sovereign_GGUFs`
+// (spec D2). Two grant shapes, both accepted: the picked tree IS the
+// `.Sovereign_GGUFs` folder itself — the only way to reach the root
+// location, since Android 11+ cannot pick the storage root — adopted
+// directly, never nested; or a parent, inside which the folder is adopted
+// or created. The picker opens at the system default — Android 11+ cannot
 // take the root as an initial URI — so the onboarding steers the user to
-// the top level of internal storage; an existing folder there is adopted,
-// never duplicated. Owns the grant state, the scanner, the `models.json`
+// pick the folder itself at the top level of internal storage; an existing
+// folder there is adopted, never duplicated. Owns the grant state, the scanner, the `models.json`
 // index, the suggester wiring, the shared-folder downloader, the fd
 // loader helpers, and the one-time legacy migration.
 //
@@ -172,11 +176,17 @@ class SharedGgufStoreService {
   // ---- setup flow (spec §10) ----
 
   /// Runs the first-run flow: system folder picker → persist the grant
-  /// → create/adopt `.Sovereign_GGUFs` → store the tree URI. Returns
+  /// → adopt/create `.Sovereign_GGUFs` → store the tree URI. Returns
   /// the folder info, or null when the user cancels the picker. The user
-  /// picks the storage root (top level of internal storage); the picker
-  /// itself opens at the system default because Android 11+ cannot take
-  /// the root as an initial URI (see the native `pickTree`).
+  /// picks the `.Sovereign_GGUFs` folder itself at the top level of
+  /// internal storage — Android 11+ cannot pick the storage root, so the
+  /// folder itself is the grant; any other picked parent is also
+  /// accepted, with the folder adopted or created inside it (spec D2).
+  /// When the picked tree IS the folder, the native side returns
+  /// `folderUri == treeUri` and this side persists and uses it as-is —
+  /// no nested path is ever constructed. The picker itself opens at the
+  /// system default because Android 11+ cannot take the root as an
+  /// initial URI (see the native `pickTree`).
   Future<SharedFolderInfo?> pickAndSetupFolder() async {
     final picked = await _invoke('pickTree') as String?;
     if (picked == null || picked.isEmpty) return null; // user cancelled
@@ -189,8 +199,9 @@ class SharedGgufStoreService {
     return folder;
   }
 
-  /// The folder in use, creating/adopting `.Sovereign_GGUFs` under the
-  /// stored parent when needed. Throws [SharedGgufNotSetup] before setup
+  /// The folder in use, adopting `.Sovereign_GGUFs` — directly when the
+  /// stored tree IS the folder, or creating/adopting it under the stored
+  /// parent — when needed. Throws [SharedGgufNotSetup] before setup
   /// and [SharedGgufGrantLost] when the grant is gone.
   Future<SharedFolderInfo> getFolderInfo() async {
     final cached = _folderInfo;
