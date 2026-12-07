@@ -32,6 +32,18 @@ class RewardLedgerRepository {
     required RecoveryAction action,
     required RewardAllocation allocation,
   }) async {
+    // M4 residual: the cap read inside the transaction sums Drift
+    // directly, so a same-day balance left in the retired prefs ledger
+    // by a pre-M4 build would not count toward the cap if this is the
+    // session's first grant — the coordinator path never calls the
+    // pet-service cap read that runs the migration. Carry any legacy
+    // balance over FIRST, before the transaction opens: the migration
+    // does SharedPreferences I/O plus its own Drift write, so it cannot
+    // run inside the transaction (this method keeps the transaction
+    // 100% pure Drift). Best-effort and idempotent — a no-op once the
+    // legacy key is gone — and it leaves the key in place on failure,
+    // so the next cap read retries.
+    await RecoveryPetService.migrateLegacyEarnDayLedger();
     return await database.transaction(() async {
       // 1. Check if receipt already exists for this stable event ID
       final existingReceipt = await (database.select(database.rewardReceipts)

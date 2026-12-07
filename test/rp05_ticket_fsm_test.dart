@@ -30,6 +30,23 @@ void main() {
     await db.close();
   });
 
+  test('TicketCategory owns the fixed picker list and its labels', () {
+    expect(
+      TicketCategory.values.map((c) => c.name).toList(),
+      ['safety', 'meeting', 'app', 'fellowship', 'other'],
+    );
+    expect(
+      TicketCategory.values.map((c) => c.label).toList(),
+      ['Safety', 'Meeting', 'App help', 'Fellowship', 'Other'],
+    );
+    expect(TicketCategory.tryParse('safety'), TicketCategory.safety);
+    expect(TicketCategory.tryParse('meeting'), TicketCategory.meeting);
+    // An unknown stored value parses to null, so the UI renders the raw
+    // string instead of relabelling it as `other`.
+    expect(TicketCategory.tryParse('retired-category'), isNull);
+    expect(TicketCategory.tryParse(''), isNull);
+  });
+
   test('full FSM chain includes unconfirmedDone and allows cancel branches', () {
     expect(
       TicketFsm.forwardChain,

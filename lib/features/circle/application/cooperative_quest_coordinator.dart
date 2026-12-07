@@ -25,6 +25,17 @@ class CooperativeQuestCoordinator {
   /// (tools/verify_invariants.py REQUIRED_KEYS).
   static const String prefsKey = 'coop_quest_state_v1';
 
+  /// Cap on the processed-contribution-id set (and on the persisted
+  /// blob that carries it). The ids are unique per tap (quest id +
+  /// actor + timestamp + per-screen sequence + `Random.secure()` salt),
+  /// so the set only ever dedupes a re-submission of the *same*
+  /// contribution object — a double-submit or a retry — and the dedupe
+  /// window that matters is recent. Evicting the oldest ids past the
+  /// cap can therefore only re-count an id replayed after 500 newer
+  /// contributions, which is a replay, not a double-tap. At one tap a
+  /// day the window is ~16 months and the blob stays ~30 KB.
+  static const int maxProcessedContributionIds = 500;
+
   final ValueNotifier<List<CooperativeQuest>> questsNotifier =
       ValueNotifier<List<CooperativeQuest>>([]);
 
@@ -104,6 +115,11 @@ class CooperativeQuestCoordinator {
     }
 
     _processedContributions.add(contribution.contributionId);
+    // Bounded by design (see [maxProcessedContributionIds]): the Set
+    // is insertion-ordered, so the oldest id is the first element.
+    while (_processedContributions.length > maxProcessedContributionIds) {
+      _processedContributions.remove(_processedContributions.first);
+    }
     _quests[questId] = quest.copyWith(
       currentContributions: quest.currentContributions + 1,
     );
@@ -179,11 +195,19 @@ class CooperativeQuestCoordinator {
 
       final processed = data['processedContributionIds'];
       if (processed is List) {
+        final ids = <String>[];
         for (final id in processed) {
           if (id is String && id.isNotEmpty) {
-            _processedContributions.add(id);
+            ids.add(id);
           }
         }
+        // A blob written before the cap (or by a future build with a
+        // larger one) is trimmed to the newest ids on restore, so the
+        // in-memory set can never exceed the cap via this path either.
+        final trimmed = ids.length > maxProcessedContributionIds
+            ? ids.sublist(ids.length - maxProcessedContributionIds)
+            : ids;
+        _processedContributions.addAll(trimmed);
       }
       _notify();
     } catch (_) {

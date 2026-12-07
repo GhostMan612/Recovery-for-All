@@ -145,6 +145,34 @@ void main() {
         reason: 'migration removes the legacy key once reconciled');
   });
 
+  test('coordinator-first action after upgrade sees the migrated legacy balance',
+      () async {
+    await RecoveryPetService.ensureHatched();
+    // A pre-M4 build left today's total in the retired prefs ledger
+    // with no matching Drift row — and this session's FIRST grant goes
+    // through the coordinator, which sums Drift directly and never
+    // called the pet-service cap read that runs the migration.
+    final now = DateTime.now();
+    final dayKey = '${now.year}-${now.month}-${now.day}';
+    final prefs = await SharedPreferences.getInstance();
+    await prefs.setString('recovery_pet_earn_day_v1', '$dayKey:55');
+
+    final coordinator = RecoveryActionCoordinator(database: db);
+    final r = await coordinatorJournal(coordinator, 'm4_journal_first_after_upgrade');
+    expect(r.outcome, RewardOutcome.granted);
+    expect(
+      r.sparksAwarded,
+      5,
+      reason: 'coordinator sub-cap 60 minus the 55 migrated legacy '
+          'sparks leaves 5 — without the migration the grant pays 10 '
+          'and the day over-grants',
+    );
+    expect(await RecoveryPetService.earnedToday(), 60,
+        reason: 'the migrated 55 plus the 5 granted fill the sub-cap');
+    expect(prefs.getString('recovery_pet_earn_day_v1'), isNull,
+        reason: 'migration removes the legacy key once carried over');
+  });
+
   test('a stale pre-M4 prefs earn-day value is dropped, not carried over',
       () async {
     await RecoveryPetService.ensureHatched();

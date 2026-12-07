@@ -510,7 +510,11 @@ void main() {
                 'name': 'Qwen3.5-0.8B-Q4_K_M.gguf',
                 'uri': qwenUri,
                 'sizeBytes': 530000000,
-                'lastModified': 0,
+                // A real mtime: the scan must carry it onto SharedModelInfo
+                // (the chatbot fingerprint keys off it for shared-only
+                // models). `broken.gguf` below keeps 0, which the channel
+                // sends when the provider reports no mtime.
+                'lastModified': 1780000000000,
               },
               {
                 'name': 'broken.gguf',
@@ -566,10 +570,17 @@ void main() {
       expect(qwen.sha256, qwenSha);
       expect(qwen.paramsB, closeTo(0.8, 1e-9));
       expect(qwen.paramsSource, 'header');
+      // #113 follow-up: the channel mtime reaches SharedModelInfo, and
+      // a 0 mtime (provider unknown) stays null instead of the epoch.
+      expect(
+        qwen.lastModified,
+        DateTime.fromMillisecondsSinceEpoch(1780000000000, isUtc: true),
+      );
 
       final broken = models.firstWhere((m) => m.file == 'broken.gguf');
       expect(broken.recognized, isFalse);
       expect(broken.verified, isFalse);
+      expect(broken.lastModified, isNull);
 
       // The indexed file needed no stream-hash and no index rewrite.
       expect(methodCalls, isNot(contains('sha256File')));
@@ -582,6 +593,17 @@ void main() {
       final suggestion = await store.suggest();
       expect(suggestion.source, GgufSuggestionSource.present);
       expect(suggestion.sharedFile, 'Qwen3.5-0.8B-Q4_K_M.gguf');
+    });
+
+    test('sharedModelModified returns the scanned mtime for a catalog model',
+        () async {
+      final store = SharedGgufStoreService();
+      await store.scan();
+      expect(
+        await store.sharedModelModified('qwen35_08b'),
+        DateTime.fromMillisecondsSinceEpoch(1780000000000, isUtc: true),
+      );
+      expect(await store.sharedModelModified('no_such_model'), isNull);
     });
   });
 }

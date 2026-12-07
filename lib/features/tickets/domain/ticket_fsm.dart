@@ -19,6 +19,35 @@ enum TicketStatus {
   canceled,
 }
 
+/// The fixed category list for new tickets (RP-05b, D3). The service
+/// stores the wire value (`name`) as a free String — the column predates
+/// the enum and must keep round-tripping rows written before it — but
+/// the picker offers exactly these values, so no new category can be
+/// invented by the UI. The screen used to own this list as a
+/// `(String, String)` constant; the domain owns it now.
+enum TicketCategory {
+  safety('Safety'),
+  meeting('Meeting'),
+  app('App help'),
+  fellowship('Fellowship'),
+  other('Other');
+
+  const TicketCategory(this.label);
+
+  /// Display label for the picker and list rows.
+  final String label;
+
+  /// Tolerant parse for stored rows: null for a value no current
+  /// category owns, so the UI can fall back to the raw stored string
+  /// instead of relabelling an unknown value as `other`.
+  static TicketCategory? tryParse(String value) {
+    for (final category in TicketCategory.values) {
+      if (category.name == value) return category;
+    }
+    return null;
+  }
+}
+
 class TicketFsm {
   const TicketFsm._();
 
