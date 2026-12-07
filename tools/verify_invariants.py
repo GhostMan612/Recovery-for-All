@@ -272,10 +272,13 @@ REQUIRED_KEYS = {
     "recovery_pet_v1": "services/recovery_pet_service.dart",
     "recovery_pet_walk_day_v1": "services/recovery_pet_service.dart",
     "recovery_pet_earn_day_v1": "services/recovery_pet_service.dart",
-    "sos_sponsor_phone": "services/sos_notification_service.dart",
-    "sos_custom_help_phone": "services/sos_notification_service.dart",
+    # P20 (CF-1): `sos_sponsor_phone`, `sos_custom_help_phone`, and
+    # `sos_safety_plan` no longer live in SharedPreferences — they moved
+    # to flutter_secure_storage in services/sos_notification_service.dart,
+    # so they are no longer pinned here. The remaining SOS prefs keys
+    # (`sos_enabled`, `sos_lock_screen_public`,
+    # `sos_notif_permission_requested_v1`) are non-sensitive booleans.
     "sos_enabled": "services/sos_notification_service.dart",
-    "sos_safety_plan": "services/sos_notification_service.dart",
     "sos_lock_screen_public": "services/sos_notification_service.dart",
     "sos_notif_permission_requested_v1": "services/sos_notification_service.dart",
     "sponsor_registered_v1": "services/sponsor_link_service.dart",
@@ -323,7 +326,7 @@ KEY_PAT = re.compile(
     r"gguf_|feedback_|seen_|pet_trials_|companion_guide_|tutorial_chatbot_|"
     r"gentle_reminder_|recovery_pet_|"
     r"meeting_cache_v1|meeting_cache_stamp_v1|meeting_sources_v1|"
-    r"sos_sponsor_phone|sos_custom_help_phone|sos_enabled|sos_safety_plan|"
+    r"sos_enabled|"
     r"sos_lock_screen_public|sos_notif_permission_requested_v1|"
     r"sponsor_registered_v1|sponsor_signoff_ledger_v1|"
     r"step_sensor_offset_v1|step_bundles_v1|"

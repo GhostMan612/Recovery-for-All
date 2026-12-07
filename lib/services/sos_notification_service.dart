@@ -1,9 +1,12 @@
+// lib/services/sos_notification_service.dart
 // ============================================================
 // As Above, So Below. As Within, So Without.
 // The Future Dictates the Past and the Past is Always Present.
 // ============================================================
 
 import 'dart:async';
+import 'package:flutter/foundation.dart';
+import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:flutter_local_notifications/flutter_local_notifications.dart';
 
@@ -12,12 +15,47 @@ import '../core/resources/external_launch_helper.dart';
 class SosNotificationService {
   static final FlutterLocalNotificationsPlugin _notificationsPlugin = FlutterLocalNotificationsPlugin();
 
-  static const String prefSponsor = 'sos_sponsor_phone';
-  static const String prefCustom = 'sos_custom_help_phone';
+  /// SOS contacts, kept in flutter_secure_storage (P20, CF-1). These three
+  /// used to live in plaintext SharedPreferences, which left a sponsor
+  /// phone, a help-line number, and free-text safety-plan content (triggers,
+  /// warning signs, coping actions) in plaintext prefs XML. Same pattern as
+  /// the #60 pairing-code move in `SponsorLinkService`: the key strings are
+  /// unchanged, only the store moved, and a legacy prefs entry is migrated
+  /// into secure storage (and deleted) on the next read. The remaining SOS
+  /// prefs keys (`sos_enabled`, `sos_lock_screen_public`,
+  /// `sos_notif_permission_requested_v1`) are non-sensitive booleans and
+  /// stay in SharedPreferences.
+  static const String secureSponsor = 'sos_sponsor_phone';
+  static const String secureCustom = 'sos_custom_help_phone';
+  static const String secureSafetyPlan = 'sos_safety_plan';
   static const String prefEnabled = 'sos_enabled';
-  static const String prefSafetyPlan = 'sos_safety_plan';
   static const String prefLockScreenPublic = 'sos_lock_screen_public';
   static const String prefNotifPermissionRequested = 'sos_notif_permission_requested_v1';
+
+  static const FlutterSecureStorage _secure = FlutterSecureStorage();
+
+  /// Bound on every secure-storage call. A platform call is an unbounded
+  /// await: with no platform implementation registered (widget tests that
+  /// never install the secure-storage mock) the read/write Future never
+  /// settles at all under FakeAsync — it does not even throw — so any
+  /// screen awaiting [getStoredSettings] hung forever with its loader
+  /// spinning (StoryVignetteScreen via `loadRelapsePlan`, rea_phase5). A
+  /// dead keychain on device would do the same. 5s is far above a normal
+  /// keychain round-trip (ms); on expiry the read degrades to the prefs
+  /// fallback and the write is treated as failed, never as hung.
+  static const Duration _secureTimeout = Duration(seconds: 5);
+
+  /// Bounded best-effort secure write for [saveSettings]: one dead key
+  /// must not abort the other writes or the Drift write the caller makes
+  /// next (the Drift profile copy is canonical). Failures are logged.
+  static Future<void> _writeSecure(String key, String? value) async {
+    if (value == null) return;
+    try {
+      await _secure.write(key: key, value: value).timeout(_secureTimeout);
+    } catch (e) {
+      debugPrint('[sos] secure SOS write failed ($key): $e');
+    }
+  }
 
   static Future<void> initialize() async {
     // A DRAWABLE name, not a mipmap reference. The plugin resolves this with
@@ -50,15 +88,95 @@ class SosNotificationService {
     }
   }
 
+  /// Reads one SOS contact from secure storage, migrating a legacy
+  /// plaintext prefs entry of the same name on first sight (and deleting
+  /// the prefs copy). The secure copy is authoritative when both exist:
+  /// the legacy entry is still deleted so no plaintext copy remains. A
+  /// failed secure write never deletes the legacy entry — losing both
+  /// copies would silently unlink the contact — and the legacy value is
+  /// returned so the caller still works.
+  static Future<String?> _readSecureOrMigrate(String key) async {
+    String? secureValue;
+    try {
+      // Bounded: on expiry the read degrades to null and the prefs
+      // fallback below runs (see _secureTimeout).
+      secureValue = await _secure.read(key: key).timeout(
+        _secureTimeout,
+        onTimeout: () => null,
+      );
+    } catch (e) {
+      debugPrint('[sos] secure SOS read failed: $e');
+    }
+    String? legacyValue;
+    try {
+      final prefs = await SharedPreferences.getInstance();
+      legacyValue = prefs.getString(key);
+      if (legacyValue != null) {
+        if (secureValue == null) {
+          try {
+            // Bounded too: a timeout throws, the catch below keeps the
+            // legacy entry (deleting it before the write lands would lose
+            // the contact) and returns the legacy value.
+            await _secure
+                .write(key: key, value: legacyValue)
+                .timeout(_secureTimeout);
+            await prefs.remove(key);
+            return legacyValue;
+          } catch (e) {
+            debugPrint('[sos] SOS migration to secure storage failed: $e');
+            return legacyValue;
+          }
+        }
+        await prefs.remove(key);
+      }
+    } catch (_) {}
+    return secureValue ?? legacyValue;
+  }
+
+  /// Deletes any legacy plaintext prefs copies of the SOS trio. Called on
+  /// every save so a stale plaintext entry can never survive alongside the
+  /// secure copy.
+  static Future<void> _deleteLegacyPrefsCopies() async {
+    try {
+      final prefs = await SharedPreferences.getInstance();
+      await prefs.remove(secureSponsor);
+      await prefs.remove(secureCustom);
+      await prefs.remove(secureSafetyPlan);
+    } catch (_) {}
+  }
+
+  /// Persists the SOS contacts to secure storage. Only non-null arguments
+  /// are written, so a caller updating one contact (e.g. the relapse-plan
+  /// sync writing only the safety plan) cannot blank the other two.
+  static Future<void> saveSettings({
+    String? sponsor,
+    String? custom,
+    String? safetyPlan,
+  }) async {
+    if (sponsor != null) await _writeSecure(secureSponsor, sponsor);
+    if (custom != null) await _writeSecure(secureCustom, custom);
+    if (safetyPlan != null) await _writeSecure(secureSafetyPlan, safetyPlan);
+    await _deleteLegacyPrefsCopies();
+  }
+
+  /// Reads the SOS settings: the contact trio from secure storage (with
+  /// one-time migration of any legacy plaintext prefs entry) and the
+  /// non-sensitive toggles from SharedPreferences. The contact values are
+  /// returned raw: `null` means never written, `''` means explicitly
+  /// cleared — the settings screen's one-time Drift reconciliation needs
+  /// that distinction (a cleared number must not resurrect the stale
+  /// onboarding value held in the profile).
   static Future<({String? custom, bool enabled, bool lockScreenPublic, String safetyPlan, String? sponsor})> getStoredSettings() async {
     final prefs = await SharedPreferences.getInstance();
-    final sponsor = prefs.getString(prefSponsor);
+    final sponsor = await _readSecureOrMigrate(secureSponsor);
+    final custom = await _readSecureOrMigrate(secureCustom);
+    final safetyPlan = await _readSecureOrMigrate(secureSafetyPlan);
     return (
-      custom: prefs.getString(prefCustom),
+      custom: custom,
       enabled: prefs.getBool(prefEnabled) ?? true,
       lockScreenPublic: prefs.getBool(prefLockScreenPublic) ?? true,
-      safetyPlan: prefs.getString(prefSafetyPlan) ?? '',
-      sponsor: (sponsor != null && sponsor.isNotEmpty) ? sponsor : null,
+      safetyPlan: safetyPlan ?? '',
+      sponsor: sponsor,
     );
   }
 

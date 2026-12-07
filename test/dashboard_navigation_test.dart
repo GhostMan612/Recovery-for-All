@@ -24,6 +24,7 @@ import 'package:drift/native.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 import 'package:flutter_secure_storage/test/test_flutter_secure_storage_platform.dart';
 import 'package:flutter_secure_storage_platform_interface/flutter_secure_storage_platform_interface.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -57,12 +58,13 @@ import 'package:recovery_for_all/widgets/dashboard_sections.dart';
 /// it — it never pumps the shell.
 class _StaticDashboardDataNotifier extends DashboardDataNotifier {
   final RecoveryPet _pet;
+  final Profile? _profile;
 
-  _StaticDashboardDataNotifier(this._pet);
+  _StaticDashboardDataNotifier(this._pet, {this._profile});
 
   @override
   DashboardDataState build() =>
-      DashboardDataState(pet: _pet, loading: false);
+      DashboardDataState(pet: _pet, loading: false, profile: _profile);
 
   @override
   Future<void> refreshPet() async {}
@@ -213,7 +215,7 @@ void main() {
     /// and pumpAndSettle only times out. Six 100 ms pumps are enough for
     /// the Drift loads, the prefs reads, and the Settings profile load to
     /// land.
-    Future<void> pumpShell(WidgetTester tester) async {
+    Future<void> pumpShell(WidgetTester tester, {Profile? profile}) async {
       // P10: the shell is adaptive — at the default 800dp test surface it
       // renders a NavigationRail, not a NavigationBar. These tests assert
       // phone-shell behavior, so pin a phone-width surface. The ratio
@@ -246,8 +248,8 @@ void main() {
         ProviderScope(
           overrides: [
             databaseProvider.overrideWithValue(db),
-            dashboardDataProvider
-                .overrideWith(() => _StaticDashboardDataNotifier(pet)),
+            dashboardDataProvider.overrideWith(
+                () => _StaticDashboardDataNotifier(pet, profile: profile)),
           ],
           child: MaterialApp(
             theme: AppColors.themeDataFor(
@@ -397,9 +399,10 @@ void main() {
 
       // A persisted value written AFTER the shell mounted: the Profile tab
       // only re-reads it when the shell tells it to (refreshState).
-      final prefs = await SharedPreferences.getInstance();
-      await prefs.setString(
-          SosNotificationService.prefCustom, '612-555-0142');
+      // P20: the SOS custom-help number lives in secure storage now.
+      const storage = FlutterSecureStorage();
+      await storage.write(
+          key: SosNotificationService.secureCustom, value: '612-555-0142');
 
       await tester.tap(find.byTooltip('Settings'));
       await tester.pump(const Duration(milliseconds: 100));
@@ -417,9 +420,10 @@ void main() {
     testWidgets('tab-select triggers refreshState()', (tester) async {
       await pumpShell(tester);
 
-      final prefs = await SharedPreferences.getInstance();
-      await prefs.setString(
-          SosNotificationService.prefCustom, '612-555-0142');
+      // P20: the SOS custom-help number lives in secure storage now.
+      const storage = FlutterSecureStorage();
+      await storage.write(
+          key: SosNotificationService.secureCustom, value: '612-555-0142');
       await tester.pump(const Duration(milliseconds: 100));
       await tester.pump(const Duration(milliseconds: 100));
 
@@ -437,6 +441,58 @@ void main() {
       expect(find.text('612-555-0142'), findsOneWidget,
           reason: 'selecting the Profile tab must call refreshState(), '
               're-reading the persisted helpline number into the field');
+      await disposeShell(tester);
+      expect(tester.takeException(), isNull);
+    });
+
+    testWidgets('unknown tool name opens the unavailable screen, not Journal',
+        (tester) async {
+      // P29a (CF-2): a stale/renamed tool name persisted in
+      // `profile.selectedValues` used to open the Journal with no signal.
+      const unknownTool = 'Renamed Tool From An Old Build';
+      final profile = Profile(
+        id: 'active_user_profile',
+        createdAt: 0,
+        biometricLockEnabled: false,
+        selectedGoals: '[]',
+        activePaths: '[]',
+        selectedValues: '["$unknownTool"]',
+      );
+      await pumpShell(tester, profile: profile);
+
+      // Scope to the Path tab's toolbox: the shell is an IndexedStack, so
+      // the tool label also exists in offstage trees and a bare
+      // `find.text` matches more than one widget. The Path grid is the
+      // first ToolGrid in destination order.
+      final toolText = find.descendant(
+        of: find.byType(ToolGrid).first,
+        matching: find.text(unknownTool),
+      );
+      expect(toolText, findsOneWidget);
+
+      // The toolbox grid sits below the fold on the Path tab.
+      // `scrollUntilVisible` cannot be used here: it defaults to
+      // `find.byType(Scrollable)` for the scrollable, and the shell holds
+      // several (one per IndexedStack tab), so it throws "Too many
+      // elements". `ensureVisible` scrolls the card's own ancestor chain
+      // instead, which is exactly the Path tab's scroll view.
+      await tester.ensureVisible(toolText);
+      await tester.pump(const Duration(milliseconds: 100));
+      await tester.pump(const Duration(milliseconds: 100));
+      await tester.tap(toolText);
+      await tester.pump(const Duration(milliseconds: 100));
+      await tester.pump(const Duration(milliseconds: 300));
+
+      expect(find.text('Tool unavailable'), findsWidgets,
+          reason: 'the unknown tool must say so, not silently misroute');
+      expect(
+          find.text('The tool "$unknownTool" is not available in this '
+              'version. It may have been renamed — try updating your '
+              'selected tools in onboarding, or pick another tool.'),
+          findsOneWidget,
+          reason: 'the unavailable screen names the tool it could not open');
+      expect(find.text('My Private Sanctuary'), findsNothing,
+          reason: 'the Journal must not open for a tool that is not the Journal');
       await disposeShell(tester);
       expect(tester.takeException(), isNull);
     });

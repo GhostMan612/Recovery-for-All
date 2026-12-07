@@ -12,8 +12,6 @@ import '../core/motion/app_motion.dart';
 import '../core/resources/external_launch_helper.dart';
 import '../core/theme/app_colors.dart';
 import '../services/recovery_pet_service.dart';
-import '../services/sos_notification_service.dart';
-import 'package:shared_preferences/shared_preferences.dart';
 import '../widgets/app_primitives.dart';
 import '../widgets/celestial_artwork.dart';
 import '../widgets/cosmetic_icon_painter.dart';
@@ -226,14 +224,10 @@ class _OnboardingScreenState extends State<OnboardingScreen> {
         }
       }
 
-      // Sync sponsor phone from onboarding into SOS quick-dial prefs.
-      final sponsorPhone = _sponsorPhoneController.text.trim();
-      if (sponsorPhone.isNotEmpty) {
-        try {
-          final prefs = await SharedPreferences.getInstance();
-          await prefs.setString(SosNotificationService.prefSponsor, sponsorPhone);
-        } catch (_) {}
-      }
+      // The sponsor phone is already persisted with the profile above
+      // (Drift `profiles.sponsor_phone`, the canonical copy — P20). It
+      // used to be duplicated into plaintext SOS prefs here; that copy
+      // is gone, and the SOS hub reads secure storage instead.
 
       // 2. Hatch Local Companion
       await RecoveryPetService.ensureHatched(

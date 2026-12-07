@@ -354,6 +354,16 @@ void main() {
       tester,
     ) async {
       SharedPreferences.setMockInitialValues({});
+      // SosHubSheet loads contacts via SosNotificationService.getStoredSettings,
+      // which does three sequential secure-storage reads each bounded by a
+      // 5 s timeout. With no platform mock the reads never settle, so the
+      // timeout timers are still pending when the test ends (FakeAsync
+      // invariant failure). A 6 s pump cannot settle it either: the reads
+      // are sequential, so all three timeouts need 15 s of fake time.
+      // Install the in-memory mock (same pattern as the P25 group below)
+      // so the reads complete immediately and no timer is created.
+      FlutterSecureStoragePlatform.instance =
+          TestFlutterSecureStoragePlatform({});
       final db = RecoveryDatabase.forTesting(NativeDatabase.memory());
       addTearDown(() async => db.close());
       await tester.pumpWidget(

@@ -140,22 +140,40 @@ class SettingsScreenState extends ConsumerState<SettingsScreen> {
 
   Future<void> _loadProfile() async {
     final profile = await widget.database.getProfile('active_user_profile');
-    final prefs = await SharedPreferences.getInstance();
     final moderator = await CommunityFeedService.isModerator();
     final reminderEnabled = await GentleReminderService.getEnabled();
     final reminderMinutes = await GentleReminderService.getMinutesOfDay();
     final sound = await FeedbackService.soundEnabled();
     final haptics = await FeedbackService.hapticsEnabled();
-    final sponsorPhone =
-        prefs.getString(SosNotificationService.prefSponsor) ??
-            profile?.sponsorPhone ??
-            '';
-    final customHelp =
-        prefs.getString(SosNotificationService.prefCustom) ??
-            profile?.customHelpPhone ??
-            '';
-    final safetyPlan =
-        prefs.getString(SosNotificationService.prefSafetyPlan) ?? '';
+    // P20: SOS contacts live in secure storage; the Drift `profiles`
+    // copy is canonical going forward and is preferred on read once the
+    // one-time reconciliation below has run. The secure copy is the
+    // fallback — and the migration source — because Settings previously
+    // wrote prefs-only: for anyone who edited SOS contacts in Settings,
+    // the profile still holds the stale onboarding value while secure
+    // holds the latest edit (or an explicit clear, ''), so preferring
+    // the profile unconditionally would resurrect a removed or replaced
+    // number. Effective value: the secure value when one was ever
+    // written (null = never set), else the profile copy. Whenever the
+    // effective value differs from the profile copy it is backfilled
+    // into the profile, so the two copies agree from here on and the
+    // save path below (which writes both) keeps them in sync.
+    final sos = await SosNotificationService.getStoredSettings();
+    final sponsorPhone = sos.sponsor ?? profile?.sponsorPhone ?? '';
+    final customHelp = sos.custom ?? profile?.customHelpPhone ?? '';
+    final safetyPlan = sos.safetyPlan;
+    if (sponsorPhone != (profile?.sponsorPhone ?? '')) {
+      await widget.database.setProfileSosPhones(
+        'active_user_profile',
+        sponsorPhone: sponsorPhone,
+      );
+    }
+    if (customHelp != (profile?.customHelpPhone ?? '')) {
+      await widget.database.setProfileSosPhones(
+        'active_user_profile',
+        customHelpPhone: customHelp,
+      );
+    }
     if (mounted) {
       _sponsorController.text = sponsorPhone;
       _customHelpController.text = customHelp;
@@ -2344,13 +2362,22 @@ class SettingsScreenState extends ConsumerState<SettingsScreen> {
                     }
                     final messenger = ScaffoldMessenger.of(context);
                     final scheme = Theme.of(context).colorScheme;
-                    final prefs = await SharedPreferences.getInstance();
                     final sp = _sponsorController.text.trim();
                     final cu = _customHelpController.text.trim();
                     final pl = _safetyPlanController.text.trim();
-                    await prefs.setString(SosNotificationService.prefSponsor, sp);
-                    await prefs.setString(SosNotificationService.prefCustom, cu);
-                    await prefs.setString(SosNotificationService.prefSafetyPlan, pl);
+                    // P20: contacts go to secure storage, never plaintext
+                    // prefs. The Drift profile is written too, so it stays
+                    // the canonical copy (see _loadProfile).
+                    await SosNotificationService.saveSettings(
+                      sponsor: sp,
+                      custom: cu,
+                      safetyPlan: pl,
+                    );
+                    await widget.database.setProfileSosPhones(
+                      'active_user_profile',
+                      sponsorPhone: sp,
+                      customHelpPhone: cu,
+                    );
                     await SosNotificationService.ensureNotificationPermission();
                     await SosNotificationService.startPersistentSos();
                     if (!mounted) return;
