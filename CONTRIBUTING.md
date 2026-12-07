@@ -26,6 +26,16 @@
 4. Stage by explicit path (`git add lib/...`); never use `git add .` or `git add -A`.
 5. Open a focused PR with a change summary, verification evidence, and screenshots for UI changes.
 
+## Golden test data is reviewed like code
+
+Changes to golden fixture files — `test/intent_goldens.jsonl` in
+particular — get the same review as a code change: every added or
+changed row needs a stable `id`, a `source` saying where the text came
+from, and a reason the label is right. Never bulk-regenerate rows to
+make a gate pass, and never lower a gate to make a red run green; if
+the goldens disagree with the classifier, one of them is wrong, and
+the commit message says which.
+
 ## Pre-commit leak gate
 
 Commits are scanned for secrets before they land. The scanner is

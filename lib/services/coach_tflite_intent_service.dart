@@ -160,7 +160,13 @@ static bool _available = false;
     return ids.sublist(0, sentenceLen);
   }
 
-  static Future<CoachIntent?> classifyWithModel(String rawText) async {
+  /// Softmax probabilities over [labelOrder] for [rawText], or null when
+  /// the model is unavailable or inference fails. Test-only seam: the
+  /// golden tests assert argmax + `minConfidence` behaviour against it,
+  /// which is not observable through [classifyWithModel] alone (that
+  /// method collapses a below-threshold argmax to `unknown`).
+  @visibleForTesting
+  static Future<List<double>?> probabilitiesForTest(String rawText) async {
     await loadModel();
     if (!_available || _interpreter == null) return null;
     try {
@@ -176,23 +182,27 @@ static bool _available = false;
       ];
 
       _interpreter!.run(input, output);
-
-      final probs = _softmax(output[0]);
-      var bestProb = 0.0;
-      var bestIdx = -1;
-      for (var i = 0; i < probs.length; i++) {
-        if (probs[i] > bestProb) {
-          bestProb = probs[i];
-          bestIdx = i;
-        }
-      }
-      if (bestIdx < 0 || bestIdx >= labelOrder.length) return null;
-      if (bestProb < minConfidence) return CoachIntent.unknown;
-      return labelOrder[bestIdx];
+      return _softmax(output[0]);
     } catch (e) {
       debugPrint('CoachTfliteIntentService infer failed: $e');
       return null;
     }
+  }
+
+  static Future<CoachIntent?> classifyWithModel(String rawText) async {
+    final probs = await probabilitiesForTest(rawText);
+    if (probs == null) return null;
+    var bestProb = 0.0;
+    var bestIdx = -1;
+    for (var i = 0; i < probs.length; i++) {
+      if (probs[i] > bestProb) {
+        bestProb = probs[i];
+        bestIdx = i;
+      }
+    }
+    if (bestIdx < 0 || bestIdx >= labelOrder.length) return null;
+    if (bestProb < minConfidence) return CoachIntent.unknown;
+    return labelOrder[bestIdx];
   }
 
   static List<double> _softmax(List<double> logits) {
