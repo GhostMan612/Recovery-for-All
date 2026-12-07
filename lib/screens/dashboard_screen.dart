@@ -758,6 +758,18 @@ Future<void> _handleWalk() async {
   /// itself no longer uses an int.
   int get _selectedIndex => _selected.index;
 
+  /// Wide-layout breakpoint (P10): at or above this width the shell uses a
+  /// [NavigationRail] instead of the phone [NavigationBar], and the Path /
+  /// Library tab bodies are capped at [_wideContentMaxWidth]. Same value as
+  /// the Meeting Finder side-by-side breakpoint (P11).
+  static const double _wideBreakpoint = 600;
+
+  /// Maximum width of the Path / Library tab bodies on wide layouts, so a
+  /// tablet or desktop window does not stretch one column full-bleed. Below
+  /// the breakpoint the screen is narrower than this anyway, so the cap is
+  /// a no-op on phones.
+  static const double _wideContentMaxWidth = 720;
+
   late final TutorialChatbotService _tutorialChatbot;
 
   /// The persistent companion guide mounts only once the first-run chatbot
@@ -825,7 +837,13 @@ Future<void> _handleWalk() async {
       );
     }
 
-    return Scaffold(
+    // P10 (adaptive navigation): at or above [_wideBreakpoint] the shell
+    // trades the phone NavigationBar for a leading NavigationRail; the
+    // Scaffold itself becomes the Row's expanded child, so the AppBar spans
+    // the content width only.
+    final isWide = MediaQuery.sizeOf(context).width >= _wideBreakpoint;
+
+    final scaffold = Scaffold(
       backgroundColor: Theme.of(context).colorScheme.surface,
       appBar: AppBar(
         backgroundColor: Theme.of(context).colorScheme.surfaceContainer,
@@ -872,10 +890,11 @@ Future<void> _handleWalk() async {
       // what preserves scroll offset and per-tab edit mode, and it is the
       // precondition for parking a stateful screen (Settings) on a tab.
       //
-      // Trade-off, recorded deliberately: a live Lottie aura or animated
-      // painter keeps ticking while off-screen. The tree is not built twice
-      // (children are lazy) and no state is re-fetched, which is the cost we
-      // are paying instead.
+      // P5: each destination is wrapped in TickerMode (see below), so a
+      // live Lottie aura or animated painter stops ticking while
+      // off-screen. The tree is not built twice (children are lazy) and no
+      // state is re-fetched; the only cost paid is the alive off-screen
+      // state, which is what preserves scroll offset and per-tab edit mode.
       body: Stack(
         children: [
           PopScope(
@@ -895,8 +914,17 @@ Future<void> _handleWalk() async {
             child: IndexedStack(
               index: _selectedIndex,
               children: [
-                for (final destination in DashboardDestination.values)
-                  _bodyFor(destination),
+                // P5: gate off-screen tickers. Without this, the companion
+                // tab's Lottie auras / GameSpriteStage tickers, the Path
+                // tab's Ken Burns loop and the constellation twinkle loop
+                // all keep ticking while another tab is selected.
+                // TickerMode stops the tickers; the IndexedStack still
+                // keeps the state alive.
+                for (var i = 0; i < DashboardDestination.values.length; i++)
+                  TickerMode(
+                    enabled: _selectedIndex == i,
+                    child: _bodyFor(DashboardDestination.values[i]),
+                  ),
               ],
             ),
           ),
@@ -915,24 +943,14 @@ Future<void> _handleWalk() async {
             ),
         ],
       ),
-      bottomNavigationBar: NavigationBar(
-        backgroundColor: Theme.of(context).colorScheme.surfaceContainer,
-        indicatorColor: Theme.of(context).colorScheme.primary.withValues(alpha: 0.22),
-        selectedIndex: _selectedIndex,
-        onDestinationSelected: (i) {
-          final next = DashboardDestination.values[i];
-          setState(() => _selected = next);
-          // A persistent tab is never rebuilt, so it cannot refresh itself.
-          if (next == DashboardDestination.profile) {
-            _profileKey.currentState?.refreshState();
-          }
-          // The Companion tab no longer holds its own pet snapshot, but a
-          // refresh costs one Drift read and guarantees the tab reflects
-          // anything that changed while it was off-screen.
-          if (next == DashboardDestination.companion) {
-            unawaited(ref.read(dashboardDataProvider.notifier).refreshPet());
-          }
-        },
+      bottomNavigationBar: isWide
+          ? null
+          : NavigationBar(
+              backgroundColor: Theme.of(context).colorScheme.surfaceContainer,
+              indicatorColor:
+                  Theme.of(context).colorScheme.primary.withValues(alpha: 0.22),
+              selectedIndex: _selectedIndex,
+              onDestinationSelected: _onDestinationSelected,
         destinations: [
           for (final destination in DashboardDestination.values)
             NavigationDestination(
@@ -969,6 +987,72 @@ Future<void> _handleWalk() async {
         },
       ),
     );
+
+    // P10: wide layouts put the rail beside the shell instead of a bar
+    // under it; the Scaffold keeps its AppBar and SOS FAB, spanning only
+    // the content width.
+    if (!isWide) return scaffold;
+    return Row(
+      children: [
+        _buildNavigationRail(),
+        Expanded(child: scaffold),
+      ],
+    );
+  }
+
+  /// P10: the wide-layout navigation. Same destinations, selection and
+  /// side effects as the phone NavigationBar (see [_onDestinationSelected]);
+  /// only the presentation differs.
+  Widget _buildNavigationRail() {
+    final colorScheme = Theme.of(context).colorScheme;
+    return NavigationRail(
+      backgroundColor: colorScheme.surfaceContainer,
+      indicatorColor: colorScheme.primary.withValues(alpha: 0.22),
+      selectedIndex: _selectedIndex,
+      onDestinationSelected: _onDestinationSelected,
+      labelType: NavigationRailLabelType.all,
+      destinations: [
+        for (final destination in DashboardDestination.values)
+          NavigationRailDestination(
+            icon: Icon(destination.icon,
+                color: colorScheme.onSurface.withValues(alpha: 0.7)),
+            selectedIcon: Icon(destination.selectedIcon,
+                color: colorScheme.onSurface),
+            label: Text(destination.label),
+          ),
+      ],
+    );
+  }
+
+  /// Shared tab-selection side effects for the NavigationBar and the
+  /// NavigationRail.
+  void _onDestinationSelected(int i) {
+    final next = DashboardDestination.values[i];
+    setState(() => _selected = next);
+    // A persistent tab is never rebuilt, so it cannot refresh itself.
+    if (next == DashboardDestination.profile) {
+      _profileKey.currentState?.refreshState();
+    }
+    // The Companion tab no longer holds its own pet snapshot, but a
+    // refresh costs one Drift read and guarantees the tab reflects
+    // anything that changed while it was off-screen.
+    if (next == DashboardDestination.companion) {
+      unawaited(ref.read(dashboardDataProvider.notifier).refreshPet());
+    }
+  }
+
+  /// P10: caps a tab body at [_wideContentMaxWidth] on wide layouts so a
+  /// tablet / desktop window does not stretch one column full-bleed. Below
+  /// the breakpoint the screen is narrower than the cap, so this is a
+  /// no-op on phones.
+  Widget _capWideBody(Widget child) {
+    return Align(
+      alignment: Alignment.topCenter,
+      child: ConstrainedBox(
+        constraints: const BoxConstraints(maxWidth: _wideContentMaxWidth),
+        child: child,
+      ),
+    );
   }
 
   /// Maps a destination to its body. All four have real bodies as of the
@@ -997,7 +1081,7 @@ Future<void> _handleWalk() async {
       child: SafeArea(
         child: SingleChildScrollView(
         padding: const EdgeInsets.all(16.0),
-        child: Column(
+        child: _capWideBody(Column(
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
             SkyCrown(
@@ -1176,7 +1260,7 @@ Future<void> _handleWalk() async {
             ),
             const SizedBox(height: 90),
           ],
-        ),
+        )),
       ),
     ),
     );
@@ -1192,7 +1276,7 @@ Future<void> _handleWalk() async {
       child: SafeArea(
         child: SingleChildScrollView(
           padding: const EdgeInsets.all(16.0),
-          child: Column(
+          child: _capWideBody(Column(
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
               ToolGrid(
@@ -1211,7 +1295,7 @@ Future<void> _handleWalk() async {
               ),
               const SizedBox(height: 90),
             ],
-          ),
+          )),
         ),
       ),
     );
