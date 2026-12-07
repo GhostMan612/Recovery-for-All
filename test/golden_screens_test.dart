@@ -23,6 +23,49 @@
 // - The CI job that runs these goldens is a WORKFLOW change and is NOT
 //   part of this lane: harness + baselines + tests only. See the lane
 //   report for the coordinator's workflow-patch follow-up.
+//
+// DETERMINISM, TWO CLOCKS (PR #130, Wave 2 test-hygiene lane — read this
+// before touching the pump sequence; the previous version of this comment
+// claimed fixed pumps made the captures deterministic, and CI run
+// 47745321220 proved that claim wrong with three pixel-diff failures
+// that pass locally):
+//
+// 1. Fake clock (animation phase). The captures are phase-sensitive to a
+//    single 100 ms step: the splash at 700 ms instead of 800 ms fails at
+//    99.98%. So every capture is pinned to one EXACT fake time with
+//    `pumpToElapsed` (see `bounded_pump.dart`), and waits for loaded
+//    state use zero-duration pumps (`pumpUntilZero`) so the wait cannot
+//    move the capture time. Capture times, measured from `pumpWidget`:
+//    settings 1400 ms, everything else 800 ms, SkyCrown 500 ms.
+//
+// 2. Real clock (engine asset loads). Image bytes are decoded on the
+//    engine thread and only delivered on a real event-loop turn, which
+//    `tester.pump` never takes — so whether a background `Image.asset`
+//    has decoded by capture time depends on machine speed and load, not
+//    on the pump count. The baselines were generated in one run, so they
+//    encode MIXED load states, and each test must reproduce its own
+//    baseline's state exactly (verified by running every test in
+//    isolation, cold and warmed):
+//      settings 1.0x   night JPG ABSENT (first test; decode had not run)
+//      settings 2.0x   night JPG PRESENT (warmed by the 1.0x test)
+//      avatar_dresser  night JPG PRESENT; aura+mood Lotties present
+//      avatar_visual   no background image; aura+mood Lotties present
+//      dashboard       dawn JPG ABSENT (warming it breaks the baseline)
+//      sky_crown       no background image
+//      constellation   no ThemedBackground, no background image
+//      splash          night JPG PRESENT; app icon ABSENT (warming it
+//                      breaks the baseline by 2.39%)
+//    "Present" is forced with `precacheGoldenAsset` BEFORE the screen
+//    pumps (a `runAsync` warm after pumping would also warm the assets
+//    that must stay cold). "Absent" is forced by warming nothing: the
+//    load chain only starts when the screen pumps, and no real turn
+//    happens between that pump and the capture. Do NOT "fix" a cold
+//    baseline by warming it — that is exactly the failure above.
+//    The Lottie compositions are small asset bytes delivered as
+//    microtasks, so they mount during the pumps at a deterministic fake
+//    time; the tests assert their presence (`findsNWidgets(2)` — the
+//    default-equipped aura + the mood underlay for the starter pet)
+//    so a load failure is loud instead of a golden diff.
 
 import 'package:drift/native.dart';
 import 'package:flutter/material.dart';
@@ -30,6 +73,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_secure_storage/test/test_flutter_secure_storage_platform.dart';
 import 'package:flutter_secure_storage_platform_interface/flutter_secure_storage_platform_interface.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:lottie/lottie.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 import 'package:recovery_for_all/core/providers.dart' show databaseProvider;
@@ -41,6 +85,7 @@ import 'package:recovery_for_all/screens/dashboard_screen.dart';
 import 'package:recovery_for_all/screens/settings_screen.dart';
 import 'package:recovery_for_all/screens/splash_screen.dart';
 import 'package:recovery_for_all/services/recovery_pet_service.dart';
+import 'package:recovery_for_all/widgets/app_primitives.dart';
 import 'package:recovery_for_all/widgets/avatar_visual_layer.dart';
 import 'package:recovery_for_all/widgets/dashboard_sections.dart';
 import 'package:recovery_for_all/screens/constellation_canvas_3d.dart';
@@ -92,14 +137,28 @@ void main() {
   }
 
   /// Pumps [screen] inside the real provider scope at [scale], with
-  /// bounded pumps only (see the file doc comment).
-  Future<void> pumpScreen(
+  /// bounded pumps only (see the file doc comment). Returns the fake-clock
+  /// reading taken right after `pumpWidget` — the anchor every capture
+  /// time is measured from (`pumpToElapsed`).
+  ///
+  /// [precacheAssets] lists the image assets the committed baseline was
+  /// captured WITH (see the file doc comment's load-state table). They are
+  /// warmed with [precacheGoldenAsset] BEFORE the screen pumps, so the
+  /// warm cannot also load an asset the baseline captured WITHOUT. An
+  /// asset absent from this list stays unloaded: its load chain only
+  /// starts when the screen pumps, and no real turn happens before the
+  /// capture.
+  Future<DateTime> pumpScreen(
     WidgetTester tester,
     Widget screen, {
     required double scale,
     Brightness brightness = Brightness.dark,
+    List<String> precacheAssets = const [],
   }) async {
     setSurface(tester);
+    for (final asset in precacheAssets) {
+      await precacheGoldenAsset(tester, asset);
+    }
     await tester.pumpWidget(
       ProviderScope(
         overrides: [databaseProvider.overrideWithValue(db)],
@@ -115,7 +174,9 @@ void main() {
         ),
       ),
     );
+    final anchor = tester.binding.clock.now();
     await pumpFrames(tester, frames: 8);
+    return anchor;
   }
 
   /// Unmounts the pumped tree before `tearDown` closes the DB (Drift watch
@@ -128,20 +189,34 @@ void main() {
   group('SettingsScreen theme matrix', () {
     for (final scale in <double>[1.0, 2.0]) {
       testWidgets('palette at ${scale}x', (tester) async {
-        await pumpScreen(
+        // Load state differs by scale in the committed baselines (see the
+        // file doc comment): the 1.0x baseline was captured with the night
+        // background still undecoded, the 2.0x baseline with it decoded.
+        // Warm only the 2.0x run; warming 1.0x breaks it (66% diff).
+        final anchor = await pumpScreen(
           tester,
           SettingsScreen(database: db),
           scale: scale,
+          precacheAssets: scale == 2.0
+              ? const ['assets/images/bg_celestial_night.jpg']
+              : const [],
         );
         try {
-          // Wait out the branded loader, then scroll the palette cards
-          // into the captured viewport.
-          await pumpUntil(
+          // Wait out the branded loader with zero-duration pumps, so the
+          // wait cannot move the capture time, then scroll the palette
+          // cards into the captured viewport and pin the capture to the
+          // exact fake time the baseline was taken at (1400 ms).
+          await pumpUntilZero(
             tester,
             () => find.text('Midnight Slate').evaluate().isNotEmpty,
           );
+          await pumpZeroFrames(tester);
           await tester.ensureVisible(find.text('Midnight Slate'));
-          await pumpFrames(tester);
+          await pumpToElapsed(
+            tester,
+            anchor,
+            const Duration(milliseconds: 1400),
+          );
           await expectLater(
             find.byType(SettingsScreen),
             matchesGoldenFile(
@@ -157,12 +232,28 @@ void main() {
 
   group('AvatarDresser + AvatarVisualLayer', () {
     testWidgets('AvatarDresserScreen at 1.0x', (tester) async {
-      await pumpScreen(
+      // Baseline has the night background decoded (see the file doc
+      // comment), so warm it before pumping. The aura + mood Lotties
+      // mount during the pumps (small asset bytes arrive as microtasks);
+      // assert they are there rather than letting a missing loop surface
+      // as a golden diff.
+      final anchor = await pumpScreen(
         tester,
         AvatarDresserScreen(initialPet: _testPet()),
         scale: 1.0,
+        precacheAssets: const ['assets/images/bg_celestial_night.jpg'],
       );
       try {
+        expect(
+          find.byType(Lottie),
+          findsNWidgets(2),
+          reason: 'aura + mood Lottie loops must be mounted before capture',
+        );
+        await pumpToElapsed(
+          tester,
+          anchor,
+          const Duration(milliseconds: 800),
+        );
         await expectLater(
           find.byType(AvatarDresserScreen),
           matchesGoldenFile('goldens/avatar_dresser.png'),
@@ -187,7 +278,18 @@ void main() {
           ),
         ),
       );
+      final anchor = tester.binding.clock.now();
       await pumpFrames(tester, frames: 8);
+      expect(
+        find.byType(Lottie),
+        findsNWidgets(2),
+        reason: 'aura + mood Lottie loops must be mounted before capture',
+      );
+      await pumpToElapsed(
+        tester,
+        anchor,
+        const Duration(milliseconds: 800),
+      );
       await expectLater(
         find.byType(AvatarVisualLayer),
         matchesGoldenFile('goldens/avatar_visual_layer.png'),
@@ -198,13 +300,48 @@ void main() {
   group('Dashboard + SkyCrown', () {
     testWidgets('DashboardScreen', (tester) async {
       RecoveryPetService.bindDatabase(db);
-      await pumpScreen(
+      final anchor = await pumpScreen(
         tester,
         DashboardScreen(database: db),
         scale: 1.0,
         brightness: Brightness.light,
       );
       try {
+        // Capture the LOADED dashboard, never the skeleton: the branded
+        // loader is gone and the app bar title is up. Zero-duration
+        // pumps, so the wait cannot move the capture time; then pin the
+        // capture to the exact fake time the baseline was taken at.
+        // (With the libsqlite3.so symlink missing, the Drift open can
+        // never succeed and this wait times out loudly instead of
+        // capturing the skeleton — that is an environment failure, not a
+        // golden failure. See the lane report.)
+        // Capture the LOADED dashboard, never the skeleton: the branded
+        // loader is gone and the app bar title is up. Zero-duration
+        // pumps, so the wait cannot move the capture time; then pin the
+        // capture to the exact fake time the baseline was taken at.
+        // (With the libsqlite3.so symlink missing, the Drift open can
+        // never succeed and this wait times out loudly instead of
+        // capturing the skeleton — that is an environment failure, not a
+        // golden failure. See the lane report.)
+        //
+        // Deliberately NOT waited on: the meeting spotlight. Its future
+        // reads the file-backed meeting cache (`path_provider` + dart:io),
+        // which never completes inside a widget test — the spotlight
+        // still shows "Checking today's meetings…" after +2000 ms of
+        // fake time. The committed baseline was captured with it waiting,
+        // so waiting for it here would time out, not settle.
+        await pumpUntilZero(
+          tester,
+          () =>
+              find.byType(AppScreenLoader).evaluate().isEmpty &&
+              find.textContaining('Welcome').evaluate().isNotEmpty,
+        );
+        await pumpZeroFrames(tester);
+        await pumpToElapsed(
+          tester,
+          anchor,
+          const Duration(milliseconds: 800),
+        );
         await expectLater(
           find.byType(DashboardScreen),
           matchesGoldenFile('goldens/dashboard.png'),
@@ -252,7 +389,13 @@ void main() {
           ),
         ),
       );
+      final anchor = tester.binding.clock.now();
       await pumpFrames(tester);
+      await pumpToElapsed(
+        tester,
+        anchor,
+        const Duration(milliseconds: 500),
+      );
       await expectLater(
         find.byType(SkyCrown),
         matchesGoldenFile('goldens/sky_crown.png'),
@@ -262,12 +405,19 @@ void main() {
 
   group('ConstellationScreen', () {
     testWidgets('renders', (tester) async {
-      await pumpScreen(
+      // No ThemedBackground here, so no background image can load or
+      // fail to load; the capture only needs the exact fake-time pin.
+      final anchor = await pumpScreen(
         tester,
         ConstellationScreen(database: db),
         scale: 1.0,
       );
       try {
+        await pumpToElapsed(
+          tester,
+          anchor,
+          const Duration(milliseconds: 800),
+        );
         await expectLater(
           find.byType(ConstellationScreen),
           matchesGoldenFile('goldens/constellation.png'),
@@ -280,17 +430,29 @@ void main() {
 
   group('SplashScreen', () {
     testWidgets('renders mid-fade', (tester) async {
-      // A 60 s boot delay holds the splash on screen; the 900 ms fade is
-      // captured part-way through by the bounded pumps in pumpScreen.
-      await pumpScreen(
+      // A 60 s boot delay holds the splash on screen. The 900 ms fade is
+      // captured part-way through: at the pinned 800 ms the fade is at
+      // easeOutCubic(800/900) — the "mid-fade" the test name means.
+      //
+      // The baseline has the night background decoded but the app-icon
+      // emblem core NOT decoded (see the file doc comment), so warm only
+      // the background, before pumping: warming after the pump would
+      // also warm the icon and break the baseline by 2.39%.
+      final anchor = await pumpScreen(
         tester,
         SplashScreen(
           database: db,
           bootDelay: const Duration(seconds: 60),
         ),
         scale: 1.0,
+        precacheAssets: const ['assets/images/bg_celestial_night.jpg'],
       );
       try {
+        await pumpToElapsed(
+          tester,
+          anchor,
+          const Duration(milliseconds: 800),
+        );
         await expectLater(
           find.byType(SplashScreen),
           matchesGoldenFile('goldens/splash.png'),
