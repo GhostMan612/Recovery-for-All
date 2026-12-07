@@ -77,3 +77,17 @@ Working notes (tuned to this repo): `~/workspace/research_notes/qa-master-handbo
 - **C10 new — the title overstates the patch:** the metadata calls it "Full QA-M14/QA-M15" with only the M15 callout changed. QA-M14 gains nothing in v1.2.
 - **New decisions D15–D17** (see notes): D15 adopt the v1.2 M15 field list verbatim — single accumulating file vs one-file-per-run still open; status enum recommended `pass | fail | flaky | quarantined`.
 - **Lens recommendation: DELTA track, not a full re-audit** — verify the revised QA-M15 field list against the device-result gap (D15) and record C4's partial restoration correctly (flakes only; D13 still governs red builds).
+
+## Offline Backup, Restore, Encrypted Portability & Schema Migration Complete 10-Pack Masterbook (Dec 2026)
+
+Reference set handed over by Glenn, 4 Dec 2026. Keep in repo so any agent working the app can read the same source.
+
+- `offline_backup_restore_encrypted_portability_complete_masterbook.pdf` — Offline Backup, Restore, Encrypted Portability & Schema Migration Complete 10-Pack Masterbook, all 10 packs, 12 pp (Archive Format & Zip-Slip; SQLite Hot Backups; Encrypted Portable .sbk; Android SAF Streaming; Atomic Staged Restore; Schema-Versioned Restore; Media Dedup & Paths; Android Auto Backup; Golden & Fuzz Restore CI; Gallery, Decoder & Index).
+
+Fit here: the repo has `exportDatabaseBackup` (`lib/database/recovery_database.dart:1345`, VACUUM INTO snapshot at :1351) but NO restore — open item x-m16 — and the backup-rules finding PB-m1. This book is the lens for that work: Pack 5's atomic staged restore (unpack+verify → quiesce → rollback copy → swap → reopen+migrate → commit), Pack 1's manifest.json with per-file SHA-256, Pack 3's passphrase .sbk (Argon2id + chunked AES-256-GCM) for portability, Pack 9's 6-gate golden/fuzz restore CI. Pack 6's Room Migration(n, n+1) language needs translation — Recovery's DB is Drift/SQLite, not Room — and Pack 9's "zero emulator needed" JVM suite needs the same translation (Drift tests run on the Flutter host, not JVM).
+
+Corrections: the book's size numbers are template values, not Glenn's repos (Pack 7/8's "137 MB lexicons / 141 MB Whisper weights / 140 MB models" — LexiForge's lexicon is 0.19 MB, its GGUF models 491–2,105 MB; do not quote them). Pack 3 names no Argon2id implementation for Android (not in the Android SDK or Dart stdlib — Bouncy Castle or libsodium-JNI, or PBKDF2 ≥ 600k as the zero-dependency floor). Pack 9's "zero emulator needed" does not cover SQLCipher apps as printed (relevant if #54's SQLCipher enforcement lands). The "1.1x / 2.2x" free-space figures and "3–5x faster" are rules of thumb, not measurements. The book's worked example names LexiForge (`lexiforge-backup-2026-12-05.sbk`) — it is written for Glenn's repos, not generically.
+
+NOTE: docs/ is gitignored in this repo (.gitignore:198) — these files were force-added, as with the TS/Node + HTML/CSS/JS handbooks in PR #85, the Dart/Flutter 10-pack in PR #98, the Git/CI-CD 10-pack in PR #101, and the Testing/QA 10-pack in PR #102.
+
+Working notes (tuned to this repo): `~/workspace/research_notes/offline-backup-restore-portability-master-handbook-notes.md` on Phoenix's side.
