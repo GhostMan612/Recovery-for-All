@@ -169,7 +169,12 @@ class MapTileCache {
 
   /// Deletes least-recently-modified tiles until the cache fits [maxCacheBytes].
   static Future<int> evictIfNeeded({int budget = maxCacheBytes}) async {
-    final dir = _cacheDir;
+    // The test seam is a directory, not a second production path: when
+    // `cacheDirForTesting` is set, `_dir` serves from it and `_cacheDir`
+    // stays null, so reading `_cacheDir` here made eviction silently
+    // return 0 under tests. Production is unchanged (`cacheDirForTesting`
+    // is null there, so this is `_cacheDir` as before).
+    final dir = cacheDirForTesting ?? _cacheDir;
     if (dir == null || _sweepRunning) return 0;
     _sweepRunning = true;
     try {

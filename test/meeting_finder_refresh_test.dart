@@ -172,4 +172,46 @@ void main() {
       expect(meetings, isA<List>());
     });
   });
+
+  group('MeetingFinderService.refresh soak (C-M4, Q9)', () {
+    test('refresh 10x keeps the cache blob and meeting count flat', () async {
+      final body = await fixtureBody();
+      var requestCount = 0;
+      MeetingFinderService.clientForTesting = MockClient((request) async {
+        requestCount++;
+        return http.Response(
+          body,
+          200,
+          headers: {'content-type': 'application/json'},
+        );
+      });
+
+      // Warmup: one refresh, proving the feed parses and the blob is
+      // written before the soak counts anything.
+      final warmup = await service.refresh();
+      expect(warmup, hasLength(4));
+      expect(requestCount, 1);
+      final blobFile = File('${tempDir.path}/meeting_cache/meetings.json');
+      expect(blobFile.existsSync(), isTrue);
+      final warmupBlob = await blobFile.readAsString();
+      expect(warmupBlob, isNotEmpty);
+      expect(await service.cachedMeetings(), hasLength(4));
+
+      // 10x: the same feed, refreshed again and again. A refresh must
+      // REPLACE the cache blob, never append to it — the blob bytes and
+      // the meeting count stay flat instead of growing per refresh.
+      for (var i = 0; i < 10; i++) {
+        final meetings = await service.refresh();
+        expect(meetings, hasLength(4),
+            reason: 'refresh #$i must return the same 4 meetings');
+        expect(await blobFile.readAsString(), warmupBlob,
+            reason: 'refresh #$i must rewrite the identical blob, not '
+                'accumulate duplicates');
+        expect(await service.cachedMeetings(), hasLength(4),
+            reason: 'refresh #$i must not grow the cached directory');
+      }
+      expect(requestCount, 11);
+      expect(await service.lastRefreshed(), isNotNull);
+    });
+  });
 }

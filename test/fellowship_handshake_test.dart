@@ -340,17 +340,48 @@ void main() {
           contains('_myPublicKeyB64 ??= await _safePublicKey()'));
     });
 
+    /// Body of `FellowshipSyncScreen.recordHandshake`, by brace balance.
+    ///
+    /// Same shape as [completeHandshakeBody]: the signature opens a
+    /// named-parameter list with `{` before the body does.
+    String recordHandshakeBody() {
+      final start =
+          src.indexOf('static Future<HandshakeRecord> recordHandshake');
+      expect(start, greaterThan(-1),
+          reason: 'recordHandshake disappeared from $_screenPath');
+      final paramsClose = src.indexOf(') async', start);
+      expect(paramsClose, greaterThan(start));
+      var depth = 0;
+      var i = src.indexOf('{', paramsClose);
+      final openAt = i;
+      for (; i < src.length; i++) {
+        if (src[i] == '{') depth++;
+        if (src[i] == '}') {
+          depth--;
+          if (depth == 0) return src.substring(openAt, i + 1);
+        }
+      }
+      fail('unbalanced braces in recordHandshake');
+    }
+
     test('a cooldown hit reports failure instead of returning void', () {
       // The old `Future<void>` return let a cooldown hit toast "Already
       // connected" and then fall through, so the caller signed the confirm
       // and showed "Done" with nothing recorded. The bool carries the
       // outcome: false on a cooldown hit, true only once the row is written.
-      final body = completeHandshakeBody();
-      expect(body, contains('return false;'));
-      expect(body.indexOf('return false'),
+      //
+      // The record step lives in `FellowshipSyncScreen.recordHandshake`
+      // since the Q7 race extraction: `_completeHandshake` is a thin UI
+      // wrapper that maps a blocked record to `false`, so the ordering
+      // properties are pinned on the record method's body, not the
+      // wrapper's.
+      final wrapper = completeHandshakeBody();
+      expect(wrapper, contains('return false;'));
+      final body = recordHandshakeBody();
+      expect(body.indexOf('return HandshakeRecord.blocked'),
           lessThan(body.indexOf('XpEngineService.grantXp')),
           reason: 'a cooldown block must return before any XP is granted');
-      expect(body.indexOf('return true'),
+      expect(body.indexOf('return HandshakeRecord.recorded'),
           greaterThan(body.indexOf('addFellowshipSync')),
           reason: 'success is reported only after the row is written');
     });

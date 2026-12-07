@@ -137,6 +137,41 @@ void main() {
     }
   });
 
+  testWidgets('10 rebuild cycles do not re-decrypt list entries (C-M4, Q9)',
+      (tester) async {
+    try {
+      await pumpJournal(tester);
+
+      await saveEntry(tester, 'First soaked reflection');
+      await saveEntry(tester, 'Second soaked reflection');
+
+      // Warmup: both entries decrypted exactly once on their first
+      // emission. The count from here is the flat line the soak must
+      // hold.
+      final afterSave = JournalCryptoService.decryptCallCount;
+      expect(afterSave, 2,
+          reason: 'each entry decrypts once when it first appears');
+
+      // 10x: a rebuild per cycle (tapping the already-active All filter
+      // still calls setState, so the ListView itemBuilder re-runs for
+      // every row). A rebuild must reuse the cached futures, not
+      // decrypt — so the count stays flat at 2 across all ten cycles,
+      // instead of growing by 2 per cycle as it would with no cache.
+      for (var i = 0; i < 10; i++) {
+        await tester.tap(find.widgetWithText(ChoiceChip, 'All'));
+        await pumpUntil(tester,
+            () => find.text('First soaked reflection').evaluate().isNotEmpty);
+        await settle(tester);
+        expect(JournalCryptoService.decryptCallCount, afterSave,
+            reason: 'rebuild #$i must reuse the cached futures, not decrypt');
+        expect(find.text('First soaked reflection'), findsOneWidget);
+        expect(find.text('Second soaked reflection'), findsOneWidget);
+      }
+    } finally {
+      await unmountTree(tester);
+    }
+  });
+
   testWidgets('editing an entry re-decrypts its content exactly once',
       (tester) async {
     try {

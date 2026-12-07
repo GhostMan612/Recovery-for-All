@@ -151,28 +151,38 @@ class RaidService {
     String raidId,
     ActiveRaid result,
   ) async {
-    final victoryAwarded = await db.hasRaidVictoryReceipt(raidId);
-    if (victoryAwarded) return;
-    await db.addRaidVictoryReceipt(RaidVictoryReceiptRow(
-      raidId: raidId,
-      victoryXp: victoryXp,
-      awardedAt: DateTime.now().millisecondsSinceEpoch,
-    ));
-    final pet = await RecoveryPetService.ensureHatched();
-    final withXp = pet.copyWith(
-      pathXp: pet.pathXp + victoryXp,
-      bond: (pet.bond + 5).clamp(0, 100),
-      lastFedAt: DateTime.now().millisecondsSinceEpoch,
-    );
-    final leveled = RecoveryPetService.evaluateLevel(withXp);
-    await RecoveryPetService.save(leveled);
-    await db.addPetEvent(PetEventRow(
-      id: 'pet_event_raid_victory_$raidId',
-      petId: RecoveryPetService.defaultPetId,
-      eventType: 'raid_victory',
-      sparksDelta: 0,
-      timestamp: DateTime.now().millisecondsSinceEpoch,
-      metaJson: '{"boss":"${result.bossName}","xp":$victoryXp}',
-    ));
+    // The check-then-insert MUST be one transaction. Two concurrent fatal
+    // strikes both saw the defeated boss, both found no victory receipt
+    // yet, and both inserted — the second threw UNIQUE on the `raid_id`
+    // primary key (or, without the key, would have paid +200 XP twice).
+    // Drift serialises transactions on the single connection, so the
+    // second caller's check runs after the first caller's insert commits
+    // and returns early. The pet XP grant and the audit event ride in
+    // the same transaction, so they cannot double either.
+    await db.transaction(() async {
+      final victoryAwarded = await db.hasRaidVictoryReceipt(raidId);
+      if (victoryAwarded) return;
+      await db.addRaidVictoryReceipt(RaidVictoryReceiptRow(
+        raidId: raidId,
+        victoryXp: victoryXp,
+        awardedAt: DateTime.now().millisecondsSinceEpoch,
+      ));
+      final pet = await RecoveryPetService.ensureHatched();
+      final withXp = pet.copyWith(
+        pathXp: pet.pathXp + victoryXp,
+        bond: (pet.bond + 5).clamp(0, 100),
+        lastFedAt: DateTime.now().millisecondsSinceEpoch,
+      );
+      final leveled = RecoveryPetService.evaluateLevel(withXp);
+      await RecoveryPetService.save(leveled);
+      await db.addPetEvent(PetEventRow(
+        id: 'pet_event_raid_victory_$raidId',
+        petId: RecoveryPetService.defaultPetId,
+        eventType: 'raid_victory',
+        sparksDelta: 0,
+        timestamp: DateTime.now().millisecondsSinceEpoch,
+        metaJson: '{"boss":"${result.bossName}","xp":$victoryXp}',
+      ));
+    });
   }
 }

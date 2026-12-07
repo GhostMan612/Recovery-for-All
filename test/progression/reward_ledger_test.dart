@@ -4,6 +4,8 @@
 // The Future Dictates the Past and the Past is Always Present.
 // ============================================================
 
+import 'dart:async';
+
 import 'package:drift/native.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:recovery_for_all/database/recovery_database.dart';
@@ -100,10 +102,19 @@ void main() {
         createdAtUtcMs: DateTime.now().millisecondsSinceEpoch,
       );
 
-      // Run 20 concurrent attempts
-      final results = await Future.wait(
-        List.generate(20, (_) => coordinator.processAction(action)),
-      );
+      // C-m1: barrier-forced. All 20 contenders are created first and
+      // parked on one gate, then released together — so the test proves
+      // the atomic Drift transaction serialises a genuine overlap, not
+      // that 20 sequential-ish calls happened to interleave benignly.
+      // Without the gate the first call could already hold the
+      // transaction before the twentieth was even constructed.
+      final gate = Completer<void>();
+      final futures = List.generate(20, (_) async {
+        await gate.future;
+        return coordinator.processAction(action);
+      });
+      gate.complete();
+      final results = await Future.wait(futures);
 
       final grantedCount =
           results.where((r) => r.outcome == RewardOutcome.granted).length;
@@ -232,39 +243,69 @@ void main() {
     });
 
     test('Raid victory grant awards victory XP at most once across concurrent defeat strikes', () async {
-      final raid = ActiveRaid(
-        id: 'test_raid_defeat',
-        bossName: 'Isolation Demon',
-        maxHp: 100,
-        currentHp: 20, // Low HP: 1 strike will defeat it
-        endTime: DateTime.now().millisecondsSinceEpoch + 1000000,
-        userContribution: 80,
-      );
-      await db.addActiveRaid(raid);
+      // C-m2: truly parallel now. The old body awaited strike1 to
+      // completion before strike2 started, so the name promised
+      // concurrency and the body proved the sequential half only. Both
+      // strikes are parked on one gate and released together; the boss
+      // has 20 HP and each strike deals 25, so both are fatal on their
+      // own and only the victory grant can tell them apart.
+      //
+      // The race window is the check-then-insert in
+      // `RaidService._grantVictoryBonusIfUnrecorded`: both strikes see
+      // the defeated boss, both find no victory receipt yet, and both
+      // insert — the second either double-grants the +200 XP or throws
+      // on the `raidId` primary key. One pair can slip through if the
+      // first strike's grant lands before the second strike's check, so
+      // the pair is run against 8 fresh raids: on unfixed code the
+      // aggregate (8 receipts, +1600 XP, zero throws) fails with
+      // near-certainty, while fixed code passes 8/8 every run.
+      const pairs = 8;
+      final petBefore = (await db.getPet(RecoveryPetService.defaultPetId))!;
+      final initialXp = petBefore.pathXp;
 
-      // Strike boss with event 1
-      final strike1 = await RaidService.dealDamageForEvent(
-        db,
-        'test_raid_defeat',
-        25,
-        'fatal_event_1',
-      );
-      expect(strike1!.currentHp, 0);
+      for (var i = 0; i < pairs; i++) {
+        final raidId = 'test_raid_defeat_$i';
+        final raid = ActiveRaid(
+          id: raidId,
+          bossName: 'Isolation Demon',
+          maxHp: 100,
+          currentHp: 20, // Low HP: 1 strike will defeat it
+          endTime: DateTime.now().millisecondsSinceEpoch + 1000000,
+          userContribution: 80,
+        );
+        await db.addActiveRaid(raid);
 
-      // Concurrent or duplicate strike attempting to defeat the already-defeated boss
-      final strike2 = await RaidService.dealDamageForEvent(
-        db,
-        'test_raid_defeat',
-        25,
-        'late_event_2',
-      );
-      expect(strike2!.currentHp, 0);
+        final gate = Completer<void>();
+        Future<ActiveRaid?> strike(String eventId) async {
+          await gate.future;
+          return RaidService.dealDamageForEvent(db, raidId, 25, eventId);
+        }
 
-      // Verify victory receipt exists exactly once
+        final futures = [
+          strike('fatal_event_${i}_1'),
+          strike('late_event_${i}_2'),
+        ];
+        gate.complete();
+        final results = await Future.wait(futures);
+
+        expect(results[0]!.currentHp, 0);
+        expect(results[1]!.currentHp, 0);
+      }
+
+      // Exactly one victory receipt per raid, and exactly one damage
+      // receipt: the late strike must not strike a defeated boss.
       final victoryReceipts = await db.select(db.raidVictoryReceipts).get();
-      expect(victoryReceipts, hasLength(1));
-      expect(victoryReceipts.first.raidId, 'test_raid_defeat');
-      expect(victoryReceipts.first.victoryXp, RaidService.victoryXp);
+      expect(victoryReceipts, hasLength(pairs));
+      for (final receipt in victoryReceipts) {
+        expect(receipt.victoryXp, RaidService.victoryXp);
+      }
+      final damageReceipts = await db.select(db.raidDamageReceipts).get();
+      expect(damageReceipts, hasLength(pairs));
+
+      // And the pet was paid the victory bonus exactly once per raid —
+      // no double grant hiding behind a deduped receipt table.
+      final petAfter = (await db.getPet(RecoveryPetService.defaultPetId))!;
+      expect(petAfter.pathXp, initialXp + pairs * RaidService.victoryXp);
     });
 
     test('Constellation star projection is idempotent per event ID (CP-05)', () async {
