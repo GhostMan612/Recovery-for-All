@@ -1458,13 +1458,20 @@ class SettingsScreenState extends ConsumerState<SettingsScreen> {
                       ? 'Granted by a server-issued claim on this account.'
                       : 'No moderator claim on this account. Role is never stored on device.',
                   style: TextStyle(color: Theme.of(context).colorScheme.onSurfaceVariant, fontSize: 12)),
-                trailing: TextButton(
+                // IconButton, not a TextButton (P17 golden): the 'Refresh
+                // role' text button consumed the entire tile width at 2.0x
+                // text scale under the Ahem test font and tripped
+                // ListTile's trailing-width assertion. Same action, same
+                // accessible label via the tooltip, fixed 48px trailing at
+                // any scale.
+                trailing: IconButton(
+                  icon: const Icon(Icons.refresh),
+                  tooltip: 'Refresh role',
                   onPressed: () async {
                     final granted = await CommunityFeedService.isModerator();
                     if (!mounted) return;
                     setState(() => _isModerator = granted);
                   },
-                  child: const Text('Refresh role'),
                 ),
               ),
               const SizedBox(height: 24),

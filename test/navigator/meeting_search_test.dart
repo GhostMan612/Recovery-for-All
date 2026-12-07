@@ -12,6 +12,8 @@ import 'package:recovery_for_all/features/navigator/ui/meeting_search_delegate.d
 import 'package:recovery_for_all/screens/meeting_map_screen.dart';
 import 'package:recovery_for_all/services/meeting_finder_service.dart';
 
+import '../bounded_pump.dart';
+
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
 
@@ -165,7 +167,12 @@ void main() {
       );
 
       await tester.tap(find.text('Open Search'));
-      await tester.pumpAndSettle();
+      // Bounded pump, NOT pumpAndSettle (P16): showSearch autofocuses the
+      // query TextField, and its blinking cursor reschedules frames forever.
+      await pumpUntil(
+        tester,
+        () => find.text('Smart Meeting Search').evaluate().isNotEmpty,
+      );
 
       expect(find.text('Smart Meeting Search'), findsOneWidget);
       expect(find.textContaining('cached meetings available offline'), findsOneWidget);
@@ -197,18 +204,32 @@ void main() {
       );
 
       await tester.tap(find.text('Open Search'));
-      await tester.pumpAndSettle();
+      // Bounded pump, NOT pumpAndSettle (P16): showSearch autofocuses the
+      // query TextField, and its blinking cursor reschedules frames forever.
+      await pumpUntil(
+        tester,
+        () => find.text('Smart Meeting Search').evaluate().isNotEmpty,
+      );
 
       // Enter search query
       await tester.enterText(find.byType(TextField), 'Hope on the Horizon');
-      await tester.pumpAndSettle();
+      await pumpUntil(
+        tester,
+        () => find
+            .widgetWithText(ListTile, 'Hope on the Horizon')
+            .evaluate()
+            .isNotEmpty,
+      );
 
       expect(find.widgetWithText(ListTile, 'Hope on the Horizon'), findsOneWidget);
       expect(find.textContaining('165 Western Avenue N'), findsOneWidget);
 
       // Tap result
       await tester.tap(find.widgetWithText(ListTile, 'Hope on the Horizon'));
-      await tester.pumpAndSettle();
+      await pumpUntil(
+        tester,
+        () => find.text('Open Search').evaluate().isNotEmpty,
+      );
 
       expect(selected, isNotNull);
       expect(selected!.id, 'hope_horizon');
@@ -235,10 +256,21 @@ void main() {
       );
 
       await tester.tap(find.text('Open Search'));
-      await tester.pumpAndSettle();
+      // Bounded pump, NOT pumpAndSettle (P16): showSearch autofocuses the
+      // query TextField, and its blinking cursor reschedules frames forever.
+      await pumpUntil(
+        tester,
+        () => find.text('Smart Meeting Search').evaluate().isNotEmpty,
+      );
 
       await tester.enterText(find.byType(TextField), 'RandomUnmatchedQuery');
-      await tester.pumpAndSettle();
+      await pumpUntil(
+        tester,
+        () => find
+            .textContaining('No meetings found matching')
+            .evaluate()
+            .isNotEmpty,
+      );
 
       expect(find.textContaining('No meetings found matching'), findsOneWidget);
       expect(find.byIcon(Icons.search_off), findsOneWidget);

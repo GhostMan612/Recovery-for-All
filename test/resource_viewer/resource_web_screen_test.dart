@@ -12,6 +12,8 @@ import 'package:recovery_for_all/screens/resource_viewer/resource_web_screen.dar
 import 'package:webview_flutter/webview_flutter.dart';
 import 'package:webview_flutter_android/webview_flutter_android.dart';
 
+import '../bounded_pump.dart';
+
 class _FakeWebViewController extends Fake implements WebViewController {
   Uri? loadedUri;
   JavaScriptMode? configuredJavaScriptMode;
@@ -85,7 +87,13 @@ void main() {
       ),
     );
     await tester.pump();
-    await tester.pumpAndSettle();
+    // Bounded pump, NOT pumpAndSettle (P16): ResourceWebScreen mounts
+    // AppLoadingState ('Opening page…') while the controller future is
+    // pending, and its pulse repeats forever.
+    await pumpUntil(
+      tester,
+      () => find.text('Fake website content').evaluate().isNotEmpty,
+    );
 
     expect(controller.loadedUri, request.uri);
     expect(controller.configuredJavaScriptMode, JavaScriptMode.disabled);
@@ -116,12 +124,19 @@ void main() {
       ),
     );
     await tester.pump();
-    await tester.pumpAndSettle();
+    // Bounded pump, NOT pumpAndSettle (P16): ResourceWebScreen mounts
+    // AppLoadingState ('Opening page…') while the controller future is
+    // pending, and its pulse repeats forever.
+    await pumpUntil(
+      tester,
+      () => find.text('Fake website content').evaluate().isNotEmpty,
+    );
 
     await tester.tap(find.byTooltip('Reload'));
-    await tester.pumpAndSettle();
+    // Loader is gone by now; only the tap ripple needs frames.
+    await pumpFrames(tester);
     await tester.tap(find.byTooltip('Open in browser'));
-    await tester.pumpAndSettle();
+    await pumpFrames(tester);
 
     expect(controller.reloadCount, 1);
     expect(escapedTo, [request.uri]);
@@ -144,7 +159,12 @@ void main() {
         ),
       ),
     );
-    await tester.pumpAndSettle();
+    // Bounded pump, NOT pumpAndSettle (P16): the controller future rejects,
+    // so AppLoadingState stays mounted until the error state lands.
+    await pumpUntil(
+      tester,
+      () => find.text('Page unavailable').evaluate().isNotEmpty,
+    );
 
     expect(find.text('Page unavailable'), findsOneWidget);
     expect(find.text('This page could not be loaded. Check your connection.'),

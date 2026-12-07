@@ -76,8 +76,19 @@ class RaidBossCard extends StatelessWidget {
             children: [
               Icon(Icons.person_outline, size: 14, color: Theme.of(context).colorScheme.primary),
               const SizedBox(width: 6),
-              Text('Your contribution: ${raid.userContribution} DMG', style: TextStyle(color: Theme.of(context).colorScheme.onSurfaceVariant, fontSize: 12)),
-              const Spacer(),
+              // Expanded + ellipsis (P17 golden): the bare Text overflowed
+              // the card by 76px at 390px wide under the Ahem test font,
+              // and overflows on device too at 2.0x text scale or with a
+              // large contribution number. The % HP label stays pinned
+              // right; the contribution truncates instead of overflowing.
+              Expanded(
+                child: Text(
+                  'Your contribution: ${raid.userContribution} DMG',
+                  style: TextStyle(color: Theme.of(context).colorScheme.onSurfaceVariant, fontSize: 12),
+                  overflow: TextOverflow.ellipsis,
+                  maxLines: 1,
+                ),
+              ),
               Text('${(progress * 100).round()}% HP', style: TextStyle(color: Theme.of(context).colorScheme.onSurfaceVariant, fontSize: 12, fontWeight: FontWeight.w600)),
             ],
           ),

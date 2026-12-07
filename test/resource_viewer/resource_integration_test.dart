@@ -13,6 +13,8 @@ import 'package:recovery_for_all/screens/resource_viewer/resource_pdf_screen.dar
 import 'package:recovery_for_all/screens/steps_viewer_screen.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
+import '../bounded_pump.dart';
+
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
 
@@ -79,20 +81,34 @@ void main() {
           reason: 'step $number ($title) must have exactly one tile header');
       await tester.scrollUntilVisible(header, 180, scrollable: stepsList());
       await tester.tap(header);
-      await tester.pumpAndSettle();
-
       // Anchor on the unique per-step label rather than the shared title, and use
       // `ensureVisible` rather than `scrollUntilVisible`: the drag loop can park
       // the target off-screen or behind the app bar, which makes the following
       // tap hit nothing even though the finder resolves.
       final readerAction = find.text('Read Step $number — AA chapter (PDF)');
+      // Bounded pump, NOT pumpAndSettle (P16): expanding the panel mounts
+      // _WorksheetFields, whose CircularProgressIndicator spins until the
+      // async worksheet load lands. Two frames first: the tap lands while
+      // the list is still settling from scrollUntilVisible's fling, and a
+      // pumpUntil entered on the very next frame can miss the toggle.
+      await pumpFrames(tester, frames: 2);
+      await pumpUntil(tester, () => readerAction.evaluate().isNotEmpty);
+
       await tester.scrollUntilVisible(readerAction, 120, scrollable: stepsList());
       await tester.ensureVisible(readerAction);
-      await tester.pumpAndSettle();
+      // Panel already expanded and reader action visible; only the scroll
+      // needs frames.
+      await pumpFrames(tester);
       expect(readerAction, findsOneWidget);
 
       await tester.tap(readerAction, warnIfMissed: false);
-      await tester.pumpAndSettle();
+      // Bounded pump, NOT pumpAndSettle (P16): the pushed fake reader is
+      // a plain Scaffold, but the route transition must finish before the
+      // navigator lookup below.
+      await pumpUntil(
+        tester,
+        () => find.text('Fake in-app PDF reader').evaluate().isNotEmpty,
+      );
       // The FIRST Navigator is the one that owns the pushed route. `.last` is the
       // root, and popping it tears the whole tree down.
       readerNavigator = tester.state<NavigatorState>(find.byType(Navigator).first);
@@ -108,13 +124,22 @@ void main() {
       // both the steps screen and the pushed route expose one; popping directly
       // is what the test actually means to assert anyway.
       readerNavigator.pop();
-      await tester.pumpAndSettle();
+      // Bounded pump, NOT pumpAndSettle (P16): wait for the reader route
+      // to finish popping. Waiting on the steps list is WRONG here — the
+      // underlying list stays in the tree (and its text findable) while
+      // the pushed route is still animating out, so that condition
+      // returns immediately and the findsNothing below fails. The
+      // reader text disappearing is the pop actually completing.
+      await pumpUntil(
+        tester,
+        () => find.text('Fake in-app PDF reader').evaluate().isEmpty,
+      );
       expect(find.text('Fake in-app PDF reader'), findsNothing,
           reason: 'the reader must be dismissed');
 
       await tester.scrollUntilVisible(readerAction, 120, scrollable: stepsList());
       await tester.ensureVisible(readerAction);
-      await tester.pumpAndSettle();
+      await pumpFrames(tester);
       expect(readerAction, findsOneWidget,
           reason: 'the same step panel must still be open on return');
     }

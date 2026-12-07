@@ -16,6 +16,9 @@ import 'package:recovery_for_all/database/recovery_database.dart';
 import 'package:recovery_for_all/features/game/domain/lantern_grid_rules.dart';
 import 'package:recovery_for_all/features/game/domain/lantern_grid_state.dart';
 import 'package:recovery_for_all/screens/lantern_walk_screen.dart';
+import 'package:recovery_for_all/widgets/app_primitives.dart';
+
+import 'bounded_pump.dart';
 
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
@@ -86,7 +89,14 @@ void main() {
           ),
         ),
       );
-      await tester.pumpAndSettle();
+      // Bounded pump, NOT pumpAndSettle (P16): LanternWalkScreen mounts
+      // AppScreenLoader while loading; its pulse/shimmer repeat forever.
+      // Wait for the loader to unmount rather than for a title — this test
+      // asserts on the semantics tree, not on visible text.
+      await pumpUntil(
+        tester,
+        () => find.byType(AppScreenLoader).evaluate().isEmpty,
+      );
       expect(tester.takeException(), isNull);
       // find.bySemanticsLabel reads renderObject.debugSemantics, not the real
       // semantics tree. Walk the same root flutter_test itself uses instead.
