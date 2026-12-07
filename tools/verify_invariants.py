@@ -1002,7 +1002,11 @@ else:
         # different widget that happens to mention the same symbol.
         controls = {
             "3D view toggle": "label: _is3DView ? 'Switch to 2D view'",
-            "zoom slider": "value: _zoom,",
+            # P4 (recon2/perf-core): the slider no longer reads the `_zoom`
+            # field — it reads the `zoom` builder parameter of the
+            # ValueListenableBuilder on the `_zoomN` notifier. `value: zoom,`
+            # occurs exactly once in constellation_screen.dart, at the slider.
+            "zoom slider": "value: zoom,",
             "focus info badge": "child: _buildFocusInfo(",
             "sky name label": "widget.skyName != null",
         }

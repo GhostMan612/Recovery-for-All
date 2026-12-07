@@ -81,8 +81,14 @@ class _PetTrialsScreenState extends ConsumerState<PetTrialsScreen>
   late AnimationController _breath;
   late AnimationController _shake;
   late AnimationController _flash;
-  double _lunge = 0;
-  final List<_Pop> _pops = [];
+
+  /// Lunge offset and damage pops, held in ValueNotifiers (P4/x-m5): a pop
+  /// or lunge writes one value and only the monster-stage overlay rebuilds,
+  /// instead of setState rebuilding the whole battle screen 3x per pop
+  /// (add, rise, fade) and 2x per lunge.
+  final ValueNotifier<double> _lungeN = ValueNotifier<double>(0);
+  final ValueNotifier<List<_Pop>> _popsN =
+      ValueNotifier<List<_Pop>>(<_Pop>[]);
 
   // RP-03: fixed transient budget, recycled rather than allocated per hit.
   static const int _fxPoolCapacity = 64;
@@ -253,6 +259,8 @@ class _PetTrialsScreenState extends ConsumerState<PetTrialsScreen>
     _breath.dispose();
     _shake.dispose();
     _flash.dispose();
+    _lungeN.dispose();
+    _popsN.dispose();
     super.dispose();
   }
 
@@ -263,17 +271,19 @@ class _PetTrialsScreenState extends ConsumerState<PetTrialsScreen>
     pop.color = color;
     pop.y = 0;
     pop.opacity = 1;
-    setState(() => _pops.add(pop));
+    _popsN.value = [..._popsN.value, pop];
     Future<void>.delayed(const Duration(milliseconds: 40), () {
       if (!mounted) return;
-      setState(() => pop.y = -42);
+      pop.y = -42;
+      // A new list identity notifies the listeners: the pop itself was
+      // mutated in place, and `notifyListeners` is @protected.
+      _popsN.value = List<_Pop>.of(_popsN.value);
     });
     Future<void>.delayed(const Duration(milliseconds: 900), () {
       if (!mounted) return;
-      setState(() {
-        pop.opacity = 0;
-        _pops.remove(pop);
-      });
+      pop.opacity = 0;
+      _popsN.value =
+          _popsN.value.where((p) => p != pop).toList(growable: false);
       _popPool.release(pop);
     });
   }
@@ -289,9 +299,9 @@ class _PetTrialsScreenState extends ConsumerState<PetTrialsScreen>
   }
 
   void _doLunge() async {
-    setState(() => _lunge = 14);
+    _lungeN.value = 14;
     await Future<void>.delayed(const Duration(milliseconds: 120));
-    if (mounted) setState(() => _lunge = 0);
+    if (mounted) _lungeN.value = 0;
   }
 
   /// RP-03: freezes interaction for a few frames after an impact. Reduced
@@ -1170,52 +1180,66 @@ class _PetTrialsScreenState extends ConsumerState<PetTrialsScreen>
               ),
             ),
             Center(
-              child: Transform.translate(
-                offset: Offset(_lunge, 0),
-                child: SizedBox(
-                  width: 160,
-                  height: 160,
-                  // M14: flash is scoped to the monster visual only — each
-                  // flash frame rebuilds this AnimatedBuilder subtree, never
-                  // the screen (no per-frame setState). Same value as before:
-                  // hitFlash = 1 - _flash.value.
-                  child: AnimatedBuilder(
-                    animation: _flash,
-                    builder: (context, _) => _buildMonsterVisual(
-                      battle,
-                      monsterColor,
-                      1 - _flash.value,
+              // P4 (x-m5): the lunge offset follows its notifier, so the
+              // lunge rebuilds only this subtree, never the battle screen.
+              child: ValueListenableBuilder<double>(
+                valueListenable: _lungeN,
+                builder: (context, lunge, _) => Transform.translate(
+                  offset: Offset(lunge, 0),
+                  child: SizedBox(
+                    width: 160,
+                    height: 160,
+                    // M14: flash is scoped to the monster visual only — each
+                    // flash frame rebuilds this AnimatedBuilder subtree, never
+                    // the screen (no per-frame setState). Same value as before:
+                    // hitFlash = 1 - _flash.value.
+                    child: AnimatedBuilder(
+                      animation: _flash,
+                      builder: (context, _) => _buildMonsterVisual(
+                        battle,
+                        monsterColor,
+                        1 - _flash.value,
+                      ),
                     ),
                   ),
                 ),
               ),
             ),
-            for (final pop in _pops)
-              Positioned(
-                left: 0,
-                right: 0,
-                top: 24 + pop.y,
-                child: IgnorePointer(
-                  child: AnimatedOpacity(
-                    duration: const Duration(milliseconds: 140),
-                    opacity: pop.opacity,
-                    child: Center(
-                      child: Text(pop.text,
-                          style: TextStyle(
-                              color: pop.color ??
-                                  Theme.of(context).colorScheme.onSurface,
-                              fontSize: 22,
-                              fontWeight: FontWeight.w900,
-                              shadows: [
-                                Shadow(
-                                    color: Theme.of(context).colorScheme.onSurface.withValues(alpha: 0.54),
-                                    blurRadius: 6,
-                                    offset: const Offset(0, 1))
-                              ])),
+            // P4 (x-m5): pops follow their notifier — a pop writes one
+            // value and only this overlay rebuilds, never the battle screen.
+            ValueListenableBuilder<List<_Pop>>(
+              valueListenable: _popsN,
+              builder: (context, pops, _) => Stack(
+                children: [
+                  for (final pop in pops)
+                    Positioned(
+                      left: 0,
+                      right: 0,
+                      top: 24 + pop.y,
+                      child: IgnorePointer(
+                        child: AnimatedOpacity(
+                          duration: const Duration(milliseconds: 140),
+                          opacity: pop.opacity,
+                          child: Center(
+                            child: Text(pop.text,
+                                style: TextStyle(
+                                    color: pop.color ??
+                                        Theme.of(context).colorScheme.onSurface,
+                                    fontSize: 22,
+                                    fontWeight: FontWeight.w900,
+                                    shadows: [
+                                      Shadow(
+                                          color: Theme.of(context).colorScheme.onSurface.withValues(alpha: 0.54),
+                                          blurRadius: 6,
+                                          offset: const Offset(0, 1))
+                                    ])),
+                          ),
+                        ),
+                      ),
                     ),
-                  ),
-                ),
+                ],
               ),
+            ),
             if (battle.shieldActive)
               Positioned.fill(
                 child: IgnorePointer(

@@ -4,6 +4,7 @@
 // ============================================================
 
 import 'dart:math' as math;
+import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 
 import '../core/theme/app_colors.dart';
@@ -23,12 +24,20 @@ class WellnessWheelWidget extends StatefulWidget {
 }
 
 class _WellnessWheelWidgetState extends State<WellnessWheelWidget> {
-  late Map<String, double> _scores;
+  /// Scores and the focused spoke, held in ValueNotifiers (P4/x-m5): a drag
+  /// writes one value and the painter repaints itself through its `repaint`
+  /// listenable, instead of setState rebuilding the whole widget — and
+  /// notifying the parent — per drag event.
+  late final ValueNotifier<Map<String, double>> _scoresN;
+  late final ValueNotifier<int> _focusedSpokeN;
+
+  /// Merged listenable driving the wheel painter's repaints.
+  late final Listenable _wheelRepaint;
 
   /// Which spoke the screen reader is currently adjusting. The wheel is a
   /// radial slider, so without this there is no way to express "increase"
   /// against six independent values.
-  int _focusedSpoke = 0;
+  int get _focusedSpoke => _focusedSpokeN.value;
 
   final List<String> _dimensions = [
     'Spiritual',
@@ -42,22 +51,37 @@ class _WellnessWheelWidgetState extends State<WellnessWheelWidget> {
   @override
   void initState() {
     super.initState();
-    _scores = Map<String, double>.from(widget.initialScores);
+    final scores = Map<String, double>.from(widget.initialScores);
     for (final dim in _dimensions) {
-      _scores.putIfAbsent(dim, () => 0.5);
+      scores.putIfAbsent(dim, () => 0.5);
     }
+    _scoresN = ValueNotifier<Map<String, double>>(scores);
+    _focusedSpokeN = ValueNotifier<int>(0);
+    _wheelRepaint = Listenable.merge([_scoresN, _focusedSpokeN]);
+  }
+
+  @override
+  void dispose() {
+    _scoresN.dispose();
+    _focusedSpokeN.dispose();
+    super.dispose();
   }
 
   /// Screen-reader equivalent of dragging out from the centre.
   void _adjustFocusedSpoke(double delta) {
     final dim = _dimensions[_focusedSpoke];
-    final next = ((_scores[dim] ?? 0.5) + delta).clamp(0.0, 1.0);
-    setState(() => _scores[dim] = (next * 10).round() / 10.0);
-    widget.onScoresChanged?.call(Map<String, double>.from(_scores));
+    final next = ((_scoresN.value[dim] ?? 0.5) + delta).clamp(0.0, 1.0);
+    _scoresN.value = Map<String, double>.from(_scoresN.value)
+      ..[dim] = (next * 10).round() / 10.0;
+    widget.onScoresChanged?.call(Map<String, double>.from(_scoresN.value));
+    // Discrete a11y action (not drag-rate): rebuild so the Semantics
+    // label/value follow the new score.
+    setState(() {});
   }
 
   void _focusNextSpoke() {
-    setState(() => _focusedSpoke = (_focusedSpoke + 1) % _dimensions.length);
+    _focusedSpokeN.value = (_focusedSpoke + 1) % _dimensions.length;
+    setState(() {});
   }
 
   /// All six spokes, spoken. The painted labels are invisible to a screen
@@ -68,7 +92,7 @@ class _WellnessWheelWidgetState extends State<WellnessWheelWidget> {
     for (var i = 0; i < _dimensions.length; i++) {
       final dim = _dimensions[i];
       final marker = i == _focusedSpoke ? ' (adjusting)' : '';
-      parts.add('$dim ${((_scores[dim] ?? 0.5) * 10).round()} out of 10$marker');
+      parts.add('$dim ${((_scoresN.value[dim] ?? 0.5) * 10).round()} out of 10$marker');
     }
     return 'Wellness check-in wheel. ${parts.join(', ')}.';
   }
@@ -102,22 +126,27 @@ class _WellnessWheelWidgetState extends State<WellnessWheelWidget> {
     final double rawScore = (distance / maxRadius).clamp(0.0, 1.0);
     final double roundedScore = (rawScore * 10).round() / 10.0;
 
-    setState(() {
-      _scores[_dimensions[index]] = roundedScore;
-      // Keep the screen-reader focus on the spoke the user just touched, so
-      // increase/decrease operate on what they can see selected.
-      _focusedSpoke = index;
-    });
+    final dim = _dimensions[index];
+    // Same bucket, same spoke: nothing changed — don't repaint the canvas
+    // or notify the parent for a drag event that moved no value.
+    if (_scoresN.value[dim] == roundedScore && _focusedSpoke == index) {
+      return;
+    }
+    _scoresN.value = Map<String, double>.from(_scoresN.value)
+      ..[dim] = roundedScore;
+    // Keep the screen-reader focus on the spoke the user just touched, so
+    // increase/decrease operate on what they can see selected.
+    _focusedSpokeN.value = index;
 
     if (widget.onScoresChanged != null) {
-      widget.onScoresChanged!(Map<String, double>.from(_scores));
+      widget.onScoresChanged!(Map<String, double>.from(_scoresN.value));
     }
   }
 
   @override
   Widget build(BuildContext context) {
     final focusedDim = _dimensions[_focusedSpoke];
-    final focusedValue = ((_scores[focusedDim] ?? 0.5) * 10).round();
+    final focusedValue = ((_scoresN.value[focusedDim] ?? 0.5) * 10).round();
     return Semantics(
       container: true,
       label: _semanticsLabel(),
@@ -139,21 +168,28 @@ class _WellnessWheelWidgetState extends State<WellnessWheelWidget> {
               final size = Size(constraints.maxWidth, constraints.maxHeight);
               return GestureDetector(
                 onPanUpdate: (details) => _handlePanUpdate(details, size),
+                // Drags don't setState, so the Semantics label/value go
+                // stale mid-drag; refresh them once per gesture, at the end.
+                onPanEnd: (_) => setState(() {}),
                 onTapDown: (details) => _handleTapDown(details, size),
-                child: CustomPaint(
-                  size: size,
-                  painter: _WheelPainter(
-                    dimensions: _dimensions,
-                    scores: _scores,
-                    gridColor: Theme.of(context).colorScheme.outlineVariant,
-                    primaryColor: Theme.of(context).colorScheme.primary,
-                    nodeColor: Theme.of(context).colorScheme.surfaceContainer,
-                    labelColor: Theme.of(context).colorScheme.onSurface,
-                    accentGlow: AppColors.starMindfulness,
-                    focusedSpoke: _focusedSpoke,
-                    // The painter ignored MediaQuery.textScaler, so its 10pt
-                    // labels stayed 10pt at every accessibility setting.
-                    textScaler: MediaQuery.textScalerOf(context),
+                // P4: isolates the canvas so a repaint never touches siblings.
+                child: RepaintBoundary(
+                  child: CustomPaint(
+                    size: size,
+                    painter: _WheelPainter(
+                      repaint: _wheelRepaint,
+                      dimensions: _dimensions,
+                      scores: _scoresN,
+                      gridColor: Theme.of(context).colorScheme.outlineVariant,
+                      primaryColor: Theme.of(context).colorScheme.primary,
+                      nodeColor: Theme.of(context).colorScheme.surfaceContainer,
+                      labelColor: Theme.of(context).colorScheme.onSurface,
+                      accentGlow: AppColors.starMindfulness,
+                      focusedSpoke: _focusedSpokeN,
+                      // The painter ignored MediaQuery.textScaler, so its 10pt
+                      // labels stayed 10pt at every accessibility setting.
+                      textScaler: MediaQuery.textScalerOf(context),
+                    ),
                   ),
                 ),
               );
@@ -167,16 +203,42 @@ class _WellnessWheelWidgetState extends State<WellnessWheelWidget> {
 
 class _WheelPainter extends CustomPainter {
   final List<String> dimensions;
-  final Map<String, double> scores;
+
+  /// Scores and focused spoke, read live from these listenables in [paint].
+  /// The widget passes a merged listenable as `repaint`, so a drag
+  /// repaints the wheel without rebuilding the widget tree (P4/x-m5).
+  final ValueListenable<Map<String, double>> scores;
+  final ValueListenable<int> focusedSpoke;
   final Color gridColor;
   final Color primaryColor;
   final Color nodeColor;
   final Color labelColor;
   final Color accentGlow;
-  final int focusedSpoke;
   final TextScaler textScaler;
 
+  // P4 (x-m6): paints reused across paints instead of allocated per node
+  // per paint. Shaders are still created per paint — they depend on the
+  // canvas size — but the Paint objects themselves are not.
+  final Paint _gridPaint = Paint()
+    ..style = PaintingStyle.stroke
+    ..strokeWidth = 1.0;
+  final Paint _fillPaint = Paint()..style = PaintingStyle.fill;
+  final Paint _outlinePaint = Paint()
+    ..style = PaintingStyle.stroke
+    ..strokeWidth = 2.5
+    ..strokeCap = StrokeCap.round;
+  final Paint _outerNodePaint = Paint()..style = PaintingStyle.fill;
+  final Paint _innerNodePaint = Paint()..style = PaintingStyle.fill;
+  final Paint _glowPaint = Paint()
+    ..style = PaintingStyle.stroke
+    ..strokeWidth = 2.0;
+
+  /// Label painters cached per dimension; re-laid-out only when the style
+  /// key (focus, text scaler, colour) changes, not once per paint.
+  final Map<String, _CachedWheelLabel> _labelCache = {};
+
   _WheelPainter({
+    required Listenable repaint,
     required this.dimensions,
     required this.scores,
     required this.gridColor,
@@ -186,20 +248,19 @@ class _WheelPainter extends CustomPainter {
     required this.accentGlow,
     required this.focusedSpoke,
     required this.textScaler,
-  });
+  }) : super(repaint: repaint);
 
   @override
   void paint(Canvas canvas, Size size) {
+    final scoresValue = scores.value;
+    final focused = focusedSpoke.value;
     final center = Offset(size.width / 2, size.height / 2);
     final maxRadius = (size.width / 2) - 40.0;
 
-    final gridPaint = Paint()
-      ..color = gridColor
-      ..style = PaintingStyle.stroke
-      ..strokeWidth = 1.0;
+    _gridPaint.color = gridColor;
 
     for (int i = 1; i <= 5; i++) {
-      canvas.drawCircle(center, maxRadius * (i / 5), gridPaint);
+      canvas.drawCircle(center, maxRadius * (i / 5), _gridPaint);
     }
 
     final double angleStep = (2 * math.pi) / 6;
@@ -210,7 +271,7 @@ class _WheelPainter extends CustomPainter {
         center.dx + maxRadius * math.cos(angle),
         center.dy + maxRadius * math.sin(angle),
       );
-      canvas.drawLine(center, axisEnd, gridPaint);
+      canvas.drawLine(center, axisEnd, _gridPaint);
 
       final labelRadius = maxRadius + 18.0;
       final labelOffset = Offset(
@@ -218,19 +279,7 @@ class _WheelPainter extends CustomPainter {
         center.dy + labelRadius * math.sin(angle),
       );
 
-      _drawText(
-        canvas,
-        dimensions[i],
-        labelOffset,
-        TextStyle(
-          color: i == focusedSpoke ? primaryColor : labelColor,
-          // 10pt was below the 12sp body floor, so the labels were unreadable
-          // even before scaling. The gutter below is sized off this.
-          fontSize: 12,
-          fontWeight: i == focusedSpoke ? FontWeight.w800 : FontWeight.bold,
-          letterSpacing: 0.5,
-        ),
-      );
+      _drawText(canvas, dimensions[i], labelOffset, i == focused);
     }
 
     final path = Path();
@@ -238,7 +287,7 @@ class _WheelPainter extends CustomPainter {
 
     for (int i = 0; i < 6; i++) {
       final double angle = (i * angleStep) - (math.pi / 2);
-      final double score = scores[dimensions[i]] ?? 0.5;
+      final double score = scoresValue[dimensions[i]] ?? 0.5;
       final double radius = maxRadius * score;
 
       final point = Offset(
@@ -255,60 +304,68 @@ class _WheelPainter extends CustomPainter {
     }
     path.close();
 
-    final fillPaint = Paint()
-      ..shader = RadialGradient(
-        colors: [
-          primaryColor.withValues(alpha: 0.12),
-          accentGlow.withValues(alpha: 0.4),
-        ],
-      ).createShader(Rect.fromCircle(center: center, radius: maxRadius))
-      ..style = PaintingStyle.fill;
+    _fillPaint.shader = RadialGradient(
+      colors: [
+        primaryColor.withValues(alpha: 0.12),
+        accentGlow.withValues(alpha: 0.4),
+      ],
+    ).createShader(Rect.fromCircle(center: center, radius: maxRadius));
 
-    canvas.drawPath(path, fillPaint);
+    canvas.drawPath(path, _fillPaint);
 
-    final outlinePaint = Paint()
-      ..shader = LinearGradient(
-        colors: [
-          primaryColor,
-          accentGlow,
-        ],
-      ).createShader(Rect.fromLTWH(0, 0, size.width, size.height))
-      ..style = PaintingStyle.stroke
-      ..strokeWidth = 2.5
-      ..strokeCap = StrokeCap.round;
+    _outlinePaint.shader = LinearGradient(
+      colors: [
+        primaryColor,
+        accentGlow,
+      ],
+    ).createShader(Rect.fromLTWH(0, 0, size.width, size.height));
 
-    canvas.drawPath(path, outlinePaint);
+    canvas.drawPath(path, _outlinePaint);
 
     for (int i = 0; i < 6; i++) {
       final Offset point = points[i];
 
-      final outerNodePaint = Paint()
-        ..color = nodeColor
-        ..style = PaintingStyle.fill;
-      canvas.drawCircle(point, 6.0, outerNodePaint);
+      _outerNodePaint.color = nodeColor;
+      canvas.drawCircle(point, 6.0, _outerNodePaint);
 
-      final innerNodePaint = Paint()
-        ..color = primaryColor
-        ..style = PaintingStyle.fill;
-      canvas.drawCircle(point, 4.0, innerNodePaint);
+      _innerNodePaint.color = primaryColor;
+      canvas.drawCircle(point, 4.0, _innerNodePaint);
 
-      final glowPaint = Paint()
-        ..color = primaryColor.withValues(alpha: 0.5)
-        ..style = PaintingStyle.stroke
-        ..strokeWidth = 2.0;
-      canvas.drawCircle(point, 8.0, glowPaint);
+      _glowPaint.color = primaryColor.withValues(alpha: 0.5);
+      canvas.drawCircle(point, 8.0, _glowPaint);
     }
   }
 
-  void _drawText(Canvas canvas, String text, Offset offset, TextStyle style) {
-    final textPainter = TextPainter(
-      text: TextSpan(text: text, style: style),
-      textDirection: TextDirection.ltr,
-      // Honour the user's accessibility text size. Without this the painted
-      // labels stayed 12pt no matter what the system setting said.
-      textScaler: textScaler,
-    );
-    textPainter.layout();
+  void _drawText(Canvas canvas, String text, Offset offset, bool isFocused) {
+    final color = isFocused ? primaryColor : labelColor;
+    final cached = _labelCache[text];
+    final TextPainter textPainter;
+    if (cached == null ||
+        cached.focused != isFocused ||
+        cached.scaler != textScaler ||
+        cached.color != color) {
+      textPainter = TextPainter(
+        text: TextSpan(
+          text: text,
+          style: TextStyle(
+            color: color,
+            // 10pt was below the 12sp body floor, so the labels were unreadable
+            // even before scaling. The gutter below is sized off this.
+            fontSize: 12,
+            fontWeight: isFocused ? FontWeight.w800 : FontWeight.bold,
+            letterSpacing: 0.5,
+          ),
+        ),
+        textDirection: TextDirection.ltr,
+        // Honour the user's accessibility text size. Without this the painted
+        // labels stayed 12pt no matter what the system setting said.
+        textScaler: textScaler,
+      )..layout();
+      _labelCache[text] =
+          _CachedWheelLabel(textPainter, isFocused, textScaler, color);
+    } else {
+      textPainter = cached.painter;
+    }
 
     final textOffset = Offset(
       offset.dx - (textPainter.width / 2),
@@ -319,14 +376,24 @@ class _WheelPainter extends CustomPainter {
 
   @override
   bool shouldRepaint(covariant _WheelPainter oldDelegate) {
+    // Scores and focused spoke are listenable-driven now: a change notifies
+    // the painter directly, so they do not belong in this comparison.
     return oldDelegate.dimensions != dimensions ||
-        oldDelegate.scores != scores ||
         oldDelegate.gridColor != gridColor ||
         oldDelegate.primaryColor != primaryColor ||
         oldDelegate.nodeColor != nodeColor ||
         oldDelegate.labelColor != labelColor ||
         oldDelegate.accentGlow != accentGlow ||
-        oldDelegate.focusedSpoke != focusedSpoke ||
         oldDelegate.textScaler != textScaler;
   }
+}
+
+/// A laid-out wheel label plus the style key it was laid out for.
+class _CachedWheelLabel {
+  final TextPainter painter;
+  final bool focused;
+  final TextScaler scaler;
+  final Color color;
+
+  const _CachedWheelLabel(this.painter, this.focused, this.scaler, this.color);
 }

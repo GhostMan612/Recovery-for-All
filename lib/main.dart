@@ -8,10 +8,12 @@ import 'dart:async';
 
 import 'package:firebase_auth/firebase_auth.dart';
 import 'package:firebase_core/firebase_core.dart';
+import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import 'core/app_navigator.dart';
+import 'core/frame_telemetry.dart';
 import 'core/motion/app_motion.dart';
 import 'core/privacy/privacy_capability.dart';
 import 'core/providers.dart';
@@ -29,13 +31,20 @@ import 'services/journal_crypto_service.dart';
 
 void main() async {
   WidgetsFlutterBinding.ensureInitialized();
-  // P21 (x-m1) image decode budget: bound the in-memory image cache so
-  // full-res background/atlas decodes cannot grow it without limit on a
-  // 4 GB device. Flutter's default is 100 MB / 1000 images; this lane sets
-  // a 32 MiB cap. The P6 frame-telemetry lane owns the same cap and may
-  // retune the value once device memory profiles exist — the coordinator
-  // reconciles the duplicate at rebase.
-  PaintingBinding.instance.imageCache.maximumSizeBytes = 32 * 1024 * 1024;
+
+  // P6 (X-M6): bounded image-cache budget. Flutter's default is 100 MiB;
+  // the app decodes full-screen 768x1376 JPEG backdrops plus map tiles, so
+  // an unbounded cache grows until the low-end device reclaims it mid-frame.
+  // 50 MiB is the single cap for the app — if another lane sets this too,
+  // the coordinator reconciles to one value at rebase (see P21).
+  PaintingBinding.instance.imageCache.maximumSizeBytes = 50 * 1024 * 1024;
+
+  // P6 (X-M6): frame telemetry is the precondition for measuring every
+  // other perf fix. Debug/profile only; release builds pay nothing.
+  if (kDebugMode || kProfileMode) {
+    FrameTelemetry.instance.attach();
+  }
+
   JournalCryptoService.initLifecycleObserver();
   await HardwareTierService.initialize();
   await AppMotion.initialize();
@@ -146,6 +155,17 @@ class RecoveryCompanionApp extends ConsumerWidget {
         themeMode: pref.mode == AppThemeMode.system
             ? ThemeMode.system
             : (brightness == Brightness.dark ? ThemeMode.dark : ThemeMode.light),
+        // P6: debug-only frame-telemetry overlay above the navigator.
+        // The builder runs inside MaterialApp's theme, so the overlay can
+        // read the color scheme. Release builds get the child untouched.
+        builder: (context, child) => kDebugMode
+            ? Stack(
+                children: [
+                  child ?? const SizedBox.shrink(),
+                  const FrameTelemetryOverlay(),
+                ],
+              )
+            : child ?? const SizedBox.shrink(),
         home: SplashScreen(database: database),
       ),
     );
