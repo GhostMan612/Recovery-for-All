@@ -42,30 +42,47 @@
 //    engine thread and only delivered on a real event-loop turn, which
 //    `tester.pump` never takes — so whether a background `Image.asset`
 //    has decoded by capture time depends on machine speed and load, not
-//    on the pump count. The baselines were generated in one run, so they
-//    encode MIXED load states, and each test must reproduce its own
-//    baseline's state exactly (verified by running every test in
-//    isolation, cold and warmed):
-//      settings 1.0x   night JPG ABSENT (first test; decode had not run)
-//      settings 2.0x   night JPG PRESENT (warmed by the 1.0x test)
-//      avatar_dresser  night JPG PRESENT; aura+mood Lotties present
-//      avatar_visual   no background image; aura+mood Lotties present
-//      dashboard       dawn JPG ABSENT (warming it breaks the baseline)
-//      sky_crown       no background image
-//      constellation   no ThemedBackground, no background image
-//      splash          night JPG PRESENT; app icon ABSENT (warming it
-//                      breaks the baseline by 2.39%)
-//    "Present" is forced with `precacheGoldenAsset` BEFORE the screen
-//    pumps (a `runAsync` warm after pumping would also warm the assets
-//    that must stay cold). "Absent" is forced by warming nothing: the
-//    load chain only starts when the screen pumps, and no real turn
-//    happens between that pump and the capture. Do NOT "fix" a cold
-//    baseline by warming it — that is exactly the failure above.
+//    on the pump count. The committed baselines encode the FULL photo
+//    backgrounds, so each test that needs one must reproduce exactly
+//    that decode before its screen pumps:
+//      * the screen's [MediaQuery] carries the REAL surface size (see
+//        `pumpScreen`): `ThemedBackground`'s P21 bounded decode derives
+//        cacheWidth/cacheHeight from it, and the old textScaler-only
+//        `MediaQueryData` reported `Size.zero`, clamping the decode to
+//        1x1 — a flat averaged colour where the baseline has the photo.
+//        That single defect is the whole of PR #130's golden failures
+//        (splash 94.58%, dresser 62.53%, settings 2.0x 56.94% in CI run
+//        47755887331; reproduced locally bit-for-bit, and unchanged by
+//        the previous agent's pump-timing fix because the pixels were
+//        never a timing problem).
+//      * the photo is warmed with `precacheGoldenAsset` BEFORE the
+//        screen pumps, as the exact [ResizeImage] the widget requests
+//        (resize dimensions are part of the image-cache key — warming
+//        the bare asset warms a different entry and changes nothing).
+//      * assets that must stay UNLOADED in a baseline (the splash's app
+//        icon, the dashboard's dawn background) are never warmed, and
+//        are warmed by nothing else either: their load chains only start
+//        when their screen pumps, and no real turn happens between that
+//        pump and the capture. Do NOT "fix" a cold baseline by warming
+//        it — that is exactly the failure above.
 //    The Lottie compositions are small asset bytes delivered as
 //    microtasks, so they mount during the pumps at a deterministic fake
 //    time; the tests assert their presence (`findsNWidgets(2)` — the
 //    default-equipped aura + the mood underlay for the starter pet)
 //    so a load failure is loud instead of a golden diff.
+//
+//    Load states the committed baselines encode (all photo backgrounds
+//    PRESENT where the screen has one, at the full P21 decode size):
+//      settings 1.0x   night JPG ABSENT (first test; decode had not run)
+//      settings 2.0x   night JPG PRESENT (precached, resized)
+//      avatar_dresser  night JPG PRESENT (precached, resized); aura+mood
+//                      Lotties present
+//      avatar_visual   no background image; aura+mood Lotties present
+//      dashboard       dawn JPG ABSENT (warming it breaks the baseline)
+//      sky_crown       no background image
+//      constellation   no ThemedBackground, no background image
+//      splash          night JPG PRESENT (precached, resized); app icon
+//                      ABSENT
 
 import 'package:drift/native.dart';
 import 'package:flutter/material.dart';
@@ -168,7 +185,18 @@ void main() {
             brightness,
           ),
           home: MediaQuery(
-            data: MediaQueryData(textScaler: TextScaler.linear(scale)),
+            // REAL size + devicePixelRatio from the golden surface, not a
+            // textScaler-only MediaQueryData: ThemedBackground's P21
+            // bounded decode derives cacheWidth/cacheHeight from these,
+            // and the old size-zero MediaQuery clamped the background
+            // decode to 1x1 (flat averaged colour) — the whole of PR
+            // #130's golden failures. See bounded_pump.dart.
+            data: MediaQueryData(
+              size: tester.view.physicalSize /
+                  tester.view.devicePixelRatio,
+              devicePixelRatio: tester.view.devicePixelRatio,
+              textScaler: TextScaler.linear(scale),
+            ),
             child: screen,
           ),
         ),
@@ -307,14 +335,6 @@ void main() {
         brightness: Brightness.light,
       );
       try {
-        // Capture the LOADED dashboard, never the skeleton: the branded
-        // loader is gone and the app bar title is up. Zero-duration
-        // pumps, so the wait cannot move the capture time; then pin the
-        // capture to the exact fake time the baseline was taken at.
-        // (With the libsqlite3.so symlink missing, the Drift open can
-        // never succeed and this wait times out loudly instead of
-        // capturing the skeleton — that is an environment failure, not a
-        // golden failure. See the lane report.)
         // Capture the LOADED dashboard, never the skeleton: the branded
         // loader is gone and the app bar title is up. Zero-duration
         // pumps, so the wait cannot move the capture time; then pin the

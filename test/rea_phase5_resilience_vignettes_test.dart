@@ -7,6 +7,8 @@
 import 'package:drift/native.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:flutter_secure_storage/test/test_flutter_secure_storage_platform.dart';
+import 'package:flutter_secure_storage_platform_interface/flutter_secure_storage_platform_interface.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
@@ -27,6 +29,17 @@ void main() {
 
   setUp(() {
     SharedPreferences.setMockInitialValues({});
+    // P20 (PR #127): the vignette screen's load path reads the SOS
+    // settings out of secure storage
+    // (`ResilienceModifierService.buildContext` ->
+    // `EncryptedWorksheetService.loadRelapsePlan` ->
+    // `SosNotificationService.getStoredSettings` -> three sequential
+    // `FlutterSecureStorage.read()` calls). The unmocked platform
+    // channel never settles under FakeAsync, so the loader spins and
+    // the screen never renders. Same in-memory mock the P22 test uses
+    // (see `test/sos_secure_storage_test.dart` setUp).
+    FlutterSecureStoragePlatform.instance =
+        TestFlutterSecureStoragePlatform({});
     db = RecoveryDatabase.forTesting(NativeDatabase.memory());
   });
 

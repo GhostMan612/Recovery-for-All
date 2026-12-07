@@ -185,7 +185,26 @@ Future<void> pumpToElapsed(
 /// image cache, so after this returns the asset is present by
 /// construction — completion-gated, not time-gated.
 ///
-/// Must be called BEFORE pumping the screen that renders the asset, and
+/// The asset is precached as the exact [ResizeImage] the widget
+/// requests, not the bare [AssetImage]: `Image.asset(...,
+/// cacheWidth: w, cacheHeight: h)` wraps the provider in
+/// `ResizeImage(..., width: w, height: h)`, and the resize dimensions
+/// are part of the image-cache key — precaching the bare asset warms a
+/// different entry and the widget's own decode still needs a real turn.
+/// The widget's size comes from `ThemedBackground`'s P21 bounded decode
+/// (`MediaQuery.sizeOf * devicePixelRatio * 1.08`), computed here from
+/// the test surface the same way, so the two agree exactly. That is also
+/// why the golden tests must hand the screen a [MediaQuery] with a REAL
+/// size: the old textScaler-only `MediaQueryData` reported `Size.zero`,
+/// which clamped the decode to 1x1 and rendered the photographic
+/// backgrounds as a flat averaged colour — the whole of PR #130's
+/// golden failures (splash 94.58%, dresser 62.53%, settings 2.0x
+/// 56.94% against baselines that encode the full photo; the bare-asset
+/// precache the previous fix used warmed the wrong cache key, so it
+/// changed nothing in CI).
+///
+/// Must be called AFTER the surface is set (so `tester.view` reports the
+/// golden surface) and BEFORE pumping the screen that renders the asset, and
 /// before pumping any screen that renders an asset that must stay
 /// UNLOADED in its baseline (the splash's app icon, the dashboard's dawn
 /// background). The `runAsync` real turns advance every in-flight asset
@@ -197,6 +216,11 @@ Future<void> precacheGoldenAsset(
   WidgetTester tester,
   String assetPath,
 ) async {
+  // P21 bounded-decode size for this surface (must match what
+  // ThemedBackground computes from the screen's MediaQuery).
+  final physicalSize = tester.view.physicalSize;
+  final decodeWidth = (physicalSize.width * 1.08).ceil();
+  final decodeHeight = (physicalSize.height * 1.08).ceil();
   late BuildContext context;
   await tester.pumpWidget(
     MaterialApp(
@@ -209,6 +233,13 @@ Future<void> precacheGoldenAsset(
     ),
   );
   await tester.runAsync(
-    () => precacheImage(AssetImage(assetPath), context),
+    () => precacheImage(
+      ResizeImage(
+        AssetImage(assetPath),
+        width: decodeWidth,
+        height: decodeHeight,
+      ),
+      context,
+    ),
   );
 }
