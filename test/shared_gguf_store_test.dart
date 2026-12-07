@@ -455,8 +455,8 @@ void main() {
   group('scan wiring (mocked SAF channel)', () {
     const channel = MethodChannel('com.recoveryforall/shared_gguf_store');
     const treeUri =
-        'content://com.android.externalstorage.documents/tree/primary%3ADocuments';
-    const folderUri = '$treeUri/document/primary%3ADocuments%2F.Sovereign_GGUFs';
+        'content://com.android.externalstorage.documents/tree/primary%3A';
+    const folderUri = '$treeUri/document/primary%3A.Sovereign_GGUFs';
     const qwenUri = '$folderUri/Qwen3.5-0.8B-Q4_K_M.gguf';
     const brokenUri = '$folderUri/broken.gguf';
     const qwenSha =
@@ -502,7 +502,7 @@ void main() {
             return {
               'treeUri': treeUri,
               'folderUri': folderUri,
-              'parentName': 'Documents',
+              'parentName': 'Internal storage',
             };
           case 'listStoreFiles':
             return [

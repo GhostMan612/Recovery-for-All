@@ -28,8 +28,9 @@ import java.util.concurrent.Executors
  * Storage Access Framework bridge for the shared GGUF model store
  * (spec §2 D2/D3/D5, §5–§9).
  *
- * The user picks a parent folder once (canonical: Documents) through the
- * system tree picker. This channel creates or adopts the hidden
+ * The user picks a parent folder once (canonical: the storage root
+ * `/storage/emulated/0/`) through the system tree picker. This channel
+ * creates or adopts the hidden
  * `.Sovereign_GGUFs` folder inside it, lists and hashes its `.gguf`
  * files, copies verified downloads into it, maintains `models.json`,
  * and opens model files as file descriptors so llama.cpp can load them
@@ -109,6 +110,10 @@ class SharedGgufStoreChannel(private val activity: FragmentActivity) :
                 }
                 pendingPickResult = result
                 activity.runOnUiThread {
+                    // No initial URI: Android 11+ SAF cannot take the
+                    // storage root as an initial URI, so the picker opens
+                    // at the system default and the Dart onboarding steers
+                    // the user to the top level of internal storage.
                     pickTreeLauncher.launch(null)
                 }
             }
@@ -140,7 +145,7 @@ class SharedGgufStoreChannel(private val activity: FragmentActivity) :
                     mapOf(
                         "treeUri" to treeUri.toString(),
                         "folderUri" to folder.uri.toString(),
-                        "parentName" to (parent.name ?: "Documents"),
+                        "parentName" to (parent.name ?: "Internal storage"),
                     ),
                 )
             }

@@ -1806,9 +1806,12 @@ class SettingsScreenState extends ConsumerState<SettingsScreen> {
                   ),
                   Text(
                     'Your Sovereign apps share one model folder, so you '
-                    'download each model once. Pick Documents (recommended) '
-                    'and we\'ll create a hidden .Sovereign_GGUFs folder '
-                    'inside it.',
+                    'download each model once. Pick the top level of your '
+                    'phone\'s internal storage (the screen that lists '
+                    'folders like DCIM, Documents and Download) and we\'ll '
+                    'create a hidden .Sovereign_GGUFs folder there. If '
+                    'another Sovereign app already made one, we\'ll use it '
+                    'instead of making a second folder.',
                     style: TextStyle(
                         color:
                             Theme.of(context).colorScheme.onSurfaceVariant,
@@ -1835,7 +1838,7 @@ class SettingsScreenState extends ConsumerState<SettingsScreen> {
                         size: 22,
                       ),
                       title: Text(
-                        '${_sharedParentName ?? 'Documents'}/.Sovereign_GGUFs',
+                        '${_sharedParentName ?? 'Internal storage'}/.Sovereign_GGUFs',
                         style: TextStyle(
                             color: Theme.of(context).colorScheme.onSurface,
                             fontSize: 14),

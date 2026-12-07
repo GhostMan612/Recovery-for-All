@@ -100,7 +100,8 @@ class SharedFolderInfo {
   /// The `.Sovereign_GGUFs` folder URI inside the parent.
   final String folderUri;
 
-  /// Display name of the parent (e.g. `Documents`).
+  /// Display name of the parent (e.g. `Internal storage` for the
+  /// storage root).
   final String parentName;
 }
 

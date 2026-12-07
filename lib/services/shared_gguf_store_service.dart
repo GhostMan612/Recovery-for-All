@@ -7,7 +7,11 @@
 //
 // Shared GGUF model store (spec §2–§10): one `.Sovereign_GGUFs` folder,
 // picked once through the SAF tree picker, shared by every Sovereign app
-// on the phone. Owns the grant state, the scanner, the `models.json`
+// on the phone. Canonical parent: the storage root `/storage/emulated/0/`
+// (spec D2). The picker opens at the system default — Android 11+ cannot
+// take the root as an initial URI — so the onboarding steers the user to
+// the top level of internal storage; an existing folder there is adopted,
+// never duplicated. Owns the grant state, the scanner, the `models.json`
 // index, the suggester wiring, the shared-folder downloader, the fd
 // loader helpers, and the one-time legacy migration.
 //
@@ -169,7 +173,10 @@ class SharedGgufStoreService {
 
   /// Runs the first-run flow: system folder picker → persist the grant
   /// → create/adopt `.Sovereign_GGUFs` → store the tree URI. Returns
-  /// the folder info, or null when the user cancels the picker.
+  /// the folder info, or null when the user cancels the picker. The user
+  /// picks the storage root (top level of internal storage); the picker
+  /// itself opens at the system default because Android 11+ cannot take
+  /// the root as an initial URI (see the native `pickTree`).
   Future<SharedFolderInfo?> pickAndSetupFolder() async {
     final picked = await _invoke('pickTree') as String?;
     if (picked == null || picked.isEmpty) return null; // user cancelled
@@ -206,7 +213,7 @@ class SharedGgufStoreService {
     return SharedFolderInfo(
       treeUri: result['treeUri'] as String? ?? treeUri,
       folderUri: result['folderUri'] as String? ?? '',
-      parentName: result['parentName'] as String? ?? 'Documents',
+      parentName: result['parentName'] as String? ?? 'Internal storage',
     );
   }
 
