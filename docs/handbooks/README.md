@@ -105,3 +105,17 @@ Corrections: Pack 9's plan-gate assertion as printed is too blunt — a covering
 NOTE: docs/ is gitignored in this repo (.gitignore:198) — these files were force-added, as with the TS/Node + HTML/CSS/JS handbooks in PR #85, the Dart/Flutter 10-pack in PR #98, the Git/CI-CD 10-pack in PR #101, and the Testing/QA 10-pack in PR #102.
 
 Working notes (tuned to this repo): `~/workspace/research_notes/sql-sqlite-master-handbook-notes.md` on Phoenix's side.
+
+## On-Device AI & Local LLMs Complete 10-Pack Masterbook (Dec 2026)
+
+Reference set handed over by Glenn, 4 Dec 2026. Keep in repo so any agent working the app can read the same source.
+
+- `local_ai_complete_masterbook_3_ib7k.pdf` — On-Device AI & Local LLMs Complete 10-Pack Masterbook, all 10 packs, 24 pp (GGUF, Quantization, KV Cache & Decoding; Runtimes: llama-server, Ollama, JNI & RAG; Agents, MCP, Context & Pitfall Audit; KV-Prefix Caching & Sessions; Android NDK llama.cpp & Thermals; Structured Output & Speculative Decode; Embeddings, VLMs & Rerankers; Model Delivery & SHA-256 Integrity; Benchmarking, Peak RSS & CI Gates; Local AI Gallery & Master Index). This is the 10-pack EXPANSION of the original 4-pack (Packs 1–3 reproduced verbatim; Packs 4–9 new; Pack 10 revised — 18-row superset decoder, all 10 original rows preserved + 8 new).
+
+Fit here: GGUF/TFLite/Ollama are core — the shared GGUF store merged as #111 (SAF folder, scanner, suggester, fd loader, migration) and the load + single-slot guard as #113 (X-M1/X-M2). Pack 5's NDK/JNI shape (cooperative atomic abort, single-slot guard, onTrimMemory() eviction, big-core thread pinning, 16 KB ELF alignment) is the native half of that engine. Pack 8's Range-resume + SHA-256 + .part + atomic-rename download is the spec for the GGUF downloader — the SHA-256 half is built (pinned digests + _fileMatchesDigest in lib/services/gguf_model_service.dart, gated by Q12 in #118); Range resume is the open half. Pack 4's KV-prefix layout (byte-identical static system prefix, llama_memory_seq_rm tail eviction, compact at 75% of n_ctx) is the rule for the chatbot's repeat turns. Pack 9's budgets (KV-hit < 50 ms, decode ≥ 8–15 tok/s, RSS < 35%, cancel < 150 ms) are the acceptance numbers for the on-device engine. Pack 6's json_schema/GBNF is the fix for the chatbot's structured outputs. The notes' §11.2 "no fit for Recovery" line predates the shared GGUF store (#111) and X-M1/X-M2 (#113) — the fit is the on-device GGUF engine, not the web shell.
+
+Corrections: the 3B "mobile sweet spot" is wrong for the 4 GB Moto G — the book's own formula puts 3B Q4_K_M at ≈2.2 GB loaded before OS overhead; the realistic phone picks are 0.8–1.7B. Ollama's port is 11434 in Pack 2's runtime chooser but Glenn's stack runs 11450 (Pack 7 gets it right — 11450 wins). "Pin n_threads to your 4 performance cores" is wrong for the Dimensity 6300 — it has 2 performance cores, so n_threads = 2. "nomic (384d)" is wrong — nomic-embed-text is 768d. Pack 5's "<1.2 GB for 1B–3B Q4_K_M" peak RSS contradicts Pack 1's own 2.2 GB figure for 3B — read it as a 1–1.7B budget. Model names are one generation behind (qwen2.5-era; the Dec 3 deep dive supersedes on model choice).
+
+NOTE: docs/ is gitignored in this repo (.gitignore:198) — these files were force-added, as with the TS/Node + HTML/CSS/JS handbooks in PR #85, the Dart/Flutter 10-pack in PR #98, the Git/CI-CD 10-pack in PR #101, and the Testing/QA 10-pack in PR #102.
+
+Working notes (tuned to this repo): `~/workspace/research_notes/local-ai-master-handbook-notes.md` on Phoenix's side.
