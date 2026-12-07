@@ -87,6 +87,24 @@ class _MeetingMapScreenState extends ConsumerState<MeetingMapScreen> {
   bool _isLoading = true;
   String _loadStage = 'Finding you…';
   bool _showMapView = false;
+
+  /// Wide layout (P11): at or above this width the meeting list and the map
+  /// sit side-by-side instead of toggling. Same value as the dashboard's
+  /// adaptive-navigation breakpoint (P10).
+  static const double _wideBreakpoint = 600;
+
+  /// Width of the meeting-list rail in the wide side-by-side layout.
+  static const double _listRailWidth = 360;
+
+  /// Whether the wide side-by-side layout applies for [context].
+  bool _isWideLayout(BuildContext context) =>
+      MediaQuery.sizeOf(context).width >= _wideBreakpoint;
+
+  /// The map is visible when the user toggled to it, or always on wide
+  /// layouts, where it sits beside the list. Weather only loads for a
+  /// visible map, so this (not `_showMapView` alone) gates it.
+  bool _isMapVisible(BuildContext context) =>
+      _showMapView || _isWideLayout(context);
   JourneyOption? _selectedJourneyOption;
   StreetRoute? _selectedStreetRoute;
   late StreetRouteProvider _streetRouteProvider =
@@ -280,6 +298,9 @@ class _MeetingMapScreenState extends ConsumerState<MeetingMapScreen> {
   }
 
   Future<void> _load(double lat, double lng) async {
+    // Read the layout before the first await: context must not be used
+    // across the async gap below (use_build_context_synchronously).
+    final mapVisible = _isMapVisible(context);
     setState(() {
       _isLoading = true;
       _loadError = null;
@@ -291,7 +312,7 @@ class _MeetingMapScreenState extends ConsumerState<MeetingMapScreen> {
     }
     if (mounted) setState(() => _isLoading = false);
     _rebuildMarkers();
-    if (_showMapView) _loadWeather();
+    if (mapVisible) _loadWeather();
   }
 
   Future<List<RecoveryMeeting>> _fetch(double lat, double lng) async {
@@ -1916,6 +1937,10 @@ final proceed = await showDialog<bool>(
     // P25 (x-m14): Ctrl+K opens meeting search from anywhere on the map
     // screen. The Focus node carries the shortcut; the map itself is not
     // focusable, so autofocus is what makes the binding reachable.
+    // P11: at or above [_wideBreakpoint] the list rail and the map sit
+    // side-by-side; below it the toggle switches between them.
+    final isWide = _isWideLayout(context);
+
     return CallbackShortcuts(
       bindings: <ShortcutActivator, VoidCallback>{
         const SingleActivator(LogicalKeyboardKey.keyK, control: true):
@@ -1938,23 +1963,37 @@ final proceed = await showDialog<bool>(
                 color: Theme.of(context).colorScheme.onSurface.withValues(alpha: 0.7)),
             onPressed: _openSearch,
           ),
-          IconButton(
-            tooltip: _showMapView ? 'Show list' : 'Show map',
-            icon: Icon(
-                _showMapView ? Icons.view_list_outlined : Icons.map_outlined,
-                color: Theme.of(context).colorScheme.onSurface.withValues(alpha: 0.7)),
-            onPressed: () {
-              setState(() => _showMapView = !_showMapView);
-              if (_showMapView) _loadWeather();
-            },
-          ),
+          // P11: no toggle on wide layouts — the list and the map are both
+          // visible, so there is nothing to switch between.
+          if (!isWide)
+            IconButton(
+              tooltip: _showMapView ? 'Show list' : 'Show map',
+              icon: Icon(
+                  _showMapView ? Icons.view_list_outlined : Icons.map_outlined,
+                  color: Theme.of(context).colorScheme.onSurface.withValues(alpha: 0.7)),
+              onPressed: () {
+                setState(() => _showMapView = !_showMapView);
+                if (_showMapView) _loadWeather();
+              },
+            ),
         ],
       ),
         body: _isLoading
             ? _buildLoading()
-            : _showMapView
-                ? _buildMap(liveCount, visible)
-              : _buildList(now, visible),
+            : isWide
+                ? Row(
+                    children: [
+                      SizedBox(
+                        width: _listRailWidth,
+                        child: _buildList(now, visible),
+                      ),
+                      const VerticalDivider(width: 1),
+                      Expanded(child: _buildMap(liveCount, visible)),
+                    ],
+                  )
+                : _showMapView
+                    ? _buildMap(liveCount, visible)
+                    : _buildList(now, visible),
         ),
       ),
     );

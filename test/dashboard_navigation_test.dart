@@ -214,6 +214,15 @@ void main() {
     /// the Drift loads, the prefs reads, and the Settings profile load to
     /// land.
     Future<void> pumpShell(WidgetTester tester) async {
+      // P10: the shell is adaptive — at the default 800dp test surface it
+      // renders a NavigationRail, not a NavigationBar. These tests assert
+      // phone-shell behavior, so pin a phone-width surface. The ratio
+      // matters: the engine's default display DPR is 3.0, so without it
+      // a 400px surface is only 133dp wide.
+      tester.view.devicePixelRatio = 1.0;
+      tester.view.physicalSize = const Size(400, 800);
+      addTearDown(tester.view.resetPhysicalSize);
+      addTearDown(tester.view.resetDevicePixelRatio);
       // A real pet row mapped through the real service mapper, so the
       // shell renders against an actual pet rather than a null placeholder
       // (same construction as dashboard_pet_liveness_test.dart).
