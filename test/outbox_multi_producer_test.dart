@@ -18,7 +18,9 @@
 // the fellowship key-store swap (`_MemStore`, race test — the local
 // owner identity and the peer identity live in separate stores), and
 // the journal widget pump (`pumpJournal`/`saveEntry`, labels test —
-// bounded pumps, never pumpAndSettle past a blinking cursor).
+// bounded pumps, never pumpAndSettle past a blinking cursor), pumped
+// under a ProviderScope with a canned dashboard-data notifier (#168:
+// JournalScreen is a Consumer widget).
 //
 // What these tests do NOT prove (stated, not hidden): the one-line
 // call inside each UI handler (`JournalScreen._saveEntry`,
@@ -33,8 +35,10 @@ import 'dart:typed_data';
 
 import 'package:drift/native.dart';
 import 'package:flutter/material.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 
+import 'package:recovery_for_all/core/dashboard_providers.dart';
 import 'package:recovery_for_all/database/recovery_database.dart';
 import 'package:recovery_for_all/features/progression/domain/recovery_action.dart';
 import 'package:recovery_for_all/features/quests/application/quest_progressor.dart';
@@ -63,6 +67,23 @@ class _MemStore implements AttestationKeyStore {
   Future<void> write(String key, String value) async => _m[key] = value;
   @override
   Future<void> delete(String key) async => _m.remove(key);
+}
+
+/// Canned dashboard-data notifier: JournalScreen is a Consumer widget
+/// (#168 invariant-8 routing reads the pet through
+/// dashboardDataProvider), so tests must pump it under a ProviderScope.
+/// The canned state carries no pet and never opens the live Drift watch
+/// stream — same pattern as _CannedDashboardDataNotifier in
+/// test/journal_security_closure_test.dart.
+class _CannedDashboardDataNotifier extends DashboardDataNotifier {
+  @override
+  DashboardDataState build() => const DashboardDataState(loading: false);
+
+  @override
+  Future<void> refreshPet() async {}
+
+  @override
+  Future<void> refreshProfile() async {}
 }
 
 void main() {
@@ -136,8 +157,18 @@ void main() {
   }
 
   Future<void> pumpJournal(WidgetTester tester) async {
+    // #168 made JournalScreen a Consumer widget: pump under a
+    // ProviderScope with the canned dashboard-data notifier, or the
+    // pump throws (no ProviderScope ancestor). Pre-#168 the scope is
+    // inert — nothing reads the provider on the journal-save path.
     await tester.pumpWidget(
-      MaterialApp(home: JournalScreen(database: db)),
+      ProviderScope(
+        overrides: [
+          dashboardDataProvider
+              .overrideWith(_CannedDashboardDataNotifier.new),
+        ],
+        child: MaterialApp(home: JournalScreen(database: db)),
+      ),
     );
     // The PIN gate is already open (this test unlocks the session with
     // setPin); the list just needs its first stream emission.
