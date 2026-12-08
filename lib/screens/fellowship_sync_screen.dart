@@ -8,6 +8,7 @@ import 'dart:convert';
 
 import 'package:flutter/material.dart';
 import 'package:mobile_scanner/mobile_scanner.dart';
+import 'package:permission_handler/permission_handler.dart';
 import 'package:qr_flutter/qr_flutter.dart';
 
 import '../database/recovery_database.dart';
@@ -87,6 +88,12 @@ class _FellowshipSyncScreenState extends State<FellowshipSyncScreen> {
   bool _isProcessing = false;
   DateTime _payloadTime = DateTime.now();
   MobileScannerController? _scannerController;
+
+  /// Whether the camera runtime permission has been granted. The QR scanner
+  /// is not mounted until this is true: the manifest declares CAMERA, but
+  /// the runtime grant is still required on Android 6+, and starting the
+  /// camera before it leaves a black preview with no explanation.
+  bool _cameraGranted = false;
   int _syncCount = 0;
   List<FellowshipSync> _history = const [];
 
@@ -95,7 +102,42 @@ class _FellowshipSyncScreenState extends State<FellowshipSyncScreen> {
     super.initState();
     _loadAlias();
     _loadHistory();
+    _ensureCameraPermission();
     _scannerController = MobileScannerController();
+  }
+
+  /// Requests the camera runtime permission before the QR scanner is ever
+  /// mounted. A denial (or a platform with no permission plugin, e.g. a
+  /// widget test host) leaves the scanner gated behind a retry affordance
+  /// instead of starting a camera that cannot be granted.
+  Future<void> _ensureCameraPermission() async {
+    try {
+      final status = await Permission.camera.request();
+      if (!mounted) return;
+      setState(() {
+        _cameraGranted = status.isGranted;
+      });
+    } catch (_) {
+      if (!mounted) return;
+      setState(() {
+        _cameraGranted = false;
+      });
+    }
+  }
+
+  /// Retry from the camera-gated placeholder. A permanently-denied grant
+  /// cannot be re-requested in-app, so that case opens the app settings
+  /// page instead.
+  Future<void> _onRequestCameraPressed() async {
+    try {
+      if (await Permission.camera.isPermanentlyDenied) {
+        await openAppSettings();
+        return;
+      }
+    } catch (_) {
+      // Fall through to a fresh request below.
+    }
+    await _ensureCameraPermission();
   }
 
   /// Handshakes recorded on this device.
@@ -877,6 +919,34 @@ class _FellowshipSyncScreenState extends State<FellowshipSyncScreen> {
   }
 
   Widget _buildScanTab() {
+    if (!_cameraGranted) {
+      return Center(
+        child: Padding(
+          padding: const EdgeInsets.all(24),
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              Icon(Icons.no_photography_outlined,
+                  color: Theme.of(context).colorScheme.primary, size: 40),
+              const SizedBox(height: 12),
+              Text(
+                'Camera access is needed to scan a peer code.',
+                textAlign: TextAlign.center,
+                style: TextStyle(
+                    color: Theme.of(context).colorScheme.onSurface,
+                    fontSize: 14,
+                    height: 1.3),
+              ),
+              const SizedBox(height: 16),
+              FilledButton(
+                onPressed: _onRequestCameraPressed,
+                child: const Text('Allow camera access'),
+              ),
+            ],
+          ),
+        ),
+      );
+    }
     final expected = _expectedRole;
     // In `offering` the next scan may be either leg: an `answer` to our own
     // offer (we are the inviter) or an `offer` (we become the invitee).
