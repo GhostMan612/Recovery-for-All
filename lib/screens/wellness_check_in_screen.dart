@@ -8,8 +8,7 @@ import 'package:flutter/material.dart';
 import '../database/recovery_database.dart';
 import '../features/progression/application/recovery_action_coordinator.dart';
 import '../features/progression/domain/recovery_action.dart';
-import '../features/sync/application/encrypted_outbox_service.dart';
-import '../features/sync/application/sync_outbox_coordinator.dart';
+import '../features/sync/application/outbox_producer.dart';
 import '../widgets/wellness_wheel_widget.dart';
 
 /// Six-dimension wellness wheel check-in (NWI model) with a 7-check-in trend.
@@ -74,18 +73,13 @@ class _WellnessCheckInScreenState extends State<WellnessCheckInScreen> {
       occupational: _scores['occupational']!,
     );
     await widget.database.addWellnessCheckIn(checkIn);
-    try {
-      await EncryptedOutboxService.append(
-        db: widget.database,
-        ownerKeyHash: await SyncOutboxCoordinator.localOwnerKeyHash(),
-        entityType: 'wellness_check_in',
-        entityId: checkIn.id,
-        deltaJson:
-            '{"timestamp":${checkIn.timestamp},"spiritual":${checkIn.spiritual},"intellectual":${checkIn.intellectual},"emotional":${checkIn.emotional},"physical":${checkIn.physical},"social":${checkIn.social},"occupational":${checkIn.occupational}}',
-        nowMs: nowMs,
-      );
-      SyncOutboxCoordinator.instance.triggerFlush();
-    } catch (_) {}
+    // M6: the check-in delta now goes through the shared producer
+    // (same entity type, entity id, and delta string as the inline
+    // append this replaces; best effort, never fails the save).
+    await OutboxProducer.enqueueWellnessCheckIn(
+      db: widget.database,
+      checkIn: checkIn,
+    );
     if (!mounted) return;
     final coordinator = RecoveryActionCoordinator(
       database: widget.database,
