@@ -98,6 +98,13 @@ class _JournalScreenState extends ConsumerState<JournalScreen> with WidgetsBindi
   /// Month the dates-with-entries calendar currently shows.
   DateTime _displayedMonth = DateTime.now();
 
+  /// Whether the calendar month grid is expanded. Default collapsed:
+  /// the full grid is ~230 px tall, which would push the entry list
+  /// below the fold in a small viewport (and under the write pane in
+  /// the 800x600 widget tests). Collapsed, only the compact header row
+  /// shows — month, entry-days count, and the expand toggle.
+  bool _calendarExpanded = false;
+
   /// Calendar day filter (date-only) or null for all dates. Tapping a
   /// calendar day toggles it; the list shows only that day's entries.
   DateTime? _selectedDateFilter;
@@ -1238,7 +1245,9 @@ class _JournalScreenState extends ConsumerState<JournalScreen> with WidgetsBindi
   /// the streamed rows ([datesWithEntries]); tapping a day filters the
   /// list to that date, tapping it again clears the filter. Plain
   /// day cells (not chips) so the label-filter finders in the widget
-  /// tests never collide with them.
+  /// tests never collide with them. The grid is collapsed by default
+  /// (see [_calendarExpanded]) — only the header row shows until the
+  /// user expands it, so the entry list keeps its viewport.
   Widget _buildMonthCalendar(Set<DateTime> datesWithEntries) {
     final scheme = Theme.of(context).colorScheme;
     final month = DateTime(_displayedMonth.year, _displayedMonth.month);
@@ -1247,26 +1256,31 @@ class _JournalScreenState extends ConsumerState<JournalScreen> with WidgetsBindi
     final firstOffset = DateTime(month.year, month.month, 1).weekday % 7;
     final now = DateTime.now();
     final today = DateTime(now.year, now.month, now.day);
+    final daysWithEntriesThisMonth = datesWithEntries
+        .where((d) => d.year == month.year && d.month == month.month)
+        .length;
 
     final List<Widget> weekRows = <Widget>[];
-    var day = 1 - firstOffset;
-    while (day <= daysInMonth) {
-      final List<Widget> cells = <Widget>[];
-      for (var i = 0; i < 7; i++, day++) {
-        if (day < 1 || day > daysInMonth) {
-          cells.add(const Expanded(child: SizedBox()));
-        } else {
-          final date = DateTime(month.year, month.month, day);
-          cells.add(_buildCalendarDay(
-            date: date,
-            hasEntry: datesWithEntries.contains(date),
-            isToday: _isSameDay(date, today),
-            isSelected: _selectedDateFilter != null &&
-                _isSameDay(date, _selectedDateFilter!),
-          ));
+    if (_calendarExpanded) {
+      var day = 1 - firstOffset;
+      while (day <= daysInMonth) {
+        final List<Widget> cells = <Widget>[];
+        for (var i = 0; i < 7; i++, day++) {
+          if (day < 1 || day > daysInMonth) {
+            cells.add(const Expanded(child: SizedBox()));
+          } else {
+            final date = DateTime(month.year, month.month, day);
+            cells.add(_buildCalendarDay(
+              date: date,
+              hasEntry: datesWithEntries.contains(date),
+              isToday: _isSameDay(date, today),
+              isSelected: _selectedDateFilter != null &&
+                  _isSameDay(date, _selectedDateFilter!),
+            ));
+          }
         }
+        weekRows.add(Row(children: cells));
       }
-      weekRows.add(Row(children: cells));
     }
 
     return Padding(
@@ -1275,12 +1289,28 @@ class _JournalScreenState extends ConsumerState<JournalScreen> with WidgetsBindi
         mainAxisSize: MainAxisSize.min,
         children: [
           Row(
-            mainAxisAlignment: MainAxisAlignment.spaceBetween,
             children: [
+              IconButton(
+                icon: Icon(_calendarExpanded
+                    ? Icons.expand_less
+                    : Icons.expand_more),
+                tooltip:
+                    _calendarExpanded ? 'Hide calendar' : 'Show calendar',
+                visualDensity: VisualDensity.compact,
+                padding: const EdgeInsets.all(4),
+                constraints: const BoxConstraints(),
+                onPressed: () {
+                  setState(() {
+                    _calendarExpanded = !_calendarExpanded;
+                  });
+                },
+              ),
               IconButton(
                 icon: const Icon(Icons.chevron_left),
                 tooltip: 'Previous month',
                 visualDensity: VisualDensity.compact,
+                padding: const EdgeInsets.all(4),
+                constraints: const BoxConstraints(),
                 onPressed: () {
                   setState(() {
                     _displayedMonth =
@@ -1299,6 +1329,8 @@ class _JournalScreenState extends ConsumerState<JournalScreen> with WidgetsBindi
                 icon: const Icon(Icons.chevron_right),
                 tooltip: 'Next month',
                 visualDensity: VisualDensity.compact,
+                padding: const EdgeInsets.all(4),
+                constraints: const BoxConstraints(),
                 onPressed: () {
                   setState(() {
                     _displayedMonth =
@@ -1306,34 +1338,50 @@ class _JournalScreenState extends ConsumerState<JournalScreen> with WidgetsBindi
                   });
                 },
               ),
+              const SizedBox(width: 4),
+              Flexible(
+                child: Text(
+                  daysWithEntriesThisMonth == 0
+                      ? 'No entries this month'
+                      : '$daysWithEntriesThisMonth '
+                          '${daysWithEntriesThisMonth == 1 ? 'day' : 'days'} '
+                          'with entries',
+                  overflow: TextOverflow.ellipsis,
+                  style: Theme.of(context).textTheme.bodySmall?.copyWith(
+                        color: scheme.outline,
+                      ),
+                ),
+              ),
             ],
           ),
-          Row(
-            children: <Widget>[
-              for (final letter in const <String>[
-                'S',
-                'M',
-                'T',
-                'W',
-                'T',
-                'F',
-                'S',
-              ])
-                Expanded(
-                  child: Center(
-                    child: Text(
-                      letter,
-                      style:
-                          Theme.of(context).textTheme.bodySmall?.copyWith(
-                                color: scheme.outline,
-                                fontWeight: FontWeight.w600,
-                              ),
+          if (_calendarExpanded) ...[
+            Row(
+              children: <Widget>[
+                for (final letter in const <String>[
+                  'S',
+                  'M',
+                  'T',
+                  'W',
+                  'T',
+                  'F',
+                  'S',
+                ])
+                  Expanded(
+                    child: Center(
+                      child: Text(
+                        letter,
+                        style:
+                            Theme.of(context).textTheme.bodySmall?.copyWith(
+                                  color: scheme.outline,
+                                  fontWeight: FontWeight.w600,
+                                ),
+                      ),
                     ),
                   ),
-                ),
-            ],
-          ),
-          ...weekRows,
+              ],
+            ),
+            ...weekRows,
+          ],
         ],
       ),
     );
