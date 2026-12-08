@@ -15,6 +15,7 @@ import 'dart:async';
 import 'package:flutter/foundation.dart';
 import 'package:llama_cpp_dart/llama_cpp_dart.dart';
 
+import '../core/clock.dart';
 import 'gguf_model_service.dart';
 import 'heavy_op_guard.dart';
 import 'shared_gguf_models.dart';
@@ -48,6 +49,21 @@ class GgufInferenceService {
     _busy = false;
     _inFlightLoad = null;
     _inFlightLoadModelId = null;
+  }
+
+  /// Q14 test-only timer factory (QA-A12): the generation timeout in
+  /// [generate] is created through this factory. Defaults to the real
+  /// [Timer] (null = production). The timeout path cannot be driven on
+  /// the host — [generate] needs a loaded native model — so the seam is
+  /// proven by the shared [TimerFactory] type's fake-timer test on the
+  /// meeting journey planner, not by a test here; this hook exists so a
+  /// device test can fire the timeout without waiting it out.
+  @visibleForTesting
+  static TimerFactory? timerFactoryForTesting;
+
+  @visibleForTesting
+  static void resetTimerFactoryForTesting() {
+    timerFactoryForTesting = null;
   }
 
   /// Test-only: pretend a generation is in progress, so tests can prove
@@ -294,7 +310,7 @@ class GgufInferenceService {
           // native use-after-free (a process crash, not a Dart exception), reachable
           // on any mid-range phone for 256 tokens.
           var cancelled = false;
-          final timer = Timer(timeout, () {
+          final timer = (timerFactoryForTesting ?? systemTimer)(timeout, () {
             cancelled = true;
             debugPrint('[gguf] generation timed out after $timeout');
           });

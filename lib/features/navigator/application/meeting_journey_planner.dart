@@ -7,6 +7,7 @@
 import 'dart:async';
 import 'dart:math' as math;
 import 'package:flutter/foundation.dart';
+import '../../../core/clock.dart';
 import '../data/atlas_dtos.dart';
 import '../data/navigator_repository.dart';
 import '../domain/meeting_destination.dart';
@@ -81,12 +82,25 @@ class MeetingJourneyPlanner {
   final NavigatorRepository _repository;
   int _requestSequence = 0;
 
-  MeetingJourneyPlanner({NavigatorRepository? repository})
-      : _repository = repository ?? NavigatorRepository();
+  /// Q14 clock seam: request ids, `fetchedAtUtcMs` stamps, and the
+  /// leave-now default time read this clock. Defaults to the wall clock;
+  /// tests inject a fixed time.
+  final Clock clock;
+
+  /// Q14 timer seam (QA-A12): the plan-timeout timer is created through
+  /// this factory. Defaults to the real [Timer]; tests inject a fake so
+  /// the timeout fires on demand instead of after a wall-clock wait.
+  final TimerFactory timerFactory;
+
+  MeetingJourneyPlanner({
+    NavigatorRepository? repository,
+    this.clock = systemClock,
+    this.timerFactory = systemTimer,
+  }) : _repository = repository ?? NavigatorRepository();
 
   String allocateRequestId(String sourceMeetingId) {
     _requestSequence++;
-    return 'req-${DateTime.now().millisecondsSinceEpoch}-$_requestSequence-$sourceMeetingId';
+    return 'req-${clock().millisecondsSinceEpoch}-$_requestSequence-$sourceMeetingId';
   }
 
   Future<bool> cancelRequest(String requestId) {
@@ -209,7 +223,7 @@ class MeetingJourneyPlanner {
       );
     }
 
-    final now = referenceTime ?? DateTime.now();
+    final now = referenceTime ?? clock();
     final nextOcc = schedule.nextOccurrence;
 
     // Distinguish between arrive-before-meeting and leave-now planning
@@ -344,7 +358,7 @@ class MeetingJourneyPlanner {
 
       cancellationToken?.addListener(onTokenCanceled);
 
-      final timer = Timer(remainingTimeout, () async {
+      final timer = timerFactory(remainingTimeout, () async {
         if (cancellationToken?.isCanceled == true) {
           onTokenCanceled();
           return;
@@ -406,7 +420,7 @@ class MeetingJourneyPlanner {
         providerId: 'atlas_pedestrian_fallback',
         dataSource: 'direct_walk_estimate',
         isSynthetic: false,
-        fetchedAtUtcMs: DateTime.now().millisecondsSinceEpoch,
+        fetchedAtUtcMs: clock().millisecondsSinceEpoch,
         freshness: freshness,
         options: [directWalkOption],
       );
@@ -446,7 +460,7 @@ class MeetingJourneyPlanner {
               (directWalkOption != null ? 'atlas_pedestrian_planner' : 'atlas_static_planner'),
           dataSource: preview?.dataSource ?? 'direct_walk_estimate',
           isSynthetic: preview?.isSynthetic ?? false,
-          fetchedAtUtcMs: preview?.fetchedAtUtcMs ?? DateTime.now().millisecondsSinceEpoch,
+          fetchedAtUtcMs: preview?.fetchedAtUtcMs ?? clock().millisecondsSinceEpoch,
           freshness: preview?.freshness ?? 'fresh',
           options: sortedOptions,
         );

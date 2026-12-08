@@ -12,6 +12,7 @@ import '../services/journal_crypto_service.dart';
 
 import 'package:flutter/material.dart';
 
+import '../core/clock.dart';
 import '../core/theme/app_colors.dart';
 import '../database/recovery_database.dart';
 import '../widgets/app_primitives.dart';
@@ -21,7 +22,17 @@ import '../widgets/app_primitives.dart';
 class SobrietyCounterScreen extends StatefulWidget {
   final RecoveryDatabase database;
 
-  const SobrietyCounterScreen({super.key, required this.database});
+  /// Q14 clock seam: all elapsed/milestone math, ids, and the tick read
+  /// this clock. Defaults to the wall clock; tests inject a fixed time
+  /// (midnight / leap-day / `inDays` boundaries) so the counters are
+  /// deterministic.
+  final Clock clock;
+
+  const SobrietyCounterScreen({
+    super.key,
+    required this.database,
+    this.clock = systemClock,
+  });
 
   @override
   State<SobrietyCounterScreen> createState() => _SobrietyCounterScreenState();
@@ -122,8 +133,9 @@ class _SobrietyCounterScreenState extends State<SobrietyCounterScreen> {
   // Tick clock: the 1 Hz timer only notifies this notifier, so only the
   // elapsed-time text nodes rebuild — never the whole screen (was M17:
   // `setState(() {})` every second rebuilt the entire list + chips).
-  final ValueNotifier<int> _tickMs =
-      ValueNotifier<int>(DateTime.now().millisecondsSinceEpoch);
+  // Late-initialised in initState: the seed value comes from the injected
+  // clock (Q14), which is only reachable via `widget` after construction.
+  late final ValueNotifier<int> _tickMs;
   // Cached per-counter lapse futures: the FutureBuilder in _showDetails used
   // to create a fresh `getCounterLapses` Future on every sheet rebuild,
   // re-firing a Drift query each time. Refresh only on explicit events
@@ -133,12 +145,13 @@ class _SobrietyCounterScreenState extends State<SobrietyCounterScreen> {
   @override
   void initState() {
     super.initState();
+    _tickMs = ValueNotifier<int>(widget.clock().millisecondsSinceEpoch);
     WidgetsBinding.instance.addPostFrameCallback((_) async {
       final snapshot = await widget.database.watchAllCounters().first;
       await _awardNewMilestones(snapshot);
     });
     _tick = Timer.periodic(const Duration(seconds: 1), (_) {
-      if (mounted) _tickMs.value = DateTime.now().millisecondsSinceEpoch;
+      if (mounted) _tickMs.value = widget.clock().millisecondsSinceEpoch;
     });
   }
 
@@ -155,8 +168,8 @@ class _SobrietyCounterScreenState extends State<SobrietyCounterScreen> {
       _lapsesByCounter.putIfAbsent(
           counterId, () => widget.database.getCounterLapses(counterId));
 
-  static String _formatElapsed(DateTime start) =>
-      _formatElapsedAt(start, DateTime.now());
+  String _formatElapsed(DateTime start) =>
+      _formatElapsedAt(start, widget.clock());
 
   static String _formatElapsedAt(DateTime start, DateTime now) {
     final d = now.difference(start);
@@ -171,7 +184,7 @@ class _SobrietyCounterScreenState extends State<SobrietyCounterScreen> {
   Future<void> _addCounter() async {
     final controller = TextEditingController();
     final costController = TextEditingController();
-    DateTime chosenDate = DateTime.now();
+    DateTime chosenDate = widget.clock();
     final label = await showDialog<String>(
       context: context,
       builder: (dialogContext) => StatefulBuilder(
@@ -216,7 +229,7 @@ class _SobrietyCounterScreenState extends State<SobrietyCounterScreen> {
                     context: dialogContext,
                     initialDate: chosenDate,
                     firstDate: DateTime(2000),
-                    lastDate: DateTime.now(),
+                    lastDate: widget.clock(),
                   );
                   if (picked != null) setDialog(() => chosenDate = picked);
                 },
@@ -240,7 +253,7 @@ class _SobrietyCounterScreenState extends State<SobrietyCounterScreen> {
     final dailyCost = double.tryParse(costController.text) ?? 0.0;
     await widget.database.addCounter(
       Counter(
-        id: 'counter_${DateTime.now().millisecondsSinceEpoch}',
+        id: 'counter_${widget.clock().millisecondsSinceEpoch}',
         label: label,
         startDateTime: chosenDate.millisecondsSinceEpoch,
         isActive: true,
@@ -258,7 +271,7 @@ class _SobrietyCounterScreenState extends State<SobrietyCounterScreen> {
       final key = 'counter_chips_${counter.id}';
       final awarded = (await prefs.getStringList(key) ?? <String>[]).toSet();
       final start = DateTime.fromMillisecondsSinceEpoch(counter.startDateTime);
-      final elapsed = DateTime.now().difference(start);
+      final elapsed = widget.clock().difference(start);
       for (final chip in _chips) {
         if (elapsed >= chip.at && !awarded.contains(chip.label)) {
           awarded.add(chip.label);
@@ -283,7 +296,7 @@ class _SobrietyCounterScreenState extends State<SobrietyCounterScreen> {
 
   Future<void> _resetCounter(Counter counter) async {
     final priorStart = DateTime.fromMillisecondsSinceEpoch(counter.startDateTime);
-    final priorDays = DateTime.now().difference(priorStart).inDays.clamp(0, 99999);
+    final priorDays = widget.clock().difference(priorStart).inDays.clamp(0, 99999);
     final selectedHalts = <String>{};
     final noteCtrl = TextEditingController();
     const halts = ['Hungry', 'Angry', 'Lonely', 'Tired', 'Stress', 'Peer Pressure'];
@@ -388,7 +401,7 @@ class _SobrietyCounterScreenState extends State<SobrietyCounterScreen> {
           encryptedNote = await JournalCryptoService.encrypt(note, key);
         } catch (_) {}
       }
-      final now = DateTime.now();
+      final now = widget.clock();
       await widget.database.addCounterLapse(CounterLapseRow(
         id: 'lapse_${now.millisecondsSinceEpoch}',
         counterId: counter.id,
@@ -412,7 +425,7 @@ class _SobrietyCounterScreenState extends State<SobrietyCounterScreen> {
 
   void _showDetails(Counter counter) {
     final start = DateTime.fromMillisecondsSinceEpoch(counter.startDateTime);
-    final elapsed = DateTime.now().difference(start);
+    final elapsed = widget.clock().difference(start);
     final milestones = _milestonesForLabel(counter.label);
     showModalBottomSheet<void>(
       showDragHandle: true,
@@ -622,7 +635,7 @@ class _SobrietyCounterScreenState extends State<SobrietyCounterScreen> {
             itemBuilder: (context, index) {
               final counter = counters[index];
               final start = DateTime.fromMillisecondsSinceEpoch(counter.startDateTime);
-              final elapsed = DateTime.now().difference(start);
+              final elapsed = widget.clock().difference(start);
               return AppCard(
                 onTap: () => _showDetails(counter),
                 child: Column(

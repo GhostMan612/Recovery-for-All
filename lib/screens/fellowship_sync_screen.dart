@@ -10,6 +10,7 @@ import 'package:flutter/material.dart';
 import 'package:mobile_scanner/mobile_scanner.dart';
 import 'package:qr_flutter/qr_flutter.dart';
 
+import '../core/clock.dart';
 import '../database/recovery_database.dart';
 import '../services/fellowship_attestation_service.dart';
 import '../services/xp_engine_service.dart';
@@ -57,12 +58,18 @@ class FellowshipSyncScreen extends StatefulWidget {
     void Function(BarcodeCapture capture) onDetect,
   )? scannerBuilder;
 
+  /// Q14 clock seam: the 24-hour cooldown in [recordHandshake] and the
+  /// payload timestamps read this clock. Defaults to the wall clock;
+  /// tests inject a fixed time so the cooldown boundary is deterministic.
+  final Clock clock;
+
   const FellowshipSyncScreen({
     super.key,
     required this.database,
     this.onSynced,
     this.scannerControllerBuilder,
     this.scannerBuilder,
+    this.clock = systemClock,
   });
 
   /// Records a VERIFIED handshake: 24-hour cooldown check + XP grant +
@@ -98,9 +105,10 @@ class FellowshipSyncScreen extends StatefulWidget {
     required String peerAlias,
     required String peerKey,
     required String role,
+    Clock clock = systemClock,
   }) async {
     return database.transaction(() async {
-      final nowMs = DateTime.now().millisecondsSinceEpoch;
+      final nowMs = clock().millisecondsSinceEpoch;
       final cutoff = nowMs - const Duration(hours: 24).inMilliseconds;
       final byKey =
           await database.getRecentFellowshipSyncsForPeerKey(peerKey, cutoff);
@@ -137,7 +145,7 @@ class FellowshipSyncScreen extends StatefulWidget {
         // `peerAlias.hashCode()`, which is not a secret, and
         // `addFellowshipSync` is `insertOnConflictUpdate` — so a
         // colliding id silently overwrote an earlier, unrelated sync row.
-        id: 'sync_${DateTime.now().microsecondsSinceEpoch}',
+        id: 'sync_${clock().microsecondsSinceEpoch}',
         peerAlias: peerAlias,
         timestamp: nowMs,
         xpAwarded: xp,
@@ -293,7 +301,7 @@ class _FellowshipSyncScreenState extends State<FellowshipSyncScreen> {
       _peerFingerprint = '';
       _stage = ExchangeStage.offering;
       _payload = payload;
-      _payloadTime = DateTime.now();
+      _payloadTime = widget.clock();
     });
   }
 
@@ -342,7 +350,7 @@ class _FellowshipSyncScreenState extends State<FellowshipSyncScreen> {
     if (!mounted) return;
     setState(() {
       _payload = payload;
-      _payloadTime = DateTime.now();
+      _payloadTime = widget.clock();
     });
   }
 
@@ -467,7 +475,7 @@ class _FellowshipSyncScreenState extends State<FellowshipSyncScreen> {
           _peerFingerprint =
               FellowshipAttestationService.shortFingerprint(peer.publicKeyB64);
           _payload = answer;
-          _payloadTime = DateTime.now();
+          _payloadTime = widget.clock();
           _stage = ExchangeStage.answered;
         });
         // The camera was stopped at the top of this handler. Restart it: the
@@ -503,7 +511,7 @@ class _FellowshipSyncScreenState extends State<FellowshipSyncScreen> {
           _peerFingerprint =
               FellowshipAttestationService.shortFingerprint(peer.publicKeyB64);
           _payload = confirm;
-          _payloadTime = DateTime.now();
+          _payloadTime = widget.clock();
           _stage = ExchangeStage.complete;
         });
         return;
@@ -563,6 +571,7 @@ class _FellowshipSyncScreenState extends State<FellowshipSyncScreen> {
       peerAlias: peerAlias,
       peerKey: peerKey,
       role: role,
+      clock: widget.clock,
     );
     if (!record.recorded) {
       _toast('Already connected with ${record.blockedAlias} in the last '

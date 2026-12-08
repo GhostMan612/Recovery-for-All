@@ -28,6 +28,12 @@ import 'package:recovery_for_all/services/meeting_finder_service.dart';
 import 'package:recovery_for_all/services/recovery_pet_service.dart';
 import 'prefs_test_helper.dart';
 
+/// Q14/C-m3 frozen time for the wall-clock-coupled fixtures in this file
+/// (minute bucket, `serverTimestampUtcMs`, `createdAtUtcMs`). These values
+/// are fixture timestamps, not "now" — freezing them removes the
+/// minute-bucket flip and makes the assertions reproducible.
+final _frozenNow = DateTime.utc(2026, 12, 4, 12, 0);
+
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
 
@@ -46,7 +52,7 @@ void main() {
     });
 
     test('Path A: Screen-to-ledger atomic progression and idempotency (Phase 1)', () async {
-      final nowMs = DateTime.now().toUtc().millisecondsSinceEpoch;
+      final nowMs = _frozenNow.millisecondsSinceEpoch;
       final coordinator = RecoveryActionCoordinator(database: db);
       final eventId = RecoveryAction.generateEventId();
 
@@ -92,7 +98,7 @@ void main() {
     test('Path A2: Intent-bound journal reward binding survives retries and prevents double awards', () async {
       const userText = 'Clean and sober 30 days today!';
       final intentHash = (userText.hashCode & 0x7FFFFFFF).toRadixString(16);
-      final minuteBucket = DateTime.now().millisecondsSinceEpoch ~/ 60000;
+      final minuteBucket = _frozenNow.millisecondsSinceEpoch ~/ 60000;
       final entryId = 'journal_${intentHash}_$minuteBucket';
       final stableEventId = 'action_reward_$entryId';
 
@@ -101,7 +107,7 @@ void main() {
       final action1 = RecoveryAction(
         eventId: stableEventId,
         actionType: RecoveryActionType.journal,
-        createdAtUtcMs: DateTime.now().toUtc().millisecondsSinceEpoch,
+        createdAtUtcMs: _frozenNow.millisecondsSinceEpoch,
         origin: ActionOrigin.localUi,
       );
       final res1 = await coordinator.processAction(action1);
@@ -113,7 +119,7 @@ void main() {
       final actionRetry = RecoveryAction(
         eventId: stableEventId,
         actionType: RecoveryActionType.journal,
-        createdAtUtcMs: DateTime.now().toUtc().millisecondsSinceEpoch,
+        createdAtUtcMs: _frozenNow.millisecondsSinceEpoch,
         origin: ActionOrigin.localUi,
       );
       final resRetry = await coordinator.processAction(actionRetry);
@@ -247,7 +253,7 @@ void main() {
       final receipt = CircleServerAckReceipt(
         outboxId: 'del-flow-1',
         serverToken: 'ack_token_123',
-        serverTimestampUtcMs: DateTime.now().millisecondsSinceEpoch,
+        serverTimestampUtcMs: _frozenNow.millisecondsSinceEpoch,
         isVerified: true,
       );
       final tombstone = await restartedCoordinator.confirmServerAck(
@@ -278,7 +284,7 @@ void main() {
           questInstanceId: 'cq_prepare_week',
           actorRef: actor,
           intentId: 'prepare_week',
-          createdAtUtcMs: DateTime.now().toUtc().millisecondsSinceEpoch,
+          createdAtUtcMs: _frozenNow.millisecondsSinceEpoch,
         ),
       );
       expect(ignored, isFalse);
