@@ -12,7 +12,7 @@ Recovery for All combines recovery tools, a gentle companion RPG, local-first pe
 | --- | --- | --- |
 | Personal recovery | Counters, guided exercises, journaling, reflection, goal setting and recovery resources | Outcomes are personal; no clinical efficacy claim |
 | Multiple pathways | Pathway-tailored resources and meeting feeds covering multiple fellowships | Source coverage and availability vary by area and pathway |
-| Companion RPG | Sparks, Bond, Path XP, pets, cosmetics and turn-based Trials | A unified idempotent event/reward ledger is **planned**, not yet delivered |
+| Companion RPG | Sparks, Bond, Path XP, pets, cosmetics and turn-based Trials | A unified idempotent event/reward ledger is delivered (`lib/features/progression/` — `RecoveryActionCoordinator`, `RewardLedgerRepository`, `RewardPolicy`); status in `blueprints/SPEC_IMPLEMENTATION_LEDGER.md` |
 | Peer support | Alias-based Recovery Circle and local feed; release cloud writes remain disabled pending trust controls; manual signed sponsor/fellowship workflows | Remote moderation, deletion and reaction integrity need hardening before expansion |
 | Meeting discovery | Cached directories, map tiles, filters, local meeting markers, weather chip | Present directions may open an **external** map; native transit itinerary integration is **planned** |
 | Offline capability | Local journal, companion, skills, cached meeting data and cached map tiles | A cold offline install cannot supply uncached meetings, live traffic, weather, transit or Circle messages |

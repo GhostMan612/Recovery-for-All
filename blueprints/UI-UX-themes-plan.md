@@ -8,9 +8,9 @@ This is an **execution specification**, not a loose list of ideas. Each phase ha
 
 ### CURRENT STATE (read this first; the numbers below are historical)
 
-All 17 phases are shipped. **Current suite: `flutter test` -> 645 passing,
+All 17 phases are shipped. **Current suite: `flutter test` -> 1660 passing, 2 failing, 2 skipped on main `44894f3` (CI run `48100929884`, 8 Dec 2026 — both failures in `test/quests/habit_strength_test.dart`, from #144); last fully green main run was `0fa7641` with 1613 passing, 2 skipped (run `48062103828`).**
 `flutter analyze` -> zero issues, `tools/verify_no_hardcoded_colors.py` and
-`tools/verify_invariants.py` -> exit 0.**
+`tools/verify_invariants.py` -> exit 0 on the last green main run.
 
 Every test count appearing anywhere in this document (167, 254, 292, 300, 480,
 612) is a **record of what was true at the end of that phase** and is
