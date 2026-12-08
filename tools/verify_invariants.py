@@ -160,7 +160,9 @@ elif not any(CALL_SITE.search(read(p)) for p in shell_candidates):
 # a Firestore collection. Deliberately EXCLUDED lookalikes, so a later reader
 # does not "complete" the list with one of them:
 #   secure storage (FlutterSecureStorage): journal_master_key_v1,
-#     journal_pin_hash_v1, journal_pin_salt_v1, fellowship_id_public_v1,
+#     journal_pin_hash_v1, journal_pin_salt_v1,
+#     journal_master_key_wrapped_v1, journal_pin_wrap_salt_v1 (T5 PIN
+#     wrap), fellowship_id_public_v1,
 #     fellowship_id_private_v1, sponsor_link_public_v1,
 #     sponsor_link_private_v1, daily_trial_salt_v1,
 #     recovery_db_sqlcipher_key_v1.

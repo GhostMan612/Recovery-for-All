@@ -1092,11 +1092,34 @@ void main() {
         isSyncedToCloud: false,
       ));
 
+      // T3: plaintext rows fail closed on the read path — the old
+      // passthrough let locked screens read journal content without the
+      // PIN. The ENC_ base64 format still decodes (it is migrated too,
+      // but its read path is unchanged).
       final readPlain = await JournalCryptoService.decrypt(plainLegacy, masterKey);
-      expect(readPlain, equals(plainLegacy));
+      expect(readPlain, isNull);
 
       final readLegacy = await JournalCryptoService.decrypt(encLegacy, masterKey);
       expect(readLegacy, equals('Legacy base64 encoded reflection'));
+
+      // Preservation without loss now happens through the migration:
+      // both rows become ENC2_ and decrypt to their original text.
+      final count = await JournalCryptoService.upgradeHistoricalEntries(db, masterKey);
+      expect(count, equals(2));
+      final entries = await db.select(db.journalEntries).get();
+      for (final e in entries) {
+        expect(e.contentEncrypted.startsWith('ENC2_'), isTrue);
+      }
+      final migratedPlain = await JournalCryptoService.decrypt(
+        entries.firstWhere((e) => e.id == 'legacy_plain_1').contentEncrypted,
+        masterKey,
+      );
+      expect(migratedPlain, equals(plainLegacy));
+      final migratedLegacy = await JournalCryptoService.decrypt(
+        entries.firstWhere((e) => e.id == 'legacy_enc_1').contentEncrypted,
+        masterKey,
+      );
+      expect(migratedLegacy, equals('Legacy base64 encoded reflection'));
 
       await db.close();
     });

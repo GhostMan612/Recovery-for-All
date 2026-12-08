@@ -142,7 +142,10 @@ class _DailyReflectionScreenState extends State<DailyReflectionScreen> with Widg
       final refreshed = await widget.database.getRecentJournals();
       final readable = <String>[];
       for (final e in refreshed) {
-        // `decrypt` already falls back to `decryptLegacy` for pre-ENC2_ rows.
+        // Rows were just upgraded above, so pre-ENC2_ rows are ENC2_ by
+        // now. A row that failed the upgrade still decodes from the
+        // retired ENC_ base64 format; anything else fails closed (T3:
+        // unprefixed plaintext never passes through `decrypt`).
         final plain = await JournalCryptoService.decrypt(e.contentEncrypted, key);
         if (plain != null) {
           readable.add(JournalPresentationFormatter.format(plain));

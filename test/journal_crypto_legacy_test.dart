@@ -7,9 +7,16 @@
 // Q17: legacy-payload half of the split `journal_crypto_test.dart`.
 //
 // Zero PBKDF2 derivations in this file: legacy decryption is pure
-// base64/passthrough, and the `decrypt()` routing check needs only a
+// base64 / fail-closed, and the `decrypt()` routing check needs only a
 // master key, which `loadMasterKey` mints on an empty platform without
 // touching the PIN KDF.
+//
+// T3: unprefixed (plaintext) rows FAIL CLOSED — `decryptLegacy` returns
+// null for them. The old passthrough (`return ciphertext`) let a locked
+// screen read journal content without the PIN. Plaintext rows are
+// recovered only by the migration in `upgradeHistoricalEntries`
+// (proven in `test/journal_crypto_legacy_migration_test.dart` and in
+// `test/play_store_upgrade_preservation_test.dart`), never by a read.
 
 import 'package:flutter_test/flutter_test.dart';
 import 'package:recovery_for_all/services/journal_crypto_service.dart';
@@ -30,9 +37,20 @@ void main() {
           'grateful for my dog');
     });
 
-    test('historical plaintext passes through untouched', () {
-      expect(JournalCryptoService.decryptLegacy('plain as day'),
-          'plain as day');
+    test('historical plaintext fails closed, never passes through', () {
+      // T3: an unprefixed row is plaintext that was never encrypted.
+      // Returning it as-is let locked screens read journal content
+      // without the PIN. It now reads as null everywhere; the migration
+      // in upgradeHistoricalEntries is the only path that recovers it.
+      expect(JournalCryptoService.decryptLegacy('plain as day'), isNull);
+    });
+
+    test('decrypt() fails closed on unprefixed rows', () async {
+      final key = await JournalCryptoService.loadMasterKey();
+      expect(
+        await JournalCryptoService.decrypt('plain as day', key),
+        isNull,
+      );
     });
 
     test('corrupted legacy payloads fail soft', () {
