@@ -20,7 +20,10 @@ import '../services/pet_cosmetic_catalog.dart';
 import '../features/progression/application/metaprogression_service.dart';
 import '../features/quests/application/quest_progressor.dart';
 import '../features/quests/data/quest_catalog.dart';
+import '../features/quests/domain/quest_growth.dart';
 import '../features/quests/domain/quest_instance.dart';
+import '../features/quests/domain/quest_streak.dart';
+import '../features/quests/ui/quest_tree.dart';
 import '../services/recovery_pet_service.dart';
 import '../widgets/app_primitives.dart';
 import '../widgets/avatar_painter.dart';
@@ -67,6 +70,11 @@ class _PetHomeScreenState extends ConsumerState<PetHomeScreen> {
   late Future<MetaprogressionSnapshot> _metaprogressionFuture;
   late Future<List<QuestInstance>> _activeQuestsFuture;
 
+  /// Quest streak backing the growth-tree card below the pet stats. Same
+  /// lifetime rules as the other cached futures: created once in
+  /// initState, re-created only on explicit refresh events.
+  late Future<QuestStreak> _streakFuture;
+
   /// One `QuestProgressor` for the screen's lifetime (Track 4 minor: a new
   /// one was allocated per build at the quests `FutureBuilder`, and again on
   /// every quest-button tap). It holds only the database and a stateless
@@ -104,6 +112,7 @@ class _PetHomeScreenState extends ConsumerState<PetHomeScreen> {
     _metaprogressionFuture =
         MetaprogressionService.loadSnapshot(widget.database);
     _activeQuestsFuture = _questProgressor.getActiveQuests();
+    _streakFuture = _questProgressor.getQuestStreak();
     _maybeShowCardTip();
   }
 
@@ -116,15 +125,20 @@ class _PetHomeScreenState extends ConsumerState<PetHomeScreen> {
       _metaprogressionFuture =
           MetaprogressionService.loadSnapshot(widget.database);
       _activeQuestsFuture = _questProgressor.getActiveQuests();
+      _streakFuture = _questProgressor.getQuestStreak();
     });
   }
 
   /// Re-creates only the quests future, after a quest action on this screen
-  /// (complete-via-alternative / skip) changed which quest is active.
+  /// (complete-via-alternative / skip) changed which quest is active. The
+  /// streak future refreshes with it: completing a quest advances the
+  /// streak day, which is what the growth-tree card shows.
   void _refreshQuests() {
     if (!mounted) return;
-    setState(
-        () => _activeQuestsFuture = _questProgressor.getActiveQuests());
+    setState(() {
+      _activeQuestsFuture = _questProgressor.getActiveQuests();
+      _streakFuture = _questProgressor.getQuestStreak();
+    });
   }
 
   /// One-shot coach-mark (checklist §12.1).
@@ -461,6 +475,24 @@ class _PetHomeScreenState extends ConsumerState<PetHomeScreen> {
                   ),
                 ),
                 const SizedBox(height: 20),
+                // Growth tree (REA clean-room): the quest streak as a
+                // deterministic tree that grows with the run. A quest
+                // visual, not an SOS surface.
+                FutureBuilder<QuestStreak>(
+                  future: _streakFuture,
+                  builder: (context, snapshot) {
+                    final streak = snapshot.data;
+                    if (streak == null) return const SizedBox.shrink();
+                    return QuestGrowthCard(
+                      streakDays: streak.currentStreak(),
+                      seed: QuestGrowth.seedForPet(
+                        petId: pet.id,
+                        createdAtMs: pet.createdAt,
+                      ),
+                    );
+                  },
+                ),
+                const SizedBox(height: 12),
                 // Daily gentle quest (P3.1): an invitation, never a chore.
                 FutureBuilder<({String id, String title, bool done})>(
                   future: _todayQuestFuture,
