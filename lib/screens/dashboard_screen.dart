@@ -5,8 +5,6 @@
 
 import 'dart:async';
 
-import 'package:cloud_firestore/cloud_firestore.dart';
-import 'package:firebase_auth/firebase_auth.dart';
 import 'package:flutter/material.dart';
 import 'package:geolocator/geolocator.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -16,7 +14,6 @@ import 'package:shared_preferences/shared_preferences.dart';
 import 'package:flutter/services.dart';
 
 import '../core/icon_registry.dart';
-import '../core/privacy/privacy_capability.dart';
 import '../core/dashboard_providers.dart';
 import '../core/meeting_radius_logic.dart';
 import '../core/motion/app_motion.dart';
@@ -31,7 +28,6 @@ import 'harm_reduction_screen.dart';
 import 'relapse_plan_screen.dart';
 import 'worksheets_screen.dart';
 import '../widgets/sos_hub_sheet.dart';
-import '../services/community_feed_service.dart';
 import '../services/companion_guide_service.dart';
 import '../services/location_service.dart';
 import '../services/meeting_finder_service.dart';
@@ -39,7 +35,6 @@ import '../services/isolate_work.dart';
 import '../services/feedback_service.dart';
 import '../services/recovery_pet_service.dart';
 import '../services/constellation_service.dart';
-import '../services/sponsor_link_service.dart';
 import '../services/sos_notification_service.dart';
 import '../services/step_counter_service.dart';
 import '../services/tutorial_chatbot_service.dart';
@@ -738,47 +733,12 @@ Future<void> _handleWalk() async {
   // SOS safety layer
   // ------------------------------------------------------------------
 
-  /// Optional Firestore SOS event for explicitly authorized users.
-  /// This is server-side storage only: there is no sponsor inbox or remote
-  /// delivery acknowledgment. The local lifeline and phone calls never wait.
-  ///
-  /// Phase 10: this used to fire when the SOS *sheet opened*, so anyone who
-  /// peeked at their options and closed it sent their sponsor a false alarm.
-  /// It now fires on real activation only - calling 988, or starting the
-  /// persistent SOS lifeline. Deliberately NOT fired by "Nearest Meetings" or
-  /// "Crisis Resources", which are browsing, not asking for help.
-  Future<void> _writeCareAlert() async {
-    if (!PrivacyCapabilityService.canShareCareAlertSync()) return;
-    final sponsor = await SponsorLinkService.registeredSponsor();
-    if (sponsor == null || !CommunityFeedService.isRemoteAvailable()) return;
-    try {
-      final uid = FirebaseAuth.instance.currentUser?.uid;
-      if (uid == null) return;
-      // Revalidate after asynchronous sponsor lookup and immediately before
-      // the write; revocation must block any newly initiated upload.
-      if (!PrivacyCapabilityService.canShareCareAlertSync()) return;
-      final activatedAt = DateTime.now().toUtc().millisecondsSinceEpoch;
-      await FirebaseFirestore.instance
-          .collection('care_alerts')
-          .doc(uid)
-          .collection('alerts')
-          .doc('alert_$activatedAt')
-          .set({
-        'createdAt': activatedAt,
-        'triggeredAt': activatedAt,
-        'type': 'sos_triggered',
-      });
-    } catch (_) {
-      // Best-effort optional server record only. SOS calling works regardless.
-    }
-  }
-
   void _showSosSheet() {
     unawaited(SosNotificationService.ensureNotificationPermission());
     SosHubSheet.show(
       context,
       database: widget.database,
-      onActivateCareAlert: () => unawaited(_writeCareAlert()),
+      onActivateCareAlert: () => unawaited(SosHubSheet.writeCareAlert()),
     );
   }
 

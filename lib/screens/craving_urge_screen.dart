@@ -250,8 +250,12 @@ class _CravingUrgeScreenState extends State<CravingUrgeScreen>
         ),
         actions: [
           TextButton.icon(
-            onPressed: () =>
-                SosHubSheet.show(context, database: widget.database),
+            onPressed: () => SosHubSheet.show(
+              context,
+              database: widget.database,
+              onActivateCareAlert: () =>
+                  unawaited(SosHubSheet.writeCareAlert()),
+            ),
             icon: Icon(Icons.emergency_outlined, color: scheme.error, size: 18),
             label: Text('SOS', style: TextStyle(color: scheme.error)),
           ),

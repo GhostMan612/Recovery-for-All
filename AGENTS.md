@@ -316,7 +316,7 @@ python tools/verify_resources.py                            # only if a URL actu
   and L36); (8) `dashboard_screen`
   reading pet state back out of `RecoveryPetService` instead of the notifier,
   now scanned across every screen rather than one file; (9) a hardcoded
-  `Colors.white`/`Colors.black` **text or icon colour** sitting
+  `Colors.white`/`Colors.black`/`Colors.grey[…]` **text or icon colour** sitting
   near a `colorScheme` panel, fill, or `Border` — M3 `primary`/`tertiary`/
   `surfaceContainer`/`error` all flip tone with brightness, so a hardcoded
   foreground is unreadable in one mode; and (10) the constellation 3D
@@ -359,14 +359,18 @@ python tools/verify_resources.py                            # only if a URL actu
   scans every `lib/screens/*.dart` for a private `RecoveryPet` field and now
   exempts only `PET_OWNER_LOCAL_EDIT_BUFFERS` (`avatar_dresser_screen`, which
   edits a pet handed in by the caller and pops it back, so it never reads the
-  database); its second half — the dashboard reading pet state back out of
-  `RecoveryPetService` — is still scoped to `dashboard_screen.dart` alone, and
+  database); its second half — a screen reading pet state back out of
+  `RecoveryPetService` — is enforced over `dashboard_screen.dart` plus the three
+  screens the recon2 hygiene pass routed through the notifier
+  (`journal_screen.dart`, `gratitude_entry_screen.dart`, `chatbot_screen.dart`), and
   `constellation_screen.dart` legitimately writes through the service, relying on
   the notifier's stream subscription to stay current. Invariant 9 pairs by
   statement and by a ±12-line window, so a fill declared more than 12 lines from
   its text still slips past, and a raw colour inside a `CustomPainter` is
   intentionally not flagged (white on a canvas is a constant, not a tone
-  mismatch). The statement pass additionally requires the two halves within 12
+  mismatch). `Colors.grey[…]` is covered the same way as white/black since the
+  recon2 hygiene pass (Dec 2026), which fixed the last `Colors.grey[500]` in
+  `onboarding_screen.dart`. The statement pass additionally requires the two halves within 12
   lines of each other *inside* the statement, because the outer call's argument
   list joins unrelated widgets — a bottom sheet's scheme background and a nested
   button's hardcoded foreground sit 59 lines apart in one statement

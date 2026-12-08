@@ -8,6 +8,7 @@
 import 'dart:async';
 
 import 'package:flutter/material.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'avatar_dresser_screen.dart';
 import 'craving_urge_screen.dart';
@@ -20,6 +21,7 @@ import 'steps_viewer_screen.dart';
 import 'wellness_check_in_screen.dart';
 import 'worksheets_screen.dart';
 
+import '../core/dashboard_providers.dart';
 import '../database/recovery_database.dart';
 import '../features/coach/domain/coach_prompt_state.dart';
 import '../services/recovery_coach_service.dart';
@@ -28,14 +30,13 @@ import '../services/gguf_inference_service.dart';
 import '../services/gguf_model_service.dart';
 import '../services/shared_gguf_store_service.dart';
 import '../services/ollama_service.dart';
-import '../services/recovery_pet_service.dart';
 import '../services/safety_guardrail_service.dart';
 import '../services/journal_crypto_service.dart';
 import '../widgets/app_primitives.dart';
 import '../widgets/coach_prompt_card.dart';
 import '../widgets/sos_hub_sheet.dart';
 
-class ChatbotScreen extends StatefulWidget {
+class ChatbotScreen extends ConsumerStatefulWidget {
   final RecoveryDatabase database;
 
   const ChatbotScreen({
@@ -44,10 +45,10 @@ class ChatbotScreen extends StatefulWidget {
   });
 
   @override
-  State<ChatbotScreen> createState() => _ChatbotScreenState();
+  ConsumerState<ChatbotScreen> createState() => _ChatbotScreenState();
 }
 
-class _ChatbotScreenState extends State<ChatbotScreen> {
+class _ChatbotScreenState extends ConsumerState<ChatbotScreen> {
   final TextEditingController _messageController = TextEditingController();
   final List<Map<String, dynamic>> _messages = [];
   bool _isLoading = false;
@@ -209,7 +210,11 @@ class _ChatbotScreenState extends State<ChatbotScreen> {
         }
       });
       if (mounted) {
-        SosHubSheet.show(context, database: widget.database);
+        SosHubSheet.show(
+          context,
+          database: widget.database,
+          onActivateCareAlert: () => unawaited(SosHubSheet.writeCareAlert()),
+        );
       }
       return;
     }
@@ -324,7 +329,14 @@ class _ChatbotScreenState extends State<ChatbotScreen> {
           });
           _isLoading = false;
         });
-        if (mounted) SosHubSheet.show(context, database: widget.database);
+        if (mounted) {
+          SosHubSheet.show(
+            context,
+            database: widget.database,
+            onActivateCareAlert: () =>
+                unawaited(SosHubSheet.writeCareAlert()),
+          );
+        }
         return;
       }
 
@@ -415,16 +427,27 @@ $text
     if (!mounted) return;
     switch (action) {
       case CoachActionType.openSos:
-        await SosHubSheet.show(context, database: widget.database);
+        await SosHubSheet.show(
+          context,
+          database: widget.database,
+          onActivateCareAlert: () => unawaited(SosHubSheet.writeCareAlert()),
+        );
         break;
       case CoachActionType.openDresser:
-        final petRow = await widget.database.getPet(RecoveryPetService.defaultPetId);
-        if (!mounted || petRow == null) return;
+        // Invariant 8: the pet comes from dashboardDataProvider, the
+        // single owner of pet state — never a one-shot service/DB read.
+        // refreshPet() first so the dresser still opens when the notifier
+        // has not loaded yet (it ensureHatches inside the notifier, exactly
+        // as the dashboard does at startup).
+        await ref.read(dashboardDataProvider.notifier).refreshPet();
+        if (!mounted) return;
+        final pet = ref.read(dashboardDataProvider).pet;
+        if (pet == null) return;
         await Navigator.push(
           context,
           MaterialPageRoute(
             builder: (_) => AvatarDresserScreen(
-              initialPet: RecoveryPetService.petFromRow(petRow),
+              initialPet: pet,
             ),
           ),
         );

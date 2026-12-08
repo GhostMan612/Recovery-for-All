@@ -3,15 +3,17 @@
 // The Future Dictates the Past and the Past is Always Present.
 // ============================================================
 import 'package:flutter/material.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'dart:convert';
+import '../core/dashboard_providers.dart';
 import '../database/recovery_database.dart';
 import '../features/progression/application/recovery_action_coordinator.dart';
 import '../features/progression/domain/recovery_action.dart';
-import '../services/recovery_pet_service.dart';
 import '../services/journal_crypto_service.dart';
+import '../services/recovery_pet_service.dart';
 import '../widgets/cosmetic_icon_painter.dart';
 
-class GratitudeEntryScreen extends StatefulWidget {
+class GratitudeEntryScreen extends ConsumerStatefulWidget {
   final RecoveryDatabase database;
 
   const GratitudeEntryScreen({
@@ -20,10 +22,11 @@ class GratitudeEntryScreen extends StatefulWidget {
   });
 
   @override
-  State<GratitudeEntryScreen> createState() => _GratitudeEntryScreenState();
+  ConsumerState<GratitudeEntryScreen> createState() =>
+      _GratitudeEntryScreenState();
 }
 
-class _GratitudeEntryScreenState extends State<GratitudeEntryScreen> {
+class _GratitudeEntryScreenState extends ConsumerState<GratitudeEntryScreen> {
   int _selectedMood = 3;
   final TextEditingController _wentWellController = TextEditingController();
   final TextEditingController _personController = TextEditingController();
@@ -66,6 +69,13 @@ class _GratitudeEntryScreenState extends State<GratitudeEntryScreen> {
       _isSaving = true;
     });
 
+    // Invariant 8: Sparks are pet state, owned by dashboardDataProvider —
+    // read the before-value from the notifier, not a one-shot service read.
+    // Synchronous (no await), so there is no dispose window between the tap
+    // and the read; the dashboard loads the provider at startup, so the pet
+    // is present by the time this screen can open.
+    final sparksBefore = ref.read(dashboardDataProvider).pet?.sparks ?? 0;
+
     try {
       final entryData = {
         'wentWell': _wentWellController.text.trim(),
@@ -88,7 +98,6 @@ class _GratitudeEntryScreenState extends State<GratitudeEntryScreen> {
         isSyncedToCloud: false,
       );
 
-      final sparksBefore = (await RecoveryPetService.ensureHatched()).sparks;
       await widget.database.addJournalEntry(entry);
       // Route gratitude through the coordinator (M5) so the
       // `daily_gratitude` quest advances instead of only awarding Sparks.
@@ -105,8 +114,14 @@ class _GratitudeEntryScreenState extends State<GratitudeEntryScreen> {
           redactedMeta: const RedactedActionMeta(intentId: 'daily_gratitude'),
         ),
       );
+      // The quest already advanced above; re-read the pet through the
+      // notifier (refresh first) so the delta comes from the single owner.
+      // Guarded by mounted: if the screen was popped mid-save the quest
+      // still advanced, only the toast is skipped — as before.
+      if (!mounted) return;
+      await ref.read(dashboardDataProvider.notifier).refreshPet();
       final sparksDelta =
-          (await RecoveryPetService.ensureHatched()).sparks - sparksBefore;
+          (ref.read(dashboardDataProvider).pet?.sparks ?? 0) - sparksBefore;
 
       if (mounted) {
         ScaffoldMessenger.of(context).showSnackBar(

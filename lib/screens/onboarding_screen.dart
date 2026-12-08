@@ -765,7 +765,7 @@ class _OnboardingScreenState extends State<OnboardingScreen> {
           const SizedBox(height: 12),
           Text(
             'Choose 3 to 10 core values. These shape how your coach speaks and what your path celebrates.',
-            style: TextStyle(color: Colors.grey[500], fontSize: 16),
+            style: TextStyle(color: Theme.of(context).colorScheme.onSurfaceVariant, fontSize: 16),
           ),
           const SizedBox(height: 16),
           Text(

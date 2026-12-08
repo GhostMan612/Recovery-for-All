@@ -686,8 +686,9 @@ PET_OWNER_ALLOWED_CALLERS = {
 #      ensureHatched(), because then it is reading the same row twice by two
 #      routes and the two can disagree.
 #
-# B is enforced over every screen. A is enforced over every screen too, with one
-# documented exception below.
+# B is enforced over PET_OWNER_ENFORCED_CALLERS: the dashboard plus every
+# screen whose one-shot reads were routed through the notifier. A is enforced
+# over every screen, with one documented exception below.
 #
 # HISTORY — this rule was claimed by AGENTS.md as "enforced, not merely
 # documented" while being substantially decorative. It scanned exactly one file
@@ -696,7 +697,15 @@ PET_OWNER_ALLOWED_CALLERS = {
 # DECLARATION line, which never mentions ensureHatched, could never be examined.
 # So the check that was supposed to catch a second owner could not fire, and
 # pet_trials_screen.dart shipped holding `RecoveryPet? _pet` all along.
-PET_OWNER_ENFORCED_CALLERS = {"screens/dashboard_screen.dart"}
+PET_OWNER_ENFORCED_CALLERS = {
+    "screens/dashboard_screen.dart",
+    # Recon2 hygiene pass (Dec 2026): one-shot reads routed through the
+    # notifier, so the gate pins the fix — add a file here when its reads
+    # are routed, never before (an unrouted file fails the gate).
+    "screens/journal_screen.dart",
+    "screens/gratitude_entry_screen.dart",
+    "screens/chatbot_screen.dart",
+}
 
 # A local working copy is fine ONLY when the pet arrived as a constructor
 # argument and is handed back to the caller — that is an edit buffer, not a
@@ -773,7 +782,8 @@ if owner_violations:
 
 
 # ---------------------------------------------------------------------------
-# INVARIANT 9 — no `Colors.white` / `Colors.black` used as a paired foreground.
+# INVARIANT 9 — no `Colors.white` / `Colors.black` / `Colors.grey[…]` used as a
+# paired foreground.
 #
 # The colour gate catches `Color(0x…)` literals and retired AppColors names, but
 # a foreground that is hardcoded white against `colorScheme.primary` slips
@@ -787,6 +797,13 @@ if owner_violations:
 # Only flag a hardcoded foreground when a colorScheme background appears in the
 # SAME STATEMENT, because a white icon on an avatar or inside a canvas painter is
 # a legitimate constant, not a tone mismatch.
+#
+# `Colors.grey[…]` is the same defect in a quieter shade: a mid-grey text on
+# a scheme panel is unreadable in one brightness just like white/black, and
+# the gate was blind to it until the recon2 hygiene pass (Dec 2026) extended
+# both passes below and fixed the last instance (`Colors.grey[500]` in
+# `onboarding_screen.dart`). The bare `Colors.grey` swatch (no index) is
+# covered too.
 #
 # The statement, not the line. This used to be a per-line regex pairing, and that
 # is how four unreadable pairings shipped past it:
@@ -814,7 +831,7 @@ if owner_violations:
 # `tools/selftest_invariant9.py` ("statement pass" case).
 HARD_FG = re.compile(
     r"(?:foregroundColor\s*:|labelStyle\s*:|checkmarkColor\s*:|thumbColor\s*:)"
-    r"\s*(?:TextStyle\s*\([^)]*?color\s*:)?\s*Colors\.(white|black)\b",
+    r"\s*(?:TextStyle\s*\([^)]*?color\s*:)?\s*Colors\.(?:white|black|grey(?:\[[0-9]+\])?)(?![\w\[])",
     re.IGNORECASE,
 )
 SCHEME_BG = re.compile(
@@ -937,7 +954,7 @@ def check_paired_foreground(text):
     # pairing unrelated rows, and a gate that cries wolf gets ignored.
     LINES = text.splitlines()
     for i, line in enumerate(LINES):
-        if not re.search(r"Colors\.(white|black)\b", line, re.IGNORECASE):
+        if not re.search(r"Colors\.(?:white|black|grey(?:\[[0-9]+\])?)(?![\w\[])", line, re.IGNORECASE):
             continue
         lo = max(0, i - 12)
         hi = min(len(LINES), i + 13)
@@ -965,7 +982,7 @@ if paired_fg:
     failures.append(
         "PAIRED FOREGROUND MUST BE A colorScheme ROLE (invariant 9). M3 primary, "
         "tertiary, surfaceContainer and error flip tone with brightness, so a "
-        "hardcoded white/black text colour is unreadable in one mode — and "
+        "hardcoded white/black/grey text colour is unreadable in one mode — and "
         "`const TextStyle(color: Colors.white)` cannot read the theme at all. "
         "Use onPrimary / onTertiary / onSurface / onSurfaceContainer, or "
         "AppColors.onDomainAccent for the brightness-independent pink and "

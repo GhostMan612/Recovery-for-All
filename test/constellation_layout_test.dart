@@ -122,6 +122,73 @@ void main() {
       expect(p.shouldRepaint(zoomed), isTrue);
     });
 
+    // T6: star labels are canvas text, so they do not inherit scaling from
+    // the widget tree — the widget has to hand its MediaQuery scaler to the
+    // painter explicitly, or a 2.0x user reads 9px labels next to 2.0x UI.
+    testWidgets('scales star labels with the ambient text scaler',
+        (tester) async {
+      await _pump3D(tester, [_star, _star2],
+          textScaler: TextScaler.linear(2.0));
+      expect(_painter(tester).textScaler, TextScaler.linear(2.0));
+    });
+
+    testWidgets('shouldRepaint reports a textScaler change',
+        (tester) async {
+      await _pump3D(tester, [_star, _star2]);
+      final p = _painter(tester);
+      final rescaled = Constellation3DPainter(
+        nodes: [_star, _star2],
+        yaw: p.yaw,
+        pitch: p.pitch,
+        centerColor: p.centerColor,
+        linkColor: p.linkColor,
+        starColor: p.starColor,
+        labelColor: p.labelColor,
+        textScaler: TextScaler.linear(2.0),
+      );
+      // A cached label laid out at 1.0x must not survive a scaler change —
+      // shouldRepaint is what forces a fresh painter (and a fresh cache).
+      expect(p.shouldRepaint(rescaled), isTrue);
+    });
+
+    group('label font size', () {
+      // Canvas labels do not inherit text scaling: the scaler has to be
+      // applied to the font size explicitly (T6). Pin the arithmetic the
+      // way zoomFor3D pins the zoom mapping.
+      test('1.0x scaler leaves the 9.0 base untouched', () {
+        expect(
+          labelFontSize3D(
+            depthAlpha: 1.0,
+            sizeScale: 1.0,
+            textScaler: TextScaler.noScaling,
+          ),
+          9.0,
+        );
+      });
+
+      test('2.0x scaler doubles the label', () {
+        expect(
+          labelFontSize3D(
+            depthAlpha: 1.0,
+            sizeScale: 1.0,
+            textScaler: TextScaler.linear(2.0),
+          ),
+          18.0,
+        );
+      });
+
+      test('depth and zoom still apply under the scaler', () {
+        expect(
+          labelFontSize3D(
+            depthAlpha: 0.5,
+            sizeScale: 1.5,
+            textScaler: TextScaler.linear(2.0),
+          ),
+          closeTo(13.5, 1e-9),
+        );
+      });
+    });
+
     group('zoom mapping', () {
       // The 2D slider runs 1.0-10.0. Feeding that straight into a projection
       // whose perspective term is already ~0.5 would throw every star hundreds
@@ -158,18 +225,30 @@ Future<void> _pump3D(
   List<ConstellationNode3D> nodes, {
   double zoom = 1.0,
   Offset pan = Offset.zero,
+  TextScaler? textScaler,
 }) async {
   tester.view.physicalSize = const Size(411, 921) * 3.0;
   tester.view.devicePixelRatio = 3.0;
   addTearDown(tester.view.resetPhysicalSize);
   addTearDown(tester.view.resetDevicePixelRatio);
 
+  final Widget canvas =
+      RecoveryConstellation3DWidget(nodes: nodes, zoom: zoom, pan: pan);
+  final Widget body = textScaler == null
+      ? canvas
+      : Builder(
+          builder: (context) => MediaQuery(
+            // Copy the ambient data: a bare MediaQueryData reports
+            // Size.zero (see bounded_pump.dart), which would shrink the
+            // canvas to nothing.
+            data: MediaQuery.of(context).copyWith(textScaler: textScaler),
+            child: canvas,
+          ),
+        );
   await tester.pumpWidget(MaterialApp(
     theme:
         AppColors.themeDataFor(const ThemePreference(), Brightness.dark),
-    home: Scaffold(
-      body: RecoveryConstellation3DWidget(nodes: nodes, zoom: zoom, pan: pan),
-    ),
+    home: Scaffold(body: body),
   ));
   await tester.pump();
 }

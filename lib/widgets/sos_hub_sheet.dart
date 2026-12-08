@@ -4,8 +4,11 @@
 // The Future Dictates the Past and the Past is Always Present.
 // ============================================================
 
+import 'package:cloud_firestore/cloud_firestore.dart';
+import 'package:firebase_auth/firebase_auth.dart';
 import 'package:flutter/material.dart';
 
+import '../core/privacy/privacy_capability.dart';
 import '../core/resources/external_launch_helper.dart';
 import '../database/recovery_database.dart';
 import '../screens/craving_urge_screen.dart';
@@ -13,7 +16,9 @@ import '../screens/harm_reduction_screen.dart';
 import '../screens/meeting_map_screen.dart';
 import '../screens/relapse_plan_screen.dart';
 import '../screens/tactical_playbook_screen.dart';
+import '../services/community_feed_service.dart';
 import '../services/sos_notification_service.dart';
+import '../services/sponsor_link_service.dart';
 
 /// Shared crisis & SOS modal hub used by Dashboard `_showSosSheet`, Coach crisis
 /// guardrail, Community Crisis Door, Settings SOS preview, and Craving Screen.
@@ -55,6 +60,46 @@ class SosHubSheet extends StatefulWidget {
         onActivateCareAlert: onActivateCareAlert,
       ),
     );
+  }
+
+  /// Optional Firestore SOS event for explicitly authorized users.
+  ///
+  /// This is server-side storage only: there is no sponsor inbox or remote
+  /// delivery acknowledgment. The local lifeline and phone calls never wait.
+  ///
+  /// Phase 10: this used to fire when the SOS *sheet opened*, so anyone who
+  /// peeked at their options and closed it sent their sponsor a false alarm.
+  /// It now fires on real activation only - calling 988, or starting the
+  /// persistent SOS lifeline. Deliberately NOT fired by "Nearest Meetings" or
+  /// "Crisis Resources", which are browsing, not asking for help.
+  ///
+  /// Shared by every [SosHubSheet.show] call site through
+  /// `onActivateCareAlert`: the dashboard used to own this as a private
+  /// method, so the other four sheets never recorded the alert at all (T2).
+  static Future<void> writeCareAlert() async {
+    if (!PrivacyCapabilityService.canShareCareAlertSync()) return;
+    final sponsor = await SponsorLinkService.registeredSponsor();
+    if (sponsor == null || !CommunityFeedService.isRemoteAvailable()) return;
+    try {
+      final uid = FirebaseAuth.instance.currentUser?.uid;
+      if (uid == null) return;
+      // Revalidate after asynchronous sponsor lookup and immediately before
+      // the write; revocation must block any newly initiated upload.
+      if (!PrivacyCapabilityService.canShareCareAlertSync()) return;
+      final activatedAt = DateTime.now().toUtc().millisecondsSinceEpoch;
+      await FirebaseFirestore.instance
+          .collection('care_alerts')
+          .doc(uid)
+          .collection('alerts')
+          .doc('alert_$activatedAt')
+          .set({
+        'createdAt': activatedAt,
+        'triggeredAt': activatedAt,
+        'type': 'sos_triggered',
+      });
+    } catch (_) {
+      // Best-effort optional server record only. SOS calling works regardless.
+    }
   }
 
   @override
