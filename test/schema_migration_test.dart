@@ -38,6 +38,7 @@ import 'package:drift/drift.dart' show QueryExecutor, Value, Variable;
 import 'package:drift/native.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:recovery_for_all/database/recovery_database.dart';
+import 'helpers/migration_seed_helpers.dart';
 
 /// Builds a database that is byte-for-byte v12 with realistic rows in it, and
 /// hands back the file. The caller reopens it with [RecoveryDatabase], which is
@@ -74,8 +75,8 @@ Future<File> _seedPopulatedV12() async {
   await seed.customStatement('SELECT 1');
 
   // Strip the v18 constraints first: `onCreate` built them, and a v12
-  // database must not contain them (see _stripV18ForeignKeys).
-  await _stripV18ForeignKeys(seed);
+  // database must not contain them (see stripV18ForeignKeys).
+  await stripV18ForeignKeys(seed);
 
   // --- Roll back to exactly v12 -------------------------------------------------
   // Inverse of v18, v17, v16, v15, v14 and v13 blocks in recovery_database.dart.
@@ -191,8 +192,8 @@ Future<File> _seedPopulatedV1() async {
   await seed.customStatement('SELECT 1');
 
   // Strip the v18 constraints first: `onCreate` built them, and a v1
-  // database must not contain them (see _stripV18ForeignKeys).
-  await _stripV18ForeignKeys(seed);
+  // database must not contain them (see stripV18ForeignKeys).
+  await stripV18ForeignKeys(seed);
 
   // Indexes first: they belong to tables that are about to be dropped.
   for (final i in const [
@@ -311,13 +312,13 @@ Future<File> seedPopulatedV14() async {
 
   await seed.customStatement('SELECT 1');
   // Strip the v18 constraints first: `onCreate` built them, and a v14
-  // database must not contain them (see _stripV18ForeignKeys). Without
+  // database must not contain them (see stripV18ForeignKeys). Without
   // this the orphan raid receipts below — `raid_id` 'raid-1' with no
   // `active_raids` parent, exactly what a real v14 database holds, since
   // v14 declared no foreign keys — trip `PRAGMA foreign_keys = ON` (set by
   // `beforeOpen`) with SqliteException 787 at seed time, before the
   // migration under test ever runs.
-  await _stripV18ForeignKeys(seed);
+  await stripV18ForeignKeys(seed);
   // Inverse of the v17 block.
   await seed.customStatement('DROP INDEX IF EXISTS idx_sync_outbox_owner_seq');
   await seed.customStatement('DROP TABLE IF EXISTS sync_outbox_entries');
@@ -397,13 +398,13 @@ Future<File> seedPopulatedV15() async {
 
   await seed.customStatement('SELECT 1');
   // Strip the v18 constraints first: `onCreate` built them, and a v15
-  // database must not contain them (see _stripV18ForeignKeys). Without
+  // database must not contain them (see stripV18ForeignKeys). Without
   // this the orphan raid receipts below — `raid_id` 'raid-1' with no
   // `active_raids` parent, exactly what a real v15 database holds, since
   // v15 declared no foreign keys — trip `PRAGMA foreign_keys = ON` (set by
   // `beforeOpen`) with SqliteException 787 at seed time, before the
   // migration under test ever runs.
-  await _stripV18ForeignKeys(seed);
+  await stripV18ForeignKeys(seed);
   // Inverse of the v17 block.
   await seed.customStatement('DROP INDEX IF EXISTS idx_sync_outbox_owner_seq');
   await seed.customStatement('DROP TABLE IF EXISTS sync_outbox_entries');
@@ -463,130 +464,6 @@ Future<Set<String>> _indexesOn(RecoveryDatabase db, String table) async {
   return rows.map((r) => r.read<String>('name')).toSet();
 }
 
-/// Strips the v18 foreign keys, rebuilding the five child tables to their
-/// pre-v18 definitions (identical columns, no FK clause).
-///
-/// Exact inverse of the v18 block in `recovery_database.dart`: the rollback
-/// seeders below open the CURRENT schema (which `onCreate` builds with the
-/// v18 constraints) and then subtract what each `if (from < N)` block adds.
-/// A v12/v1/v16/v17 database that still carries v18 constraints is not that
-/// version at all — and a v18 block that silently no-ops would then pass
-/// those groups, the exact hole M10 documents for v17. Must run FIRST in a
-/// seeder, while all five tables still exist (later rollback steps drop some
-/// of them). Indexes dropped with the tables are recreated from the generated
-/// definitions.
-Future<void> _stripV18ForeignKeys(RecoveryDatabase seed) async {
-  await seed.customStatement('DROP TABLE IF EXISTS pet_events_no_fk');
-  await seed.customStatement(
-    'CREATE TABLE pet_events_no_fk ('
-    'id TEXT NOT NULL, '
-    'pet_id TEXT NOT NULL, '
-    'event_type TEXT NOT NULL, '
-    'sparks_delta INTEGER NOT NULL DEFAULT 0, '
-    'timestamp INTEGER NOT NULL, '
-    'meta_json TEXT, '
-    'PRIMARY KEY (id))',
-  );
-  await seed.customStatement(
-    'INSERT INTO pet_events_no_fk '
-    '(id, pet_id, event_type, sparks_delta, timestamp, meta_json) '
-    'SELECT id, pet_id, event_type, sparks_delta, timestamp, meta_json '
-    'FROM pet_events',
-  );
-  await seed.customStatement('DROP TABLE pet_events');
-  await seed.customStatement(
-      'ALTER TABLE pet_events_no_fk RENAME TO pet_events');
-  await seed.customStatement(
-      'CREATE INDEX idx_pet_events_pet_ts ON pet_events (pet_id, timestamp)');
-
-  await seed.customStatement('DROP TABLE IF EXISTS counter_lapses_no_fk');
-  await seed.customStatement(
-    'CREATE TABLE counter_lapses_no_fk ('
-    'id TEXT NOT NULL, '
-    'counter_id TEXT NOT NULL, '
-    'label TEXT NOT NULL, '
-    'prior_start_ms INTEGER NOT NULL, '
-    'lapse_ms INTEGER NOT NULL, '
-    'prior_days INTEGER NOT NULL, '
-    "halt_flags_json TEXT NOT NULL DEFAULT '[]', "
-    "note_encrypted TEXT NOT NULL DEFAULT '', "
-    'PRIMARY KEY (id))',
-  );
-  await seed.customStatement(
-    'INSERT INTO counter_lapses_no_fk '
-    '(id, counter_id, label, prior_start_ms, lapse_ms, prior_days, '
-    'halt_flags_json, note_encrypted) '
-    'SELECT id, counter_id, label, prior_start_ms, lapse_ms, prior_days, '
-    'halt_flags_json, note_encrypted '
-    'FROM counter_lapses',
-  );
-  await seed.customStatement('DROP TABLE counter_lapses');
-  await seed.customStatement(
-      'ALTER TABLE counter_lapses_no_fk RENAME TO counter_lapses');
-  await seed.customStatement(
-      'CREATE INDEX idx_lapse_counter_ts ON counter_lapses (counter_id, lapse_ms)');
-
-  await seed
-      .customStatement('DROP TABLE IF EXISTS raid_damage_receipts_no_fk');
-  await seed.customStatement(
-    'CREATE TABLE raid_damage_receipts_no_fk ('
-    'raid_id TEXT NOT NULL, '
-    'event_id TEXT NOT NULL, '
-    'damage INTEGER NOT NULL, '
-    'applied_at INTEGER NOT NULL, '
-    'PRIMARY KEY (raid_id, event_id))',
-  );
-  await seed.customStatement(
-    'INSERT INTO raid_damage_receipts_no_fk '
-    '(raid_id, event_id, damage, applied_at) '
-    'SELECT raid_id, event_id, damage, applied_at '
-    'FROM raid_damage_receipts',
-  );
-  await seed.customStatement('DROP TABLE raid_damage_receipts');
-  await seed.customStatement(
-      'ALTER TABLE raid_damage_receipts_no_fk RENAME TO raid_damage_receipts');
-
-  await seed
-      .customStatement('DROP TABLE IF EXISTS raid_victory_receipts_no_fk');
-  await seed.customStatement(
-    'CREATE TABLE raid_victory_receipts_no_fk ('
-    'raid_id TEXT NOT NULL, '
-    'victory_xp INTEGER NOT NULL, '
-    'awarded_at INTEGER NOT NULL, '
-    'PRIMARY KEY (raid_id))',
-  );
-  await seed.customStatement(
-    'INSERT INTO raid_victory_receipts_no_fk '
-    '(raid_id, victory_xp, awarded_at) '
-    'SELECT raid_id, victory_xp, awarded_at '
-    'FROM raid_victory_receipts',
-  );
-  await seed.customStatement('DROP TABLE raid_victory_receipts');
-  await seed.customStatement(
-      'ALTER TABLE raid_victory_receipts_no_fk RENAME TO raid_victory_receipts');
-
-  await seed.customStatement('DROP TABLE IF EXISTS reward_receipts_no_fk');
-  await seed.customStatement(
-    'CREATE TABLE reward_receipts_no_fk ('
-    'event_id TEXT NOT NULL, '
-    'xp INTEGER NOT NULL, '
-    'sparks INTEGER NOT NULL, '
-    'status TEXT NOT NULL, '
-    'policy_version INTEGER NOT NULL DEFAULT 1, '
-    'awarded_at INTEGER NOT NULL, '
-    'PRIMARY KEY (event_id))',
-  );
-  await seed.customStatement(
-    'INSERT INTO reward_receipts_no_fk '
-    '(event_id, xp, sparks, status, policy_version, awarded_at) '
-    'SELECT event_id, xp, sparks, status, policy_version, awarded_at '
-    'FROM reward_receipts',
-  );
-  await seed.customStatement('DROP TABLE reward_receipts');
-  await seed.customStatement(
-      'ALTER TABLE reward_receipts_no_fk RENAME TO reward_receipts');
-}
-
 /// Builds a database that is byte-for-byte v17 with realistic rows in it,
 /// hands back the file. The caller reopens it with [RecoveryDatabase], which
 /// is what triggers the real `onUpgrade(17 -> 18)`.
@@ -629,7 +506,7 @@ Future<File> _seedPopulatedV17() async {
       'ALTER TABLE circle_outbox_entries DROP COLUMN attempt_count');
 
   await seed.customStatement('SELECT 1');
-  await _stripV18ForeignKeys(seed);
+  await stripV18ForeignKeys(seed);
 
   // --- Populate it the way a real install would ---------------------------------
   // One parent row and its children for EVERY v18 foreign key, so the
@@ -720,8 +597,8 @@ Future<File> seedPopulatedV16() async {
 
   await seed.customStatement('SELECT 1');
   // Strip the v18 constraints first: `onCreate` built them, and a v16
-  // database must not contain them (see _stripV18ForeignKeys).
-  await _stripV18ForeignKeys(seed);
+  // database must not contain them (see stripV18ForeignKeys).
+  await stripV18ForeignKeys(seed);
   // Exact inverse of the v17 block, so the old schema cannot rot into a second
   // source of truth. Drift built the current schema for us.
   await seed.customStatement('DROP INDEX IF EXISTS idx_sync_outbox_owner_seq');

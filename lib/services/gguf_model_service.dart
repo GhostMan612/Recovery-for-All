@@ -313,6 +313,14 @@ class GgufModelService {
   /// missing INTERNET permission, timeouts).
   static String? lastDownloadError;
 
+  /// Test-only reset of [lastDownloadError], mirroring
+  /// `CompanionGuideService.debugReset`. Static error state otherwise
+  /// leaks from one download test into the next.
+  @visibleForTesting
+  static void debugResetLastDownloadError() {
+    lastDownloadError = null;
+  }
+
   Future<Set<String>> getDownloadedModels() async {
     final prefs = SharedPreferencesAsync();
     final raw = await prefs.getString(_keyDownloadedModels);

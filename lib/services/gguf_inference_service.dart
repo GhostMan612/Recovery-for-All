@@ -33,6 +33,31 @@ class GgufInferenceService {
   static bool get isLoaded => _isLoaded;
   static String? get loadedModelId => _loadedModelId;
 
+  /// Test-only view of the generation guard, so tests can assert the
+  /// service is idle without staging a real generation.
+  @visibleForTesting
+  static bool get isBusyForTesting => _busy;
+
+  /// Test-only reset of the static generation/load state, mirroring
+  /// [CompanionGuideService.debugReset]. A stuck [_busy] (e.g. a test
+  /// that abandoned a generation) otherwise refuses every later
+  /// load/generate/unload for the rest of the process. Resets the guard
+  /// only — never the native context; [unload] owns that.
+  @visibleForTesting
+  static void debugReset() {
+    _busy = false;
+    _inFlightLoad = null;
+    _inFlightLoadModelId = null;
+  }
+
+  /// Test-only: pretend a generation is in progress, so tests can prove
+  /// [unload] refuses while busy without a loaded native model.
+  /// Always paired with [debugReset] in the same test's tearDown.
+  @visibleForTesting
+  static void debugMarkBusyForTesting() {
+    _busy = true;
+  }
+
   /// In-flight load shared between concurrent callers for the same model
   /// (the `coach_tflite_intent_service.dart` `_inFlightLoad ??=` shape):
   /// two messages racing the first load must not build two native
@@ -348,6 +373,11 @@ class GgufInferenceService {
       debugPrint('[gguf] unload refused: generation in progress');
       return false;
     }
+    // Q22: unload leaves the service idle. The guard above already
+    // proves [_busy] is false here; the assignment pins the post-unload
+    // invariant so a future path can never leave a stale busy flag
+    // behind a successful unload.
+    _busy = false;
     try {
       _llama?.dispose();
     } catch (_) {}
