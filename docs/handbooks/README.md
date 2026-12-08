@@ -166,3 +166,14 @@ Reference set handed over by Glenn, 4 Dec 2026. Keep in repo so any agent workin
 Fit here: SQLCipher enforcement (open draft #54), the biometric lock (SplashScreen), secure storage (flutter_secure_storage), and the Firestore rules surface — no reference book until now. Pack 5's SQLCipher row is the #54 lens; Pack 4's BiometricPrompt row is the lock-screen lens; Pack 9's SHA-pinned CI row is the shape for the pinning the Git book's Pack 5 already requires.
 
 NOTE: docs/ is gitignored in this repo (.gitignore:198) — these files were force-added, as with the TS/Node + HTML/CSS/JS handbooks in PR #85, the Dart/Flutter 10-pack in PR #98, the Git/CI-CD 10-pack in PR #101, and the Testing/QA 10-pack in PR #102.
+## Android Gradle KTS, NDK & 16 KB Compliance Complete 10-Pack Masterbook (Dec 2026)
+
+Reference set handed over by Glenn, 4 Dec 2026. Keep in repo so any agent working the app can read the same source.
+
+- `android_gradle_kts_ndk_16kb_complete_masterbook_13_4qnk.pdf` — Android Gradle KTS, NDK & 16 KB Compliance Complete 10-Pack Masterbook, all 10 packs, 21 pp (Gradle KTS Architecture, Version Catalogs & Lifecycle; Build Types, Product Flavors & Dual-Edition Apps; Dependencies, BOMs, KSP & Multi-Module Convention Plugins; R8 Shrinking, ProGuard Rules, Resource Shrinking & Retrace; Android NDK, CMake Integration, ABIs & Native Packaging; Google Play 16 KB Page-Size Compliance; APK vs AAB Signing, Play App Signing & Bundletool; Gradle Build Performance, Config Cache & Disk Isolation; GitHub Actions Android CI-CD, 16 KB Gates & Play Tracks; Master Index & Visual Gallery).
+
+Fit here: the 16 KB page-size block lives in android/app/build.gradle.kts:187 and the NDK .so libs are committed under android/app/src/main/jniLibs/arm64-v8a/ — the book that documents them is this one. Pack 6's 16 KB compliance row is the lens for the Play targetSdk 35+ 16 KB ELF gate; Pack 5's NDK row is the lens for the committed llama.cpp libs (a release rebuild is still pending validation); Pack 9's CI gate is the shape for the 16 KB gate in CI. Pack 7's signing row is the reference for the upload-keystore guard (invariant 14).
+
+NOTE: docs/ is gitignored in this repo (.gitignore:198) — these files were force-added, as with the TS/Node + HTML/CSS/JS handbooks in PR #85, the Dart/Flutter 10-pack in PR #98, the Git/CI-CD 10-pack in PR #101, and the Testing/QA 10-pack in PR #102.
+
+Working notes (tuned to this repo): `~/workspace/research_notes/android-gradle-kts-ndk-16kb-master-handbook-notes.md` on Phoenix's side.
