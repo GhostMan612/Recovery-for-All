@@ -1,0 +1,7 @@
+Places the On-Device AI & Local LLMs Complete 10-Pack Masterbook (24 pp, A4) in the repo: all 10 packs — GGUF/quantization/KV cache, runtimes (llama-server, Ollama, JNI & RAG), agents/MCP/context, KV-prefix caching, Android NDK llama.cpp & thermals, structured output & speculative decode, embeddings/VLMs/rerankers, model delivery & SHA-256 integrity, benchmarking & CI gates, plus the gallery/master index. This is the 10-pack expansion of the original 4-pack (Packs 1–3 reproduced verbatim; Packs 4–9 new; Pack 10 revised with an 18-row superset decoder).
+
+Fit here: the shared GGUF store merged as #111 and the load + single-slot guard as #113 (X-M1/X-M2) make this the on-device GGUF engine's reference. Pack 5's NDK/JNI shape is the native half of that engine; Pack 8's Range-resume + SHA-256 download is the GGUF downloader spec (SHA-256 half built, gated by Q12 in #118; Range resume still open); Pack 4's KV-prefix layout governs the chatbot's repeat turns; Pack 9's budgets are the engine's acceptance numbers; Pack 6's json_schema/GBNF is the fix for structured outputs.
+
+Corrections: 3B is not the mobile sweet spot on the 4 GB Moto G (book's own formula: ~2.2 GB loaded; realistic picks 0.8–1.7B); Ollama port is 11450, not 11434; Dimensity 6300 has 2 performance cores (n_threads = 2); nomic-embed-text is 768d, not 384d; Pack 5's <1.2 GB RSS budget reads as a 1–1.7B budget; model names are one generation behind (qwen2.5-era).
+
+docs/ is gitignored (.gitignore:194); files force-added.

@@ -1,0 +1,7 @@
+Adds the Offline Backup, Restore, Encrypted Portability & Schema Migration Complete 10-Pack Masterbook (12 pp, Dec 2026) to `docs/handbooks/`, with a README entry recording its fit and corrections for this repo.
+
+Fit: the repo has `exportDatabaseBackup` (`lib/database/recovery_database.dart:1345`, VACUUM INTO snapshot at :1351) but NO restore — open item x-m16 — and the backup-rules finding PB-m1. This book is the lens for that work: Pack 5's atomic staged restore (unpack+verify → quiesce → rollback copy → swap → reopen+migrate → commit), Pack 1's manifest.json with per-file SHA-256, Pack 3's passphrase .sbk (Argon2id + chunked AES-256-GCM), Pack 9's 6-gate golden/fuzz restore CI. Pack 6's Room Migration language and Pack 9's "zero emulator needed" JVM suite both need translation — Recovery's DB is Drift/SQLite, not Room.
+
+Corrections: the book's size numbers are template values, not Glenn's repos (Pack 7/8's "137 MB lexicons / 141 MB Whisper weights / 140 MB models" — LexiForge's lexicon is 0.19 MB, its GGUF models 491–2,105 MB; do not quote them). Pack 3 names no Argon2id implementation for Android (Bouncy Castle or libsodium-JNI, or PBKDF2 ≥ 600k as the zero-dependency floor). Pack 9's "zero emulator needed" does not cover SQLCipher apps as printed (relevant if #54's SQLCipher enforcement lands). The "1.1x / 2.2x" free-space figures and "3–5x faster" are rules of thumb, not measurements. The book's worked example names LexiForge — it is written for Glenn's repos, not generically.
+
+docs/ is gitignored (.gitignore:198); files force-added.
