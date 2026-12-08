@@ -6,6 +6,8 @@
 
 import 'package:flutter/foundation.dart';
 
+import 'habit_strength.dart';
+
 // Streak model per Grove's streak design (GPL, ideas-only, clean-room
 // reimplementation — no Grove code). Behaviour source is the clean-room spec
 // (specs/grove-streak-spec.md): consecutive active days, freeze/excused days,
@@ -106,6 +108,20 @@ class QuestStreak {
   /// in [QuestStreakMode.checkIn].
   final Map<String, QuestCheckIn> checkIns;
 
+  /// Habit-strength score in [0, 1] (see [habit_strength.dart]). Unlike the
+  /// streak length, which is derived from the day sets on every read, the
+  /// score is a stored value updated on events: each recorded active day
+  /// applies one observation, and each missed day between the last update
+  /// and the new event is swept as a missed-day (value 0) observation
+  /// first. Excused days are frozen and never decay the score. Use
+  /// [strengthAsOf] for the decayed view at a later date without mutating
+  /// the stored value.
+  final double strengthScore;
+
+  /// Calendar-date key of the last day the strength score was updated
+  /// (`null` when no strength observation has ever been recorded).
+  final String? strengthUpdatedOn;
+
   const QuestStreak({
     this.mode = QuestStreakMode.abstain,
     this.activeDays = const {},
@@ -114,6 +130,8 @@ class QuestStreak {
     this.freezeSyncedThrough,
     this.relapses = const [],
     this.checkIns = const {},
+    this.strengthScore = 0.0,
+    this.strengthUpdatedOn,
   });
 
   /// Local calendar-date key (`yyyy-MM-dd`) for [day].
@@ -210,6 +228,37 @@ class QuestStreak {
     return peak;
   }
 
+  /// Habit-strength score decayed forward to [day] without mutating the
+  /// stored value: every calendar day after [strengthUpdatedOn] up to and
+  /// including [day] counts as one missed-day (value 0) observation,
+  /// unless the day is active or excused. Returns the stored
+  /// [strengthScore] unchanged when there is no update history or when
+  /// [day] is not after the last update.
+  ///
+  /// The stored score only moves on events (see [recordActiveDay]); this
+  /// derived view is how the score is read on a day with no event yet —
+  /// the same derived-on-read shape as [currentStreak].
+  double strengthAsOf(DateTime day, {double frequency = 1.0}) {
+    final lastUpdate = _parseDateKey(strengthUpdatedOn);
+    if (lastUpdate == null) return strengthScore;
+    final target = _dateOnly(day);
+    if (!target.isAfter(lastUpdate)) return strengthScore;
+    var score = strengthScore;
+    var cursor = lastUpdate.add(const Duration(days: 1));
+    while (!cursor.isAfter(target)) {
+      final key = dateKey(cursor);
+      if (!activeDays.contains(key) && !excusedDays.contains(key)) {
+        score = updateHabitStrength(
+          previousScore: score,
+          checkmarkValue: 0,
+          frequency: frequency,
+        );
+      }
+      cursor = cursor.add(const Duration(days: 1));
+    }
+    return score;
+  }
+
   DateTime? _latestRelapseOnOrBefore(DateTime day) {
     DateTime? latest;
     for (final key in _relapseDates) {
@@ -224,7 +273,22 @@ class QuestStreak {
   /// Records [day] as an active day (a completed quest / check-in).
   /// Idempotent per day. Clears [isFrozen] once the user is active again
   /// after the frozen span.
-  QuestStreak recordActiveDay(DateTime day) {
+  ///
+  /// Also advances the habit-strength score ([strengthScore]) when the day
+  /// is newly active: missed days between the last strength update and
+  /// [day] are swept as missed-day (value 0) observations first (excused
+  /// days are frozen and skipped), then [day] itself is applied with
+  /// [strengthValue] (1 for a completed check-in, a partial value in
+  /// (0, 1) for a partial completion). Re-recording an already-active day
+  /// is a no-op for the score, and a backdated day (before
+  /// [strengthUpdatedOn]) leaves the stored score alone — the day was
+  /// already swept as missed when the later update ran, and the stored
+  /// value cannot rewind history.
+  QuestStreak recordActiveDay(
+    DateTime day, {
+    double strengthValue = 1.0,
+    double frequency = 1.0,
+  }) {
     final key = dateKey(day);
     final nextActive = Set<String>.from(activeDays)..add(key);
     // The freeze is over once the user is active on or after the latest
@@ -239,19 +303,65 @@ class QuestStreak {
             _dateOnly(day).isBefore(latestExcused)
         ? isFrozen
         : false;
-    return copyWith(activeDays: nextActive, isFrozen: frozen);
+    var nextStrength = strengthScore;
+    var nextStrengthUpdatedOn = strengthUpdatedOn;
+    if (!activeDays.contains(key)) {
+      final dayOnly = _dateOnly(day);
+      final lastUpdate = _parseDateKey(strengthUpdatedOn);
+      if (lastUpdate == null || !dayOnly.isBefore(lastUpdate)) {
+        var score = strengthScore;
+        if (lastUpdate != null) {
+          var cursor = lastUpdate.add(const Duration(days: 1));
+          while (cursor.isBefore(dayOnly)) {
+            final missedKey = dateKey(cursor);
+            if (!activeDays.contains(missedKey) &&
+                !excusedDays.contains(missedKey)) {
+              score = updateHabitStrength(
+                previousScore: score,
+                checkmarkValue: 0,
+                frequency: frequency,
+              );
+            }
+            cursor = cursor.add(const Duration(days: 1));
+          }
+        }
+        nextStrength = updateHabitStrength(
+          previousScore: score,
+          checkmarkValue: strengthValue,
+          frequency: frequency,
+        );
+        nextStrengthUpdatedOn = key;
+      }
+    }
+    return copyWith(
+      activeDays: nextActive,
+      isFrozen: frozen,
+      strengthScore: nextStrength,
+      strengthUpdatedOn: nextStrengthUpdatedOn,
+    );
   }
 
   /// Records a check-in for [day] (check-in mode): the day becomes active
   /// and gains a timestamp plus an optional note. A later call with a note
   /// updates the note; a call without a note keeps the existing one.
+  ///
+  /// [value] is the check-in's strength value (1 for a completed
+  /// check-in, partial in (0, 1) for a partial completion); it is applied
+  /// to the habit-strength score by [recordActiveDay] only when the day
+  /// is newly active.
   QuestStreak recordCheckIn(
     DateTime day, {
     DateTime? at,
     String? note,
+    double value = 1.0,
+    double frequency = 1.0,
   }) {
     final key = dateKey(day);
-    final next = recordActiveDay(day);
+    final next = recordActiveDay(
+      day,
+      strengthValue: value,
+      frequency: frequency,
+    );
     final nextCheckIns = Map<String, QuestCheckIn>.from(next.checkIns);
     final existing = nextCheckIns[key];
     nextCheckIns[key] = QuestCheckIn(
@@ -318,6 +428,10 @@ class QuestStreak {
   /// current streak restarts from 0 — later active days count only from
   /// the day after the relapse. Active/excused history is kept; only the
   /// run is broken.
+  ///
+  /// The habit-strength score is deliberately left alone by a relapse: a
+  /// relapse is neither a check-in nor a missed day, and the score decays
+  /// through the missed days that follow it like any other gap.
   QuestStreak logRelapse({DateTime? at, required String reason}) {
     final when = at ?? DateTime.now().toUtc();
     final event = QuestRelapseEvent(
@@ -339,6 +453,8 @@ class QuestStreak {
     String? freezeSyncedThrough,
     List<QuestRelapseEvent>? relapses,
     Map<String, QuestCheckIn>? checkIns,
+    double? strengthScore,
+    String? strengthUpdatedOn,
   }) {
     return QuestStreak(
       mode: mode ?? this.mode,
@@ -348,6 +464,8 @@ class QuestStreak {
       freezeSyncedThrough: freezeSyncedThrough ?? this.freezeSyncedThrough,
       relapses: relapses ?? this.relapses,
       checkIns: checkIns ?? this.checkIns,
+      strengthScore: strengthScore ?? this.strengthScore,
+      strengthUpdatedOn: strengthUpdatedOn ?? this.strengthUpdatedOn,
     );
   }
 
@@ -361,6 +479,8 @@ class QuestStreak {
         'checkIns': {
           for (final e in checkIns.entries) e.key: e.value.toJson(),
         },
+        'strengthScore': strengthScore,
+        'strengthUpdatedOn': strengthUpdatedOn,
       };
 
   /// Tolerant read: unknown or missing fields fall back to defaults so a
@@ -428,6 +548,13 @@ class QuestStreak {
       freezeSyncedThrough: json['freezeSyncedThrough'] as String?,
       relapses: relapses,
       checkIns: checkIns,
+      // Stored before this change? Defaults to an unscored streak.
+      strengthScore:
+          ((json['strengthScore'] as num?)?.toDouble() ?? 0.0).clamp(0.0, 1.0),
+      strengthUpdatedOn: _parseDateKey(json['strengthUpdatedOn'] as String?) !=
+              null
+          ? json['strengthUpdatedOn'] as String
+          : null,
     );
   }
 }
