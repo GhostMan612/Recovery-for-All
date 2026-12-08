@@ -303,8 +303,8 @@ class SharedGgufStoreService {
     try {
       final grants = await _invoke('listPersistedGrants');
       if (grants is! List) return false;
-      final prefs = await SharedPreferences.getInstance();
-      final storedDocId = prefs.getString(keyFolderDocId);
+      final prefs = SharedPreferencesAsync();
+      final storedDocId = await prefs.getString(keyFolderDocId);
       for (final raw in grants) {
         if (raw is! Map) continue;
         if (raw['read'] != true || raw['write'] != true) continue;
@@ -392,11 +392,11 @@ class SharedGgufStoreService {
   }
 
   Future<SharedFolderInfo> _ensureStoreFolder(String treeUri) async {
-    final prefs = await SharedPreferences.getInstance();
+    final prefs = SharedPreferencesAsync();
     // D10: resolve by the stored document ID when one exists; the
     // channel falls back to the name lookup + adopt when the ID no
     // longer resolves, and returns the fresh ID to store.
-    final folderDocId = prefs.getString(keyFolderDocId);
+    final folderDocId = await prefs.getString(keyFolderDocId);
     final result = await _invoke('ensureStoreFolder', {
       'treeUri': treeUri,
       if (folderDocId != null && folderDocId.isNotEmpty)
