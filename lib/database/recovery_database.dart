@@ -1430,7 +1430,9 @@ LazyDatabase _openEncryptedConnection() {
   return LazyDatabase(() async {
     final dbFolder = await getApplicationDocumentsDirectory().timeout(const Duration(seconds: 4));
     final file = File(p.join(dbFolder.path, 'recovery_companion_secure.db'));
-    return openEncryptedDatabaseConnection(file: file);
+    // Fail closed on every platform: without this, a non-SQLCipher build on
+    // iOS/macOS/Windows/Linux silently ignores PRAGMA key and runs plaintext.
+    return openEncryptedDatabaseConnection(file: file, enforceSqlCipher: true);
   });
 }
 
