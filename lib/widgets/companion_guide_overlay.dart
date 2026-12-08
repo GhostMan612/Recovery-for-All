@@ -235,7 +235,7 @@ class CompanionGuideOverlayState extends State<CompanionGuideOverlay>
     // P4 (x-m5): notifier write only — no setState, so the drag repaints
     // just the bubble's Positioned instead of the whole overlay.
     final next = _overlayPositionN.value + details.delta;
-    final size = MediaQuery.of(context).size;
+    final size = MediaQuery.sizeOf(context);
     _overlayPositionN.value = Offset(
       next.dx.clamp(0, size.width - 100),
       next.dy.clamp(0, size.height - 200),
