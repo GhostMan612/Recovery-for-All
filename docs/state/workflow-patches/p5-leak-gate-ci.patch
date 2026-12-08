@@ -1,0 +1,62 @@
+diff --git a/.github/workflows/cmake-multi-platform.yml b/.github/workflows/cmake-multi-platform.yml
+index acdac47..81851ff 100644
+--- a/.github/workflows/cmake-multi-platform.yml
++++ b/.github/workflows/cmake-multi-platform.yml
+@@ -106,5 +106,57 @@ jobs:
+       - name: Build debug APK (portable Atlas resolution)
+         run: flutter build apk --debug --no-pub
+ 
++  leak-gate:
++    name: Leak scan (committed-diff secret gate)
++    runs-on: ubuntu-latest
++    timeout-minutes: 10
++    permissions:
++      contents: read
++    steps:
++      - name: Checkout with full history
++        uses: actions/checkout@v4
++        with:
++          fetch-depth: 0
++          persist-credentials: false
++      - name: Scan committed additions for secrets
++        # IndiOSINT gate shape (android.yml): base from the PR base SHA or
++        # the push's before-SHA, HEAD^ fallback. The scanner fails closed
++        # (exit 1 on a hit, exit 2 if it cannot run).
++        # DEPENDS ON tools/leak_scan.py (P5 tool half, separate builder) —
++        # do not apply this patch until that file is on the branch.
++        env:
++          PR_BASE: ${{ github.event.pull_request.base.sha }}
++          PUSH_BASE: ${{ github.event.before }}
++        shell: bash
++        run: |
++          set -euo pipefail
++          base="${PR_BASE:-$PUSH_BASE}"
++          if [[ -z "$base" || "$base" =~ ^0+$ ]]; then
++            base="$(git rev-parse HEAD^)"
++          fi
++          python3 tools/leak_scan.py --base "$base" --no-untracked
++      - name: Prove the gate can fail (seeded fake secret)
++        # Self-test: a synthetic credential must trip the scanner (exit 1).
++        # Anything else (0 = missed it, 2 = scanner broken) fails the job.
++        # The printf line below carries `leak-scan: allow` so the gate does
++        # not fail on this PR's own diff; the seeded FILE has no marker and
++        # must be flagged. That is the scanner's designed synthetic-example
++        # mechanism — never use the marker on a real secret.
++        shell: bash
++        run: |
++          set -euo pipefail
++          printf '%s\n' 'api_key = "sk-fake-seeded-secret-for-ci-self-test-0123456789"' > leak-gate-selftest.txt  # leak-scan: allow
++          git add leak-gate-selftest.txt
++          set +e
++          python3 tools/leak_scan.py --worktree --no-untracked
++          scan_rc=$?
++          set -e
++          git reset -q -- leak-gate-selftest.txt
++          rm -f leak-gate-selftest.txt
++          if [ "$scan_rc" -ne 1 ]; then
++            echo "leak-gate self-test FAILED: expected scanner exit 1 (hit), got $scan_rc"
++            exit 1
++          fi
++
+ # This CI does not build a signed release, deploy Firestore rules, or prove
+ # on-device behavior. It may expose pre-existing Linux/dependency failures.

@@ -1,0 +1,13 @@
+diff --git a/.github/workflows/cmake-multi-platform.yml b/.github/workflows/cmake-multi-platform.yml
+index 8a06ec1..0ed8c3a 100644
+--- a/.github/workflows/cmake-multi-platform.yml
++++ b/.github/workflows/cmake-multi-platform.yml
+@@ -175,4 +175,6 @@
+           jarsigner -verify -certs "$AAB" | grep -q "CN=CI Ephemeral"
+
+-# This CI does not build a signed release, deploy Firestore rules, or prove
+-# on-device behavior. It may expose pre-existing Linux/dependency failures.
++# This CI builds a release appbundle only as a compile-proof (release-build
++# job: ephemeral keystore, artifact discarded, never uploaded). It does not
++# deploy Firestore rules or prove on-device behavior. It may expose
++# pre-existing Linux/dependency failures.

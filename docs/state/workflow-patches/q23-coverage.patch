@@ -1,0 +1,9 @@
+diff --git a/.github/workflows/cmake-multi-platform.yml b/.github/workflows/cmake-multi-platform.yml
+index acdac47..c56cccb 100644
+--- a/.github/workflows/cmake-multi-platform.yml
++++ b/.github/workflows/cmake-multi-platform.yml
+@@ -57,3 +57,3 @@
+       - name: Run tests
+-        run: flutter test --no-pub
++        run: flutter test --no-pub --coverage
+       - name: Report test result

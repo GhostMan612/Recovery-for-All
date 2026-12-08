@@ -1,0 +1,85 @@
+diff --git a/.github/actions/setup-flutter/action.yml b/.github/actions/setup-flutter/action.yml
+new file mode 100644
+index 0000000..01cfaf0
+--- /dev/null
++++ b/.github/actions/setup-flutter/action.yml
+@@ -0,0 +1,29 @@
++# .github/actions/setup-flutter/action.yml — the setup triple shared by both
++# CI jobs (P11, A-m5): checkout, Java 21 (Temurin), Flutter 3.47.7 stable
++# with cache. Replaces the verbatim triples in cmake-multi-platform.yml.
++# Note: this composite has no `run:` steps, so there is no `shell:` to set —
++# `shell: bash` is required on every `run:` step in a composite action, and
++# composite metadata has no workflow-style `defaults:` block. If a `run:`
++# step is ever added here, give it `shell: bash` explicitly.
++name: Set up Flutter toolchain
++description: Checkout (no credential persistence), Java 21 Temurin, and Flutter 3.47.7 (stable, cached).
++runs:
++  using: composite
++  steps:
++    - name: Checkout
++      uses: actions/checkout@v4
++      with:
++        persist-credentials: false
++    - name: Set up Java 21
++      uses: actions/setup-java@v4
++      with:
++        distribution: 'temurin'
++        java-version: '21'
++    - name: Install Flutter (stable channel)
++      uses: subosito/flutter-action@v2
++      with:
++        channel: stable
++        # Last CI-green toolchain on 2026-10-14; Flutter 3.50 deprecates
++        # in-framework Material imports. Upgrade in a separate migration PR.
++        flutter-version: '3.47.7'
++        cache: true
+diff --git a/.github/workflows/cmake-multi-platform.yml b/.github/workflows/cmake-multi-platform.yml
+index acdac47..8b7f051 100644
+--- a/.github/workflows/cmake-multi-platform.yml
++++ b/.github/workflows/cmake-multi-platform.yml
+@@ -23,21 +23,8 @@ jobs:
+     runs-on: ubuntu-latest
+     timeout-minutes: 45
+     steps:
+-      - name: Checkout
+-        uses: actions/checkout@v4
+-      - name: Set up Java 21
+-        uses: actions/setup-java@v4
+-        with:
+-          distribution: 'temurin'
+-          java-version: '21'
+-      - name: Install Flutter (stable channel)
+-        uses: subosito/flutter-action@v2
+-        with:
+-          channel: stable
+-          # Last CI-green toolchain on 2026-10-14; Flutter 3.50 deprecates
+-          # in-framework Material imports. Upgrade in a separate migration PR.
+-          flutter-version: '3.47.7'
+-          cache: true
++      - name: Set up Flutter toolchain
++        uses: ./.github/actions/setup-flutter
+       - name: Show toolchain
+         run: |
+           flutter --version
+@@ -75,19 +62,8 @@ jobs:
+     runs-on: ubuntu-latest
+     timeout-minutes: 45
+     steps:
+-      - name: Checkout
+-        uses: actions/checkout@v4
+-      - name: Set up Java 21
+-        uses: actions/setup-java@v4
+-        with:
+-          distribution: 'temurin'
+-          java-version: '21'
+-      - name: Install Flutter (stable channel)
+-        uses: subosito/flutter-action@v2
+-        with:
+-          channel: stable
+-          flutter-version: '3.47.7'
+-          cache: true
++      - name: Set up Flutter toolchain
++        uses: ./.github/actions/setup-flutter
+       - name: Ensure Android SDK 36 components
+         run: |
+           SDK_ROOT="${ANDROID_HOME:-${ANDROID_SDK_ROOT:-/usr/local/lib/android/sdk}}"

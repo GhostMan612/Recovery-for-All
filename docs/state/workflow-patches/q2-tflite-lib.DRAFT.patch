@@ -1,0 +1,63 @@
+# DRAFT ONLY — DO NOT APPLY. Promote to
+# ~/workspace/recovery-prs/recon2-workflow-patches/q2-tflite-lib.patch
+# only after the local LiteRT build produces libtensorflowlite_c.so
+# exporting TfLiteInterpreterCreate AND the Q2 model-accuracy test
+# executes (not skips) and passes with the .so in the SDK blobs dir.
+# Hunk line numbers are against the post-P19b (pre-Q23) file, i.e. the
+# canonical-sequence state where Q2 applies (after P19b, before Q23).
+# Hunk 2 trailing context is ONLY `- name: Run tests` (no `run:` line),
+# so it applies whether or not Q23 has landed; the SQLCipher block
+# appears twice (flutter-quality + golden-tests) and the trailing
+# `Run tests` line is what disambiguates it.
+diff --git a/.github/workflows/cmake-multi-platform.yml b/.github/workflows/cmake-multi-platform.yml
+index acdac47..0000000 100644
+--- a/.github/workflows/cmake-multi-platform.yml
++++ b/.github/workflows/cmake-multi-platform.yml
+@@ -80,5 +80,5 @@
+   flutter-quality:
+     name: Flutter analyze, tests, invariant and overlay gates
+     runs-on: ubuntu-latest
+-    timeout-minutes: 45
++    timeout-minutes: 60
+     steps:
+@@ -100,6 +100,40 @@
+       - name: Install SQLCipher native libraries
+         run: |
+           set -euo pipefail
+           sudo apt-get update
+           sudo apt-get install -y libsqlcipher-dev sqlcipher
++      - name: Restore cached LiteRT C library (Q2)
++        id: litert-cache
++        uses: actions/cache@v4
++        with:
++          path: .ci/litert/libtensorflowlite_c-linux.so
++          key: litert-c-linux-ad4742406be13399039f58bb42c7d22afbaf997f
++      - name: Build LiteRT C library on cache miss (Q2)
++        if: steps.litert-cache.outputs.cache-hit != 'true'
++        run: |
++          set -euo pipefail
++          rm -rf .ci/litert-src .ci/litert-build
++          mkdir -p .ci/litert
++          git init -q .ci/litert-src
++          git -C .ci/litert-src remote add origin https://github.com/google-ai-edge/LiteRT.git
++          git -C .ci/litert-src fetch --depth 1 origin ad4742406be13399039f58bb42c7d22afbaf997f
++          git -C .ci/litert-src checkout -q ad4742406be13399039f58bb42c7d22afbaf997f
++          cmake -S .ci/litert-src/tflite/c -B .ci/litert-build -DCMAKE_BUILD_TYPE=Release
++          cmake --build .ci/litert-build -j "$(nproc)"
++          cp .ci/litert-build/libtensorflowlite_c.so .ci/litert/libtensorflowlite_c-linux.so
++      - name: Copy TFLite C library into Flutter engine blobs (Q2)
++        # tflite_flutter 0.12.1 opens <flutter_tester dir>/blobs/
++        # libtensorflowlite_c-linux.so on Linux; under `flutter test` the
++        # resolved executable is flutter_tester in <sdk>/bin/cache/
++        # artifacts/engine/linux-x64/. Without this file the Q2
++        # model-accuracy test skips (see test/intent_goldens_test.dart).
++        run: |
++          set -euo pipefail
++          test -s .ci/litert/libtensorflowlite_c-linux.so
++          nm -D .ci/litert/libtensorflowlite_c-linux.so | grep -q TfLiteInterpreterCreate
++          FLUTTER_SDK="$(dirname "$(dirname "$(readlink -f "$(command -v flutter)")")")"
++          BLOBS="$FLUTTER_SDK/bin/cache/artifacts/engine/linux-x64/blobs"
++          mkdir -p "$BLOBS"
++          cp .ci/litert/libtensorflowlite_c-linux.so "$BLOBS/libtensorflowlite_c-linux.so"
++          test -s "$BLOBS/libtensorflowlite_c-linux.so"
+       - name: Run tests
