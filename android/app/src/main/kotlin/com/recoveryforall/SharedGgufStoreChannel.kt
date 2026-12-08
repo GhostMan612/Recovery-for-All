@@ -416,7 +416,10 @@ class SharedGgufStoreChannel(private val activity: FragmentActivity) :
         if (!folderDocId.isNullOrEmpty()) {
             try {
                 val docUri =
-                    DocumentsContract.buildTreeDocumentUri(treeUri, folderDocId)
+                    DocumentsContract.buildDocumentUriUsingTree(
+                        treeUri,
+                        folderDocId,
+                    )
                 val byId = DocumentFile.fromSingleUri(activity, docUri)
                 if (byId != null && byId.exists() && byId.isDirectory) {
                     return byId
