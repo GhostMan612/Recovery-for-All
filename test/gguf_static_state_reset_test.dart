@@ -62,7 +62,15 @@ void main() {
       GgufInferenceService.debugReset();
       // No model exists for this id, so the load itself still fails —
       // the point is that it is no longer refused for being busy: the
-      // failure path is reached, not the busy early-return.
+      // failure path is reached, not the busy early-return. (The
+      // pre-fix version of this test only asserted the flag here and
+      // never called loadModel again, so "recovers" was unproven.)
+      expect(
+        await GgufInferenceService.loadModel('does-not-exist'),
+        isFalse,
+        reason: 'after debugReset the load runs and fails on the '
+            'missing model instead of the busy early-return',
+      );
       expect(GgufInferenceService.isBusyForTesting, isFalse);
     });
   });
