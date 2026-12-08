@@ -450,6 +450,160 @@ void main() {
       expect(reparsed.models.first.file, 'q.gguf');
       expect(reparsed.models.first.sha256, 'e' * 64);
     });
+
+    test('D13 leases parse; missing/corrupt leases yield no guard', () {
+      final withLeases = SharedGgufIndex.parse(jsonEncode({
+        'version': 1,
+        'models': [],
+        'leases': [
+          {
+            'package': 'com.huntingdog',
+            'file': 'a.gguf',
+            'last_open': '2026-12-06T12:00:00Z',
+            'future_field': 'ignored',
+          },
+          // Unusable entries are skipped, not fatal.
+          {
+            'package': '',
+            'file': 'b.gguf',
+            'last_open': '2026-12-06T12:00:00Z',
+          },
+          {
+            'package': 'com.x',
+            'file': '../escape.gguf',
+            'last_open': '2026-12-06T12:00:00Z',
+          },
+          {
+            'package': 'com.x',
+            'file': 'c.gguf',
+            'last_open': 'not-a-date',
+          },
+        ],
+      }));
+      expect(withLeases.leases, hasLength(1));
+      expect(withLeases.leases.first.package, 'com.huntingdog');
+      expect(withLeases.leases.first.file, 'a.gguf');
+      expect(
+        SharedGgufIndex.parse('{"version":1,"models":[]}').leases,
+        isEmpty,
+      );
+      expect(
+        SharedGgufIndex.parse(
+          '{"version":1,"models":[],"leases":"not-an-array"}',
+        ).leases,
+        isEmpty,
+      );
+      expect(
+        SharedGgufIndex.parse(
+          '{"version":1,"models":[],"leases":[42]}',
+        ).leases,
+        isEmpty,
+      );
+    });
+
+    test('D13 withLease keeps one lease per (package, file)', () {
+      // Not const: DateTime.utc is not a const constructor.
+      final base = SharedGgufIndex(
+        models: [],
+        leases: [
+          SharedModelLease(
+            package: 'com.a',
+            file: 'a.gguf',
+            lastOpen: DateTime.utc(2026, 12, 1),
+          ),
+          SharedModelLease(
+            package: 'com.b',
+            file: 'a.gguf',
+            lastOpen: DateTime.utc(2026, 12, 1),
+          ),
+        ],
+      );
+      final refreshed = base.withLease(
+        SharedModelLease(
+          package: 'com.a',
+          file: 'a.gguf',
+          lastOpen: DateTime.utc(2026, 12, 6),
+        ),
+        updatedBy: 'com.recoveryforall',
+      );
+      expect(refreshed.leases, hasLength(2));
+      expect(
+        refreshed
+            .leasesForFile('a.gguf')
+            .firstWhere((l) => l.package == 'com.a')
+            .lastOpen,
+        DateTime.utc(2026, 12, 6),
+      );
+      final dropped = refreshed.withoutLeasesForFile(
+        'a.gguf',
+        updatedBy: 'com.recoveryforall',
+      );
+      expect(dropped.leases, isEmpty);
+      final noFile = refreshed.withoutFile(
+        'a.gguf',
+        updatedBy: 'com.recoveryforall',
+      );
+      expect(noFile.models, isEmpty);
+    });
+
+    test('D13 merge unions leases, later last_open wins', () {
+      // Not const: DateTime.utc is not a const constructor.
+      final base = SharedGgufIndex(
+        models: [],
+        leases: [
+          SharedModelLease(
+            package: 'com.a',
+            file: 'a.gguf',
+            lastOpen: DateTime.utc(2026, 12, 6),
+          ),
+        ],
+      );
+      final other = SharedGgufIndex(
+        models: [],
+        leases: [
+          SharedModelLease(
+            package: 'com.a',
+            file: 'a.gguf',
+            lastOpen: DateTime.utc(2026, 12, 1),
+          ),
+          SharedModelLease(
+            package: 'com.b',
+            file: 'a.gguf',
+            lastOpen: DateTime.utc(2026, 12, 2),
+          ),
+        ],
+      );
+      final merged = base.merge(other, updatedBy: 'com.recoveryforall');
+      expect(merged.leases, hasLength(2));
+      expect(
+        merged
+            .leasesForFile('a.gguf')
+            .firstWhere((l) => l.package == 'com.a')
+            .lastOpen,
+        DateTime.utc(2026, 12, 6),
+      );
+    });
+
+    test('D13 leases serialize round-trip; empty leases omitted', () {
+      // Not const: DateTime.utc is not a const constructor.
+      final index = SharedGgufIndex(
+        models: [],
+        leases: [
+          SharedModelLease(
+            package: 'com.a',
+            file: 'a.gguf',
+            lastOpen: DateTime.utc(2026, 12, 6, 12),
+          ),
+        ],
+      );
+      final reparsed = SharedGgufIndex.parse(index.toJsonString());
+      expect(reparsed.leases, hasLength(1));
+      expect(reparsed.leases.first.file, 'a.gguf');
+      expect(
+        const SharedGgufIndex(models: []).toJsonString(),
+        isNot(contains('leases')),
+      );
+    });
   });
 
   group('scan wiring (mocked SAF channel)', () {
@@ -468,6 +622,10 @@ void main() {
         [800, 1000000],
       ],
     );
+    // The catalog size for qwen35_08b (530 * 1024 * 1024): the mock
+    // folder must agree with the catalog exactly, or the D14
+    // missing-model scan counts qwen as wrong-size.
+    const qwenSizeBytes = 530 * 1024 * 1024;
     final qwenIndexJson = jsonEncode({
       'version': 1,
       'updated_at': '2026-12-06T12:00:00Z',
@@ -479,13 +637,28 @@ void main() {
           'sha256': qwenSha,
           'params_b': 0.8,
           'quant': 'Q4_K_M',
-          'bytes': 530000000,
+          'bytes': qwenSizeBytes,
           'verified_at': '2026-12-06T12:00:00Z',
         },
       ],
     });
 
     final methodCalls = <String>[];
+
+    // Per-test knobs for the D9–D13 paths. Each test resets them in
+    // setUp; a test that needs different channel behaviour sets its knob
+    // before acting.
+    var servedIndexJson = qwenIndexJson;
+    var servedGrants = <Map<String, Object>>[];
+    Map<String, Object>? servedResolveFolder;
+    var grantCheckResult = true;
+    var servedFolderDocId = 'primary:Documents/.Sovereign_GGUFs';
+    // D14 knobs: the folder listing (qwen present-and-correct by
+    // default) and the free-space reading (10 GB by default).
+    var servedFiles = <Map<String, Object>>[];
+    var servedFreeSpaceBytes = 10 * 1024 * 1024 * 1024;
+    final writtenIndexContents = <String>[];
+    final ensureFolderArgs = <Map<Object?, Object?>>[];
 
     setUp(() {
       SharedPreferences.setMockInitialValues({
@@ -494,51 +667,79 @@ void main() {
       });
       SharedGgufStoreService().resetForTest();
       methodCalls.clear();
+      writtenIndexContents.clear();
+      ensureFolderArgs.clear();
+      servedIndexJson = qwenIndexJson;
+      servedGrants = [];
+      servedResolveFolder = null;
+      grantCheckResult = true;
+      servedFolderDocId = 'primary:Documents/.Sovereign_GGUFs';
+      servedFiles = [
+        {
+          'name': 'Qwen3.5-0.8B-Q4_K_M.gguf',
+          'uri': qwenUri,
+          'sizeBytes': qwenSizeBytes,
+          // A real mtime: the scan must carry it onto SharedModelInfo
+          // (the chatbot fingerprint keys off it for shared-only
+          // models). `broken.gguf` below keeps 0, which the channel
+          // sends when the provider reports no mtime.
+          'lastModified': 1780000000000,
+        },
+        {
+          'name': 'broken.gguf',
+          'uri': brokenUri,
+          'sizeBytes': 100,
+          'lastModified': 0,
+        },
+        {
+          'name': 'models.json',
+          'uri': '$folderUri/models.json',
+          'sizeBytes': 10,
+          'lastModified': 0,
+        },
+      ];
+      servedFreeSpaceBytes = 10 * 1024 * 1024 * 1024;
       TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger
           .setMockMethodCallHandler(channel, (call) async {
         methodCalls.add(call.method);
         switch (call.method) {
+          case 'checkGrant':
+            return grantCheckResult;
           case 'ensureStoreFolder':
+            ensureFolderArgs.add(
+              Map<Object?, Object?>.from(call.arguments as Map),
+            );
             return {
               'treeUri': treeUri,
               'folderUri': folderUri,
               'parentName': 'Documents',
+              'folderDocId': servedFolderDocId,
             };
+          case 'resolveStoreFolder':
+            return servedResolveFolder;
+          case 'listPersistedGrants':
+            return servedGrants;
+          case 'freeSpaceBytes':
+            return servedFreeSpaceBytes;
           case 'listStoreFiles':
-            return [
-              {
-                'name': 'Qwen3.5-0.8B-Q4_K_M.gguf',
-                'uri': qwenUri,
-                'sizeBytes': 530000000,
-                // A real mtime: the scan must carry it onto SharedModelInfo
-                // (the chatbot fingerprint keys off it for shared-only
-                // models). `broken.gguf` below keeps 0, which the channel
-                // sends when the provider reports no mtime.
-                'lastModified': 1780000000000,
-              },
-              {
-                'name': 'broken.gguf',
-                'uri': brokenUri,
-                'sizeBytes': 100,
-                'lastModified': 0,
-              },
-              {
-                'name': 'models.json',
-                'uri': '$folderUri/models.json',
-                'sizeBytes': 10,
-                'lastModified': 0,
-              },
-            ];
+            return servedFiles;
           case 'readHeaderBytes':
             final uri = (call.arguments as Map)['uri'] as String;
             if (uri == qwenUri) return qwenHeader;
             return Uint8List.fromList([0x58, 0x58, 0x58, 0x58]);
           case 'readTextFile':
-            return qwenIndexJson;
+            return servedIndexJson;
           case 'sha256File':
             return qwenSha;
           case 'writeTextFile':
+            writtenIndexContents.add(
+              (call.arguments as Map)['content'] as String,
+            );
             return '$folderUri/models.json';
+          case 'openModelFd':
+            return {'handle': 'h1', 'path': '/proc/self/fd/42'};
+          case 'deleteStoreFile':
+            return true;
           default:
             return null;
         }
@@ -604,6 +805,440 @@ void main() {
         DateTime.fromMillisecondsSinceEpoch(1780000000000, isUtc: true),
       );
       expect(await store.sharedModelModified('no_such_model'), isNull);
+    });
+
+    test('D11 stored grant still honored: no recovery needed', () async {
+      expect(await SharedGgufStoreService().hasGrant(), isTrue);
+      expect(methodCalls, isNot(contains('listPersistedGrants')));
+    });
+
+    test(
+        'D11 grant-recovery: stored URI gone but persisted grant lists the folder',
+        () async {
+      final prefs = await SharedPreferences.getInstance();
+      await prefs.remove(SharedGgufStoreService.keyTreeUri);
+      servedGrants = [
+        {'uri': treeUri, 'read': true, 'write': true},
+      ];
+      servedResolveFolder = {
+        'treeUri': treeUri,
+        'folderUri': folderUri,
+        'parentName': 'Documents',
+        'folderDocId': 'primary:Documents/.Sovereign_GGUFs',
+      };
+      final store = SharedGgufStoreService();
+      expect(await store.hasGrant(), isTrue);
+      expect(methodCalls, contains('listPersistedGrants'));
+      expect(methodCalls, contains('resolveStoreFolder'));
+      // Recovered: the tree URI is re-stored and setup is true again.
+      expect(await store.isSetup(), isTrue);
+      expect(
+        prefs.getString(SharedGgufStoreService.keyTreeUri),
+        treeUri,
+      );
+      expect(
+        prefs.getString(SharedGgufStoreService.keyFolderDocId),
+        'primary:Documents/.Sovereign_GGUFs',
+      );
+    });
+
+    test('D11 no persisted grant: re-prompt path (grant lost)', () async {
+      final prefs = await SharedPreferences.getInstance();
+      await prefs.remove(SharedGgufStoreService.keyTreeUri);
+      grantCheckResult = false;
+      servedGrants = [];
+      final store = SharedGgufStoreService();
+      expect(await store.hasGrant(), isFalse);
+      expect(await store.isGrantLost(), isTrue);
+    });
+
+    test('D11 recovery ignores a persisted grant with no shared folder',
+        () async {
+      final prefs = await SharedPreferences.getInstance();
+      await prefs.remove(SharedGgufStoreService.keyTreeUri);
+      servedGrants = [
+        {'uri': treeUri, 'read': true, 'write': true},
+      ];
+      // resolveStoreFolder returns null: the tree holds no store folder.
+      servedResolveFolder = null;
+      final store = SharedGgufStoreService();
+      expect(await store.hasGrant(), isFalse);
+      expect(prefs.getString(SharedGgufStoreService.keyTreeUri), isNull);
+    });
+
+    test('D10 folder resolves by stored document ID; fresh ID adopted',
+        () async {
+      final prefs = await SharedPreferences.getInstance();
+      await prefs.setString(
+        SharedGgufStoreService.keyFolderDocId,
+        'primary:Documents/.Sovereign_GGUFs',
+      );
+      final store = SharedGgufStoreService();
+      final folder = await store.getFolderInfo();
+      expect(folder.folderUri, folderUri);
+      expect(ensureFolderArgs, hasLength(1));
+      expect(
+        ensureFolderArgs.first['folderDocId'],
+        'primary:Documents/.Sovereign_GGUFs',
+      );
+      expect(
+        prefs.getString(SharedGgufStoreService.keyFolderDocId),
+        'primary:Documents/.Sovereign_GGUFs',
+      );
+    });
+
+    test('D10 stale ID: channel adopts by name, fresh ID stored', () async {
+      final prefs = await SharedPreferences.getInstance();
+      await prefs.setString(
+        SharedGgufStoreService.keyFolderDocId,
+        'primary:Documents/.Sovereign_GGUFs-OLD',
+      );
+      servedFolderDocId = 'primary:Documents/.Sovereign_GGUFs';
+      final store = SharedGgufStoreService();
+      await store.getFolderInfo();
+      expect(
+        ensureFolderArgs.first['folderDocId'],
+        'primary:Documents/.Sovereign_GGUFs-OLD',
+      );
+      expect(
+        prefs.getString(SharedGgufStoreService.keyFolderDocId),
+        'primary:Documents/.Sovereign_GGUFs',
+      );
+    });
+
+    test(
+        'D12 rebuildIndexFromScan preserves verified entries, drops stale ones',
+        () async {
+      servedIndexJson = jsonEncode({
+        'version': 1,
+        'updated_at': '2026-12-06T12:00:00Z',
+        'updated_by': 'com.huntingdog',
+        'models': [
+          {
+            'file': 'Qwen3.5-0.8B-Q4_K_M.gguf',
+            'name': 'Qwen3.5 0.8B',
+            'sha256': qwenSha,
+            'params_b': 0.8,
+            'quant': 'Q4_K_M',
+            'bytes': qwenSizeBytes,
+            'added_by': 'com.huntingdog',
+            'verified_at': '2026-12-06T12:00:00Z',
+          },
+          {
+            'file': 'gone.gguf',
+            'sha256': 'f' * 64,
+            'verified_at': '2026-12-06T12:00:00Z',
+          },
+        ],
+        'leases': [
+          {
+            'package': 'com.huntingdog',
+            'file': 'Qwen3.5-0.8B-Q4_K_M.gguf',
+            'last_open': '2026-12-06T12:00:00Z',
+          },
+        ],
+      });
+      final store = SharedGgufStoreService();
+      final rebuilt = await store.rebuildIndexFromScan();
+      expect(rebuilt.models, hasLength(1));
+      expect(rebuilt.models.first.file, 'Qwen3.5-0.8B-Q4_K_M.gguf');
+      // Preserved verbatim: same writer, not rewritten as this app.
+      expect(rebuilt.models.first.addedBy, 'com.huntingdog');
+      // The sibling lease on the surviving file carries over.
+      expect(rebuilt.leases, hasLength(1));
+      expect(rebuilt.leases.first.package, 'com.huntingdog');
+      expect(writtenIndexContents, hasLength(1));
+      final written = SharedGgufIndex.parse(writtenIndexContents.last);
+      expect(written.entryForFile('gone.gguf'), isNull);
+      expect(
+        written.entryForFile('Qwen3.5-0.8B-Q4_K_M.gguf'),
+        isNotNull,
+      );
+    });
+
+    test('D13 lease written on open; one lease per (package, file)',
+        () async {
+      const oldOpen = '2026-12-01T00:00:00Z';
+      servedIndexJson = jsonEncode({
+        'version': 1,
+        'models': [
+          {
+            'file': 'Qwen3.5-0.8B-Q4_K_M.gguf',
+            'name': 'Qwen3.5 0.8B',
+            'sha256': qwenSha,
+            'params_b': 0.8,
+            'quant': 'Q4_K_M',
+            'bytes': qwenSizeBytes,
+            'verified_at': '2026-12-06T12:00:00Z',
+          },
+        ],
+        'leases': [
+          {
+            'package': 'com.recoveryforall',
+            'file': 'Qwen3.5-0.8B-Q4_K_M.gguf',
+            'last_open': oldOpen,
+          },
+          {
+            'package': 'com.huntingdog',
+            'file': 'Qwen3.5-0.8B-Q4_K_M.gguf',
+            'last_open': oldOpen,
+          },
+        ],
+      });
+      final store = SharedGgufStoreService();
+      final handle = await store.resolveSharedFd('qwen35_08b');
+      expect(handle, isNotNull);
+      expect(handle!.fdPath, '/proc/self/fd/42');
+      expect(writtenIndexContents, hasLength(1));
+      final written = SharedGgufIndex.parse(writtenIndexContents.last);
+      final ours = written.leases
+          .where((l) => l.package == 'com.recoveryforall')
+          .toList();
+      expect(ours, hasLength(1));
+      expect(ours.first.file, 'Qwen3.5-0.8B-Q4_K_M.gguf');
+      expect(
+        ours.first.lastOpen.isAfter(DateTime.utc(2026, 12, 1)),
+        isTrue,
+      );
+      // The sibling app's lease survives the refresh.
+      expect(
+        written.leases.where((l) => l.package == 'com.huntingdog'),
+        hasLength(1),
+      );
+    });
+
+    test('D13 live lease blocks deletion and names the leasing package',
+        () async {
+      final liveOpen = DateTime.now().toUtc().toIso8601String();
+      servedIndexJson = jsonEncode({
+        'version': 1,
+        'models': [
+          {
+            'file': 'Qwen3.5-0.8B-Q4_K_M.gguf',
+            'sha256': qwenSha,
+            'verified_at': '2026-12-06T12:00:00Z',
+          },
+        ],
+        'leases': [
+          {
+            'package': 'com.huntingdog',
+            'file': 'Qwen3.5-0.8B-Q4_K_M.gguf',
+            'last_open': liveOpen,
+          },
+        ],
+      });
+      final store = SharedGgufStoreService();
+      final attempt =
+          await store.deleteSharedModel('Qwen3.5-0.8B-Q4_K_M.gguf');
+      expect(attempt.result, SharedDeleteResult.blockedByLease);
+      expect(attempt.leasingPackage, 'com.huntingdog');
+      expect(methodCalls, isNot(contains('deleteStoreFile')));
+    });
+
+    test('D13 30-day-stale lease does not block and is removed on delete',
+        () async {
+      final staleOpen = DateTime.now()
+          .toUtc()
+          .subtract(const Duration(days: 31))
+          .toIso8601String();
+      servedIndexJson = jsonEncode({
+        'version': 1,
+        'models': [
+          {
+            'file': 'Qwen3.5-0.8B-Q4_K_M.gguf',
+            'sha256': qwenSha,
+            'verified_at': '2026-12-06T12:00:00Z',
+          },
+        ],
+        'leases': [
+          {
+            'package': 'com.huntingdog',
+            'file': 'Qwen3.5-0.8B-Q4_K_M.gguf',
+            'last_open': staleOpen,
+          },
+        ],
+      });
+      final store = SharedGgufStoreService();
+      final guard = await store
+          .checkDeleteSharedModel('Qwen3.5-0.8B-Q4_K_M.gguf');
+      expect(guard.blockedByLease, isFalse);
+      expect(guard.leasingPackage, isNull);
+      // Still the only copy, so confirmation is required.
+      expect(guard.onlyCopy, isTrue);
+      final attempt = await store.deleteSharedModel(
+        'Qwen3.5-0.8B-Q4_K_M.gguf',
+        userConfirmed: true,
+      );
+      expect(attempt.result, SharedDeleteResult.deleted);
+      expect(methodCalls, contains('deleteStoreFile'));
+      final written = SharedGgufIndex.parse(writtenIndexContents.last);
+      expect(
+        written.leasesForFile('Qwen3.5-0.8B-Q4_K_M.gguf'),
+        isEmpty,
+      );
+      expect(written.entryForFile('Qwen3.5-0.8B-Q4_K_M.gguf'), isNull);
+    });
+
+    test('D13 only-copy file requires confirmation naming the file',
+        () async {
+      final store = SharedGgufStoreService();
+      final attempt =
+          await store.deleteSharedModel('Qwen3.5-0.8B-Q4_K_M.gguf');
+      expect(attempt.result, SharedDeleteResult.needsConfirmation);
+      expect(methodCalls, isNot(contains('deleteStoreFile')));
+      final confirmed = await store.deleteSharedModel(
+        'Qwen3.5-0.8B-Q4_K_M.gguf',
+        userConfirmed: true,
+      );
+      expect(confirmed.result, SharedDeleteResult.deleted);
+      expect(methodCalls, contains('deleteStoreFile'));
+    });
+
+    test('D13 missing/corrupt leases degrade to only-copy confirmation',
+        () async {
+      servedIndexJson = jsonEncode({
+        'version': 1,
+        'models': [
+          {
+            'file': 'Qwen3.5-0.8B-Q4_K_M.gguf',
+            'sha256': qwenSha,
+            'verified_at': '2026-12-06T12:00:00Z',
+          },
+        ],
+        'leases': 'not-an-array',
+      });
+      final store = SharedGgufStoreService();
+      final guard = await store
+          .checkDeleteSharedModel('Qwen3.5-0.8B-Q4_K_M.gguf');
+      expect(guard.blockedByLease, isFalse);
+      expect(guard.onlyCopy, isTrue);
+      final attempt = await store.deleteSharedModel(
+        'Qwen3.5-0.8B-Q4_K_M.gguf',
+        userConfirmed: true,
+      );
+      expect(attempt.result, SharedDeleteResult.deleted);
+    });
+
+    test('D14 present-and-correct model is not listed missing', () async {
+      final store = SharedGgufStoreService();
+      final missing = await store.missingCatalogModels();
+      expect(
+        missing.map((m) => m.model.id),
+        isNot(contains('qwen35_08b')),
+      );
+      // The other catalog models are absent from the mock folder.
+      expect(missing.map((m) => m.model.id), contains('gemma3_270m'));
+    });
+
+    test('D14 absent model is listed; recommendation highlighted when missing',
+        () async {
+      // Empty folder: nothing present, so the suggester recommends the
+      // smallest fitting catalog model (gemma3_270m).
+      servedFiles = [
+        {
+          'name': 'models.json',
+          'uri': '$folderUri/models.json',
+          'sizeBytes': 10,
+          'lastModified': 0,
+        },
+      ];
+      servedIndexJson = jsonEncode({
+        'version': 1,
+        'models': [],
+      });
+      final store = SharedGgufStoreService();
+      final missing = await store.missingCatalogModels();
+      expect(missing, hasLength(4));
+      final gemma =
+          missing.firstWhere((m) => m.model.id == 'gemma3_270m');
+      expect(gemma.reason, SharedMissingReason.absent);
+      expect(gemma.isRecommended, isTrue);
+      expect(gemma.fitsDevice, isTrue);
+      expect(gemma.estimatedRamGb, greaterThan(0));
+      expect(
+        missing
+            .where((m) => m.model.id != 'gemma3_270m')
+            .map((m) => m.isRecommended),
+        everyElement(isFalse),
+      );
+    });
+
+    test('D14 wrong-size file counts as missing', () async {
+      servedFiles = [
+        {
+          'name': 'Qwen3.5-0.8B-Q4_K_M.gguf',
+          'uri': qwenUri,
+          'sizeBytes': 100,
+          'lastModified': 0,
+        },
+        {
+          'name': 'models.json',
+          'uri': '$folderUri/models.json',
+          'sizeBytes': 10,
+          'lastModified': 0,
+        },
+      ];
+      final store = SharedGgufStoreService();
+      final missing = await store.missingCatalogModels();
+      final qwen =
+          missing.firstWhere((m) => m.model.id == 'qwen35_08b');
+      expect(qwen.reason, SharedMissingReason.wrongSize);
+    });
+
+    test('D14 wrong-hash file counts as missing', () async {
+      servedIndexJson = jsonEncode({
+        'version': 1,
+        'models': [
+          {
+            'file': 'Qwen3.5-0.8B-Q4_K_M.gguf',
+            'sha256': 'c' * 64,
+            'params_b': 0.8,
+            'quant': 'Q4_K_M',
+            'bytes': qwenSizeBytes,
+            'verified_at': '2026-12-06T12:00:00Z',
+          },
+        ],
+      });
+      final store = SharedGgufStoreService();
+      final missing = await store.missingCatalogModels();
+      final qwen =
+          missing.firstWhere((m) => m.model.id == 'qwen35_08b');
+      expect(qwen.reason, SharedMissingReason.wrongHash);
+    });
+
+    test('D14 free-space gate blocks below 2x with needed/available',
+        () async {
+      servedFreeSpaceBytes = 100 * 1024 * 1024; // 100 MB free
+      final store = SharedGgufStoreService();
+      final qwen = GgufModelService.catalog
+          .firstWhere((m) => m.id == 'qwen35_08b');
+      expect(
+        await store.downloadModelToShared(qwen),
+        isFalse,
+      );
+      // Needed: 2 x 530 MB = ~1.0 GB; available: 100 MB.
+      expect(GgufModelService.lastDownloadError, contains('1.0 GB'));
+      expect(GgufModelService.lastDownloadError, contains('100 MB'));
+      expect(methodCalls, isNot(contains('copyIntoStore')));
+    });
+
+    test('D14 free-space gate allows at/above 2x; unknown skips gate',
+        () async {
+      final store = SharedGgufStoreService();
+      final qwen = GgufModelService.catalog
+          .firstWhere((m) => m.id == 'qwen35_08b');
+      // Exactly 2x the model size: allowed.
+      servedFreeSpaceBytes = qwen.fileSizeBytes * 2;
+      expect(await store.freeSpaceBlockMessage(qwen), isNull);
+      // Above 2x: allowed.
+      servedFreeSpaceBytes = qwen.fileSizeBytes * 3;
+      expect(await store.freeSpaceBlockMessage(qwen), isNull);
+      // Channel cannot read the volume (-1): gate skipped, not a block.
+      servedFreeSpaceBytes = -1;
+      expect(await store.freeSpaceBlockMessage(qwen), isNull);
+      // Just under 2x: blocked.
+      servedFreeSpaceBytes = qwen.fileSizeBytes * 2 - 1;
+      expect(await store.freeSpaceBlockMessage(qwen), isNotNull);
     });
   });
 }

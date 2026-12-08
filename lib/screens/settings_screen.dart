@@ -88,6 +88,9 @@ class SettingsScreenState extends ConsumerState<SettingsScreen> {
   String? _sharedParentName;
   List<SharedModelInfo> _sharedModels = [];
   GgufSuggestion? _sharedSuggestion;
+  // D14: catalog models missing from the shared folder (absent, or
+  // present with the wrong size/hash), with fit info + download buttons.
+  List<SharedMissingModel> _sharedMissing = [];
   bool _sharedScanning = false;
   bool _sharedMigrating = false;
   bool _migrationPromptedThisSession = false;
@@ -220,6 +223,7 @@ class SettingsScreenState extends ConsumerState<SettingsScreen> {
     var grantLost = await store.isGrantLost();
     List<SharedModelInfo> models = [];
     GgufSuggestion? suggestion;
+    List<SharedMissingModel> missing = [];
     String? parentName;
     if (setup && !grantLost) {
       try {
@@ -227,6 +231,7 @@ class SettingsScreenState extends ConsumerState<SettingsScreen> {
         parentName = folder.parentName;
         models = await store.scan();
         suggestion = await store.suggest();
+        missing = await store.missingCatalogModels();
       } on SharedGgufGrantLost {
         grantLost = true;
       } on SharedGgufUnavailable {
@@ -241,6 +246,7 @@ class SettingsScreenState extends ConsumerState<SettingsScreen> {
       _sharedParentName = parentName;
       _sharedModels = models;
       _sharedSuggestion = suggestion;
+      _sharedMissing = missing;
     });
     if (promptMigration && setup && !grantLost) {
       _promptMigrationIfNeeded();
@@ -282,6 +288,14 @@ class SettingsScreenState extends ConsumerState<SettingsScreen> {
   Future<void> _rescanShared() async {
     setState(() => _sharedScanning = true);
     try {
+      // D12: Rescan rebuilds `models.json` from the folder scan, so a
+      // lost index entry is metadata, never a lost model.
+      try {
+        await SharedGgufStoreService().rebuildIndexFromScan();
+      } catch (_) {
+        // A failed rebuild still reloads whatever state is readable
+        // below (a lost grant surfaces the reconnect prompt there).
+      }
       await _loadSharedState(promptMigration: false);
     } finally {
       if (mounted) setState(() => _sharedScanning = false);
@@ -524,6 +538,9 @@ class SettingsScreenState extends ConsumerState<SettingsScreen> {
         _ggufSelectedModel = model.id;
         _ggufDownloaded.add(model.id);
       });
+      // A download into the shared folder changes the scan, the
+      // suggestion, and the D14 missing list — reload them.
+      await _loadSharedState(promptMigration: false);
     }
     if (!mounted) return;
     ScaffoldMessenger.of(context).showSnackBar(
@@ -534,6 +551,163 @@ class SettingsScreenState extends ConsumerState<SettingsScreen> {
                   ? 'Download cancelled.'
                   : 'Download failed: ${GgufModelService.lastDownloadError ?? 'unknown error'}')),
     );
+  }
+
+  /// D13: deletes a downloaded model. When the model lives in the
+  /// shared `.Sovereign_GGUFs` folder, the delete goes through the
+  /// guarded `deleteSharedModel`: a live lease blocks with a prompt
+  /// naming the file and the leasing package, and an only-copy file
+  /// needs a second confirmation naming the file. The legacy
+  /// app-private copy (if any) is deleted too, and the shared state
+  /// reloads so the scan, suggestion, and missing list stay truthful.
+  Future<void> _deleteGgufModel(GgufModelInfo model) async {
+    // The shared file for this catalog model, from the last scan: the
+    // SHA-256 match, or the `<id>.gguf` name of a migrated legacy file.
+    String? sharedFile;
+    for (final scanned in _sharedModels) {
+      if (scanned.sha256 != null &&
+          model.sha256Hex != null &&
+          scanned.sha256 == model.sha256Hex) {
+        sharedFile = scanned.file;
+        break;
+      }
+    }
+    if (sharedFile == null) {
+      for (final scanned in _sharedModels) {
+        if (scanned.file == '${model.id}.gguf') {
+          sharedFile = scanned.file;
+          break;
+        }
+      }
+    }
+    if (sharedFile != null && _sharedSetup && !_sharedGrantLost) {
+      final file = sharedFile;
+      try {
+        final attempt =
+            await SharedGgufStoreService().deleteSharedModel(file);
+        if (attempt.result == SharedDeleteResult.blockedByLease) {
+          // Live lease: prompt naming the file and the leasing app;
+          // retry with confirmation only on an explicit "Delete anyway".
+          if (!mounted) return;
+          final confirmed = await showDialog<bool>(
+            context: context,
+            builder: (dialogContext) => AlertDialog(
+              backgroundColor:
+                  Theme.of(context).colorScheme.surfaceContainer,
+              title: Text('Delete $file anyway?',
+                  style: TextStyle(
+                      color: Theme.of(context).colorScheme.onSurface)),
+              content: Text(
+                'Another Sovereign app (${attempt.leasingPackage ?? 'unknown'}) '
+                'opened $file recently, so it may still be using it. '
+                'Deleting it will break that app until it downloads the '
+                'model again.',
+                style: TextStyle(
+                    color: Theme.of(context).colorScheme.onSurfaceVariant)),
+              actions: [
+                TextButton(
+                  onPressed: () => Navigator.pop(dialogContext, false),
+                  child: Text('Cancel',
+                      style: TextStyle(
+                          color: Theme.of(context)
+                              .colorScheme
+                              .onSurfaceVariant)),
+                ),
+                ElevatedButton(
+                  style: ElevatedButton.styleFrom(
+                      backgroundColor:
+                          Theme.of(context).colorScheme.error),
+                  onPressed: () => Navigator.pop(dialogContext, true),
+                  child: Text('Delete anyway',
+                      style: TextStyle(
+                          color: Theme.of(context).colorScheme.onError)),
+                ),
+              ],
+            ),
+          );
+          if (confirmed != true) return;
+          final retry = await SharedGgufStoreService()
+              .deleteSharedModel(file, userConfirmed: true);
+          if (retry.result != SharedDeleteResult.deleted &&
+              retry.result != SharedDeleteResult.notFound) {
+            if (!mounted) return;
+            ScaffoldMessenger.of(context).showSnackBar(
+              SnackBar(content: Text('Could not delete $file.')),
+            );
+            return;
+          }
+        } else if (attempt.result == SharedDeleteResult.needsConfirmation) {
+          // Only copy of a catalog entry: confirm naming the file.
+          if (!mounted) return;
+          final confirmed = await showDialog<bool>(
+            context: context,
+            builder: (dialogContext) => AlertDialog(
+              backgroundColor:
+                  Theme.of(context).colorScheme.surfaceContainer,
+              title: Text('Delete the only copy of $file?',
+                  style: TextStyle(
+                      color: Theme.of(context).colorScheme.onSurface)),
+              content: Text(
+                'This is the only copy of ${model.name} in the shared '
+                'folder. You will need to download it again to use it.',
+                style: TextStyle(
+                    color: Theme.of(context).colorScheme.onSurfaceVariant)),
+              actions: [
+                TextButton(
+                  onPressed: () => Navigator.pop(dialogContext, false),
+                  child: Text('Cancel',
+                      style: TextStyle(
+                          color: Theme.of(context)
+                              .colorScheme
+                              .onSurfaceVariant)),
+                ),
+                ElevatedButton(
+                  style: ElevatedButton.styleFrom(
+                      backgroundColor:
+                          Theme.of(context).colorScheme.error),
+                  onPressed: () => Navigator.pop(dialogContext, true),
+                  child: Text('Delete',
+                      style: TextStyle(
+                          color: Theme.of(context).colorScheme.onError)),
+                ),
+              ],
+            ),
+          );
+          if (confirmed != true) return;
+          final retry = await SharedGgufStoreService()
+              .deleteSharedModel(file, userConfirmed: true);
+          if (retry.result != SharedDeleteResult.deleted &&
+              retry.result != SharedDeleteResult.notFound) {
+            if (!mounted) return;
+            ScaffoldMessenger.of(context).showSnackBar(
+              SnackBar(content: Text('Could not delete $file.')),
+            );
+            return;
+          }
+        } else if (attempt.result == SharedDeleteResult.failed) {
+          if (!mounted) return;
+          ScaffoldMessenger.of(context).showSnackBar(
+            SnackBar(content: Text('Could not delete $file.')),
+          );
+          return;
+        }
+      } on SharedGgufGrantLost {
+        // The grant went away mid-delete: leave everything as it is
+        // and let the reconnect prompt handle it.
+        if (!mounted) return;
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(
+              content: Text(
+                  'Shared folder disconnected — reconnect to delete the shared copy.')),
+        );
+        return;
+      }
+    }
+    await GgufModelService().deleteModel(model.id);
+    final downloaded = await GgufModelService().getDownloadedModels();
+    if (!mounted) return;
+    setState(() => _ggufDownloaded = downloaded);
+    await _loadSharedState(promptMigration: false);
   }
 
   /// M16: stop an in-flight model download. The service checks its
@@ -1802,11 +1976,7 @@ class SettingsScreenState extends ConsumerState<SettingsScreen> {
                                         ),
                                       );
                                       if (confirmed != true) return;
-                                      await GgufModelService().deleteModel(model.id);
-                                      final downloaded =
-                                          await GgufModelService().getDownloadedModels();
-                                      if (!mounted) return;
-                                      setState(() => _ggufDownloaded = downloaded);
+                                      await _deleteGgufModel(model);
                                     },
                                   )
                                 : IconButton(
@@ -1831,9 +2001,9 @@ class SettingsScreenState extends ConsumerState<SettingsScreen> {
                   ),
                   Text(
                     'Your Sovereign apps share one model folder, so you '
-                    'download each model once. Pick Documents (recommended) '
-                    'and we\'ll create a hidden .Sovereign_GGUFs folder '
-                    'inside it.',
+                    'download each model once. In the picker, choose '
+                    'Documents — the shared folder is '
+                    'Documents/.Sovereign_GGUFs.',
                     style: TextStyle(
                         color:
                             Theme.of(context).colorScheme.onSurfaceVariant,
@@ -1908,6 +2078,62 @@ class SettingsScreenState extends ConsumerState<SettingsScreen> {
                                 .onSurfaceVariant,
                             fontSize: 12),
                       ),
+                    ],
+                    // D14 missing models: catalog models not in the shared
+                    // folder (absent, or wrong size/hash) with fit info
+                    // and a download button each. The suggester's
+                    // recommendation is highlighted when it is missing.
+                    // Downloads use the existing D6 flow — never without
+                    // a tap — and the free-space gate blocks with the
+                    // needed/available space named.
+                    if (_sharedMissing.isNotEmpty) ...[
+                      const SizedBox(height: 12),
+                      const AppSectionHeader(
+                        title: 'Models not yet downloaded',
+                      ),
+                      for (final missing in _sharedMissing)
+                        ListTile(
+                          dense: true,
+                          contentPadding: EdgeInsets.zero,
+                          leading: Icon(
+                            Icons.download,
+                            color: missing.isRecommended
+                                ? Theme.of(context).colorScheme.primary
+                                : Theme.of(context)
+                                    .colorScheme
+                                    .onSurfaceVariant,
+                            size: 22,
+                          ),
+                          title: Text(
+                            missing.isRecommended
+                                ? 'Suggested: ${missing.model.name}'
+                                : missing.model.name,
+                            style: TextStyle(
+                                color: Theme.of(context).colorScheme.onSurface,
+                                fontSize: 14),
+                          ),
+                          subtitle: Text(
+                            '${missing.model.fileSizeMb} · about '
+                            '${missing.estimatedRamGb.toStringAsFixed(1)} GB RAM'
+                            '${missing.fitsDevice ? '' : ' · does not fit this device'}'
+                            '${missing.reason == SharedMissingReason.absent ? '' : missing.reason == SharedMissingReason.wrongSize ? ' · size mismatch — re-download' : ' · hash mismatch — re-download'}',
+                            style: TextStyle(
+                                color: Theme.of(context)
+                                    .colorScheme
+                                    .onSurfaceVariant,
+                                fontSize: 11,
+                                height: 1.3),
+                          ),
+                          trailing: IconButton(
+                            tooltip: 'Download model',
+                            icon: Icon(Icons.download,
+                                color: Theme.of(context).colorScheme.primary,
+                                size: 20),
+                            onPressed: _ggufDownloading
+                                ? null
+                                : () => _downloadGgufModel(missing.model),
+                          ),
+                        ),
                     ],
                     if (_sharedMigrating)
                       const Padding(

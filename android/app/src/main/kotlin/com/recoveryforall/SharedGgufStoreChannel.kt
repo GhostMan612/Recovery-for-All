@@ -8,7 +8,9 @@ package com.recoveryforall
 
 import android.content.Intent
 import android.net.Uri
+import android.os.Environment
 import android.os.ParcelFileDescriptor
+import android.os.StatFs
 import android.provider.DocumentsContract
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.documentfile.provider.DocumentFile
@@ -26,7 +28,7 @@ import java.util.concurrent.Executors
 
 /**
  * Storage Access Framework bridge for the shared GGUF model store
- * (spec §2 D2/D3/D5, §5–§9).
+ * (spec §2 D2/D3/D5, §5–§9; hardened global path D9–D13).
  *
  * The user picks a parent folder once (canonical: Documents) through the
  * system tree picker. This channel creates or adopts the hidden
@@ -34,6 +36,12 @@ import java.util.concurrent.Executors
  * files, copies verified downloads into it, maintains `models.json`,
  * and opens model files as file descriptors so llama.cpp can load them
  * from `/proc/self/fd/<n>` without copying them into app-private storage.
+ *
+ * Hardened status quo (adopted 7 Dec 2026): the picker opens at the
+ * canonical folder (D9 `EXTRA_INITIAL_URI` hint); the folder is
+ * resolved by its stored document ID with a name-lookup fallback (D10);
+ * a persisted grant whose stored tree URI is gone can be recovered on
+ * startup (D11 `listPersistedGrants` + `resolveStoreFolder`).
  *
  * SAF only: no `MANAGE_EXTERNAL_STORAGE`, no `Android/data` sharing.
  * The shared folder is untrusted input — the Dart side verifies SHA-256
@@ -109,7 +117,13 @@ class SharedGgufStoreChannel(private val activity: FragmentActivity) :
                 }
                 pendingPickResult = result
                 activity.runOnUiThread {
-                    pickTreeLauncher.launch(null)
+                    // D9 convergence hint: open the picker at the canonical
+                    // `Documents/.Sovereign_GGUFs` folder when it exists.
+                    // A display hint only — it grants nothing and does not
+                    // force the pick. Falls back to the picker's default
+                    // location when the folder does not exist yet (device
+                    // leg T1 confirms the exact behaviour).
+                    pickTreeLauncher.launch(canonicalFolderUri())
                 }
             }
             // Everything below touches the filesystem and runs on the file
@@ -123,17 +137,8 @@ class SharedGgufStoreChannel(private val activity: FragmentActivity) :
                 requireGrant(treeUri)
                 val parent = DocumentFile.fromTreeUri(activity, treeUri)
                     ?: throw IoError("Could not open the picked folder")
-                val existing = parent.findFile(STORE_FOLDER_NAME)
-                if (existing != null && !existing.isDirectory) {
-                    // A stray *file* with the store name: adopt-if-exists
-                    // only ever applies to a directory. Refuse rather
-                    // than treating a file as the model folder.
-                    throw IoError(
-                        "$STORE_FOLDER_NAME exists in the picked folder " +
-                            "but is a file, not a folder",
-                    )
-                }
-                val folder = existing
+                val folderDocId = call.argument<String>("folderDocId")
+                val folder = findStoreFolder(treeUri, parent, folderDocId)
                     ?: parent.createDirectory(STORE_FOLDER_NAME)
                     ?: throw IoError("Could not create $STORE_FOLDER_NAME")
                 result.success(
@@ -141,8 +146,64 @@ class SharedGgufStoreChannel(private val activity: FragmentActivity) :
                         "treeUri" to treeUri.toString(),
                         "folderUri" to folder.uri.toString(),
                         "parentName" to (parent.name ?: "Documents"),
+                        "folderDocId" to DocumentsContract.getDocumentId(folder.uri),
                     ),
                 )
+            }
+            // D10 read-only resolution (no creation): used by the Dart
+            // grant-recovery path (D11) to check whether a persisted
+            // grant's tree actually contains the shared folder. Returns
+            // null when the folder is not there.
+            "resolveStoreFolder" -> runOnFileThread(result) {
+                val treeUri = requiredUri(call, "treeUri")
+                requireGrant(treeUri)
+                val parent = DocumentFile.fromTreeUri(activity, treeUri)
+                    ?: throw IoError("Could not open the picked folder")
+                val folderDocId = call.argument<String>("folderDocId")
+                val folder = findStoreFolder(treeUri, parent, folderDocId)
+                if (folder == null) {
+                    result.success(null)
+                } else {
+                    result.success(
+                        mapOf(
+                            "treeUri" to treeUri.toString(),
+                            "folderUri" to folder.uri.toString(),
+                            "parentName" to (parent.name ?: "Documents"),
+                            "folderDocId" to DocumentsContract.getDocumentId(folder.uri),
+                        ),
+                    )
+                }
+            }
+            // D11: every persisted SAF grant this app holds, so the Dart
+            // side can recover a grant whose stored tree URI is gone
+            // (e.g. app data cleared) instead of re-prompting.
+            "listPersistedGrants" -> runOnFileThread(result) {
+                val grants = contentResolver.persistedUriPermissions.map { perm ->
+                    mapOf(
+                        "uri" to perm.uri.toString(),
+                        "read" to perm.isReadPermission,
+                        "write" to perm.isWritePermission,
+                    )
+                }
+                result.success(grants)
+            }
+            // D6/D14 free-space gate: usable bytes on the binding volume
+            // for a download. The download streams to the app cache
+            // (temp) and then copies into the shared folder, so both
+            // volumes need headroom — the two are usually the same volume
+            // on a phone, but when they differ the smaller one binds.
+            // Returns -1 when either volume cannot be read (the Dart
+            // side skips the gate then — a failed stat must not brick
+            // downloads).
+            "freeSpaceBytes" -> runOnFileThread(result) {
+                val cacheFree = usableBytes(activity.cacheDir)
+                val externalFree =
+                    usableBytes(Environment.getExternalStorageDirectory())
+                if (cacheFree < 0 || externalFree < 0) {
+                    result.success(-1L)
+                } else {
+                    result.success(minOf(cacheFree, externalFree))
+                }
             }
             "getTreeDisplayName" -> runOnFileThread(result) {
                 val treeUri = requiredUri(call, "treeUri")
@@ -315,6 +376,69 @@ class SharedGgufStoreChannel(private val activity: FragmentActivity) :
 
     // ---- helpers ----
 
+    /**
+     * D9 convergence hint: the document URI of the canonical
+     * `Documents/.Sovereign_GGUFs` folder, passed as
+     * `EXTRA_INITIAL_URI` so the tree picker opens there. A display
+     * hint only — the picker falls back per platform behaviour when
+     * the folder does not exist yet (device leg T1). Null when the URI
+     * cannot be built, in which case the picker opens at its default.
+     */
+    private fun canonicalFolderUri(): Uri? {
+        return try {
+            DocumentsContract.buildDocumentUri(
+                "com.android.externalstorage.documents",
+                "primary:Documents/$STORE_FOLDER_NAME",
+            )
+        } catch (_: Exception) {
+            null
+        }
+    }
+
+    /**
+     * D10 rename-resilient folder resolution: resolve
+     * `.Sovereign_GGUFs` by its stored document ID first, falling back
+     * to the name lookup + adopt. The document ID is the folder's
+     * identity, so a rename that keeps the ID resolves instead of
+     * orphaning the models into a second empty folder; when the ID no
+     * longer resolves (renamed/moved/deleted on a provider whose IDs
+     * are path-derived), the name lookup adopts or recreates the folder
+     * and the caller stores the fresh ID. Returns null when the folder
+     * is neither found by ID nor by name (read-only callers treat that
+     * as "not there"; `ensureStoreFolder` creates it). A stray *file*
+     * with the store name is refused rather than adopted as a folder.
+     */
+    private fun findStoreFolder(
+        treeUri: Uri,
+        parent: DocumentFile,
+        folderDocId: String?,
+    ): DocumentFile? {
+        if (!folderDocId.isNullOrEmpty()) {
+            try {
+                val docUri =
+                    DocumentsContract.buildDocumentUriUsingTree(
+                        treeUri,
+                        folderDocId,
+                    )
+                val byId = DocumentFile.fromSingleUri(activity, docUri)
+                if (byId != null && byId.exists() && byId.isDirectory) {
+                    return byId
+                }
+                // ID no longer resolves: fall through to the name lookup.
+            } catch (_: Exception) {
+                // Fall through to the name lookup.
+            }
+        }
+        val existing = parent.findFile(STORE_FOLDER_NAME)
+        if (existing != null && !existing.isDirectory) {
+            throw IoError(
+                "$STORE_FOLDER_NAME exists in the picked folder " +
+                    "but is a file, not a folder",
+            )
+        }
+        return existing
+    }
+
     private fun runOnFileThread(
         result: MethodChannel.Result,
         block: () -> Unit,
@@ -357,6 +481,16 @@ class SharedGgufStoreChannel(private val activity: FragmentActivity) :
 
     private fun documentFor(uri: Uri): DocumentFile? =
         DocumentFile.fromSingleUri(activity, uri)
+
+    /** Usable bytes on [dir]'s volume, or -1 when it cannot be read. */
+    private fun usableBytes(dir: java.io.File?): Long {
+        if (dir == null) return -1L
+        return try {
+            StatFs(dir.path).availableBytes
+        } catch (_: Exception) {
+            -1L
+        }
+    }
 
     private fun hasPersistedGrant(uri: Uri): Boolean {
         return contentResolver.persistedUriPermissions.any {

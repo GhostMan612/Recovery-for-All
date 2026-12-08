@@ -20,6 +20,33 @@
 // app-private path is used only when the user has never set the shared
 // folder up.
 //
+// Hardened global path (adopted 7 Dec 2026, spec D9–D13):
+//   D9  the tree picker opens at the canonical `Documents/.Sovereign_GGUFs`
+//       folder (a display hint only — the Kotlin side passes
+//       `EXTRA_INITIAL_URI`);
+//   D10 the folder is resolved by its stored document ID, falling back to
+//       the name lookup + adopt, so a rename does not orphan the models;
+//   D11 on startup, a stored tree URI that is gone is recovered from the
+//       OS-persisted grant list when the grant still lists the folder,
+//       instead of re-prompting;
+//   D12 single-writer convention — the app that downloads (or migrates) a
+//       model writes its index entry; every other app merges on read.
+//       There is no cross-process lock in the SAF API, so two apps
+//       writing at once is last-writer-wins on `verified_at`; the index
+//       is advisory and `rebuildIndexFromScan()` rebuilds it from the
+//       folder, so a lost entry is metadata, never a lost model;
+//   D13 deletion guard — a lease in `models.json` is written on every
+//       model open (one per package + file); a live lease blocks deletion
+//       until the user confirms a prompt naming the file and the leasing
+//       app; a lease is stale after 30 days without an open; deleting the
+//       only copy of a catalog entry needs explicit confirmation naming
+//       the file.
+//   D14 missing-model scan + free-space gate — the scanner diffs the
+//       catalog against the folder inventory and lists missing catalog
+//       models (absent, or wrong size/hash) with fit info and a download
+//       button each; a download needs 2× the model size free (temp +
+//       copy) and is blocked with the needed/available space named.
+//
 // The native side is `SharedGgufStoreChannel.kt`, following the
 // `STEP_COUNTER_CHANNEL` MethodChannel pattern in MainActivity.
 
@@ -75,6 +102,97 @@ class SharedGgufUnavailable implements Exception {
   String toString() => 'SharedGgufUnavailable: no native SAF channel';
 }
 
+/// Outcome of a guarded shared-model delete attempt (spec D13).
+enum SharedDeleteResult {
+  /// The file was deleted (its leases and index entry removed with it).
+  deleted,
+
+  /// A live lease blocks deletion; [SharedDeleteAttempt.leasingPackage]
+  /// names the app holding it. The UI prompts naming the file and the
+  /// package; retrying with `userConfirmed: true` deletes anyway.
+  blockedByLease,
+
+  /// The file is the only copy of its catalog entry; the UI confirms
+  /// naming the file, then retries with `userConfirmed: true`.
+  needsConfirmation,
+
+  /// No such file in the shared folder.
+  notFound,
+
+  /// The delete itself failed (I/O). Nothing was deleted.
+  failed,
+}
+
+/// One guarded delete attempt: the outcome plus, when blocked, the
+/// leasing app's package for the prompt.
+class SharedDeleteAttempt {
+  const SharedDeleteAttempt(this.result, {this.leasingPackage});
+  final SharedDeleteResult result;
+
+  /// The package holding the live lease, when [result] is
+  /// [SharedDeleteResult.blockedByLease].
+  final String? leasingPackage;
+}
+
+/// Guard state for a shared file (spec D13), for the UI prompt.
+class SharedDeleteGuard {
+  const SharedDeleteGuard({
+    required this.blockedByLease,
+    required this.leasingPackage,
+    required this.onlyCopy,
+  });
+
+  /// True when a live (opened within [SharedGgufStoreService.leaseStaleAfter])
+  /// lease blocks deletion.
+  final bool blockedByLease;
+
+  /// The package holding the live lease, when [blockedByLease].
+  final String? leasingPackage;
+
+  /// True when the file is the only copy of its catalog entry in the
+  /// folder (same sha256 appearing once; an unknown sha256 counts as
+  /// only-copy).
+  final bool onlyCopy;
+}
+
+/// Why a catalog model counts as missing from the shared folder (D14).
+enum SharedMissingReason {
+  /// No file matches the catalog entry.
+  absent,
+
+  /// A matching file exists but its size differs from the catalog.
+  wrongSize,
+
+  /// A matching file exists but its SHA-256 differs from the catalog.
+  wrongHash,
+}
+
+/// One catalog model missing from the shared folder (spec D14).
+class SharedMissingModel {
+  const SharedMissingModel({
+    required this.model,
+    required this.reason,
+    required this.estimatedRamGb,
+    required this.fitsDevice,
+    required this.isRecommended,
+  });
+
+  /// The catalog entry.
+  final GgufModelInfo model;
+
+  /// Why it counts as missing.
+  final SharedMissingReason reason;
+
+  /// Estimated RAM at load, in GB (from [GgufFit]).
+  final double estimatedRamGb;
+
+  /// True when the model fits this device (fit math, not a guarantee).
+  final bool fitsDevice;
+
+  /// True when this model is the suggester's current recommendation.
+  final bool isRecommended;
+}
+
 class SharedGgufStoreService {
   static const String channelName = 'com.recoveryforall/shared_gguf_store';
 
@@ -92,6 +210,17 @@ class SharedGgufStoreService {
   static const String keySetup = 'gguf_shared_setup_v1';
   static const String keyMigrated = 'gguf_shared_migrated_v1';
   static const String keyDeclinedVersion = 'gguf_shared_migrate_declined_v1';
+
+  /// D10: the `.Sovereign_GGUFs` folder's document ID, stored at setup
+  /// and adopted on the next grant check, so the folder is resolved by
+  /// ID rather than by name.
+  static const String keyFolderDocId = 'gguf_shared_folder_doc_id_v1';
+
+  /// D13 stale-lease window (spec value, decided by Glenn 7 Dec 2026):
+  /// a lease is stale when the model has not been opened in 30 days. A
+  /// stale lease does not block deletion, and the deleting app removes
+  /// the stale lease entry when it deletes the file.
+  static const Duration leaseStaleAfter = Duration(days: 30);
 
   /// Header bytes read per file during a scan (spec §5).
   static const int headerBytesToRead = 1024 * 1024;
@@ -142,19 +271,83 @@ class SharedGgufStoreService {
   }
 
   /// True when a stored grant exists and the OS still honors it.
+  /// D11: when the stored tree URI no longer checks out, the OS-side
+  /// persisted grant may still list the folder (e.g. app data was
+  /// cleared) — recover it instead of re-prompting. Re-prompt only when
+  /// no persisted grant exists.
   Future<bool> hasGrant() async {
     final treeUri = await _storedTreeUri();
-    if (treeUri == null || treeUri.isEmpty) return false;
+    if (treeUri != null && treeUri.isNotEmpty) {
+      try {
+        final granted =
+            await _invoke('checkGrant', {'treeUri': treeUri}) as bool?;
+        if (granted == true) return true;
+      } on SharedGgufUnavailable {
+        return false;
+      } catch (_) {
+        // Fall through to grant recovery below.
+      }
+    }
+    return _tryRecoverGrant();
+  }
+
+  /// D11 grant-recovery: walk the OS-persisted grants and recover the
+  /// first whose tree actually contains a `.Sovereign_GGUFs` folder
+  /// (verified via the folder resolution, never by name alone) — then
+  /// re-store the tree URI and proceed. Returns false when no persisted
+  /// grant holds the folder. Never throws. Only ever adopts a tree that
+  /// contains the shared folder; an unrelated persisted tree is never
+  /// adopted, and no app-private fallback is involved.
+  Future<bool> _tryRecoverGrant() async {
     try {
-      final granted =
-          await _invoke('checkGrant', {'treeUri': treeUri}) as bool?;
-      return granted ?? false;
-    } on SharedGgufGrantLost {
-      return false;
-    } on SharedGgufUnavailable {
-      return false;
+      final grants = await _invoke('listPersistedGrants');
+      if (grants is! List) return false;
+      final prefs = await SharedPreferences.getInstance();
+      final storedDocId = prefs.getString(keyFolderDocId);
+      for (final raw in grants) {
+        if (raw is! Map) continue;
+        if (raw['read'] != true || raw['write'] != true) continue;
+        final uri = raw['uri'] as String?;
+        if (uri == null || uri.isEmpty) continue;
+        final folder = await _resolveStoreFolder(uri, storedDocId);
+        if (folder == null) continue;
+        await prefs.setString(keyTreeUri, uri);
+        await prefs.setBool(keySetup, true);
+        final docId = folder['folderDocId'] as String?;
+        if (docId != null && docId.isNotEmpty) {
+          await prefs.setString(keyFolderDocId, docId);
+        }
+        _folderInfo = SharedFolderInfo(
+          treeUri: folder['treeUri'] as String? ?? uri,
+          folderUri: folder['folderUri'] as String? ?? '',
+          parentName: folder['parentName'] as String? ?? 'Documents',
+        );
+        debugPrint('[gguf-shared] grant recovered from persisted grants');
+        return true;
+      }
     } catch (_) {
       return false;
+    }
+    return false;
+  }
+
+  /// Read-only D10 folder resolution (no creation): the folder info for
+  /// the `.Sovereign_GGUFs` folder inside [treeUri], or null when the
+  /// tree does not contain it. Never throws.
+  Future<Map<Object?, Object?>?> _resolveStoreFolder(
+    String treeUri,
+    String? folderDocId,
+  ) async {
+    try {
+      final result = await _invoke('resolveStoreFolder', {
+        'treeUri': treeUri,
+        if (folderDocId != null && folderDocId.isNotEmpty)
+          'folderDocId': folderDocId,
+      });
+      if (result is Map<Object?, Object?>) return result;
+      return null;
+    } catch (_) {
+      return null;
     }
   }
 
@@ -198,10 +391,22 @@ class SharedGgufStoreService {
   }
 
   Future<SharedFolderInfo> _ensureStoreFolder(String treeUri) async {
-    final result = await _invoke('ensureStoreFolder', {'treeUri': treeUri})
-        as Map<Object?, Object?>?;
+    final prefs = await SharedPreferences.getInstance();
+    // D10: resolve by the stored document ID when one exists; the
+    // channel falls back to the name lookup + adopt when the ID no
+    // longer resolves, and returns the fresh ID to store.
+    final folderDocId = prefs.getString(keyFolderDocId);
+    final result = await _invoke('ensureStoreFolder', {
+      'treeUri': treeUri,
+      if (folderDocId != null && folderDocId.isNotEmpty)
+        'folderDocId': folderDocId,
+    }) as Map<Object?, Object?>?;
     if (result == null) {
       throw const SharedGgufIoError('ensureStoreFolder returned nothing');
+    }
+    final returnedDocId = result['folderDocId'] as String?;
+    if (returnedDocId != null && returnedDocId.isNotEmpty) {
+      await prefs.setString(keyFolderDocId, returnedDocId);
     }
     return SharedFolderInfo(
       treeUri: result['treeUri'] as String? ?? treeUri,
@@ -350,6 +555,57 @@ class SharedGgufStoreService {
     return results;
   }
 
+  /// D12 rescan-rebuild: rebuilds `models.json` from a fresh folder
+  /// scan. Verified entries whose hash still matches the scanned file
+  /// are preserved verbatim (same `added_by` / `added_at` /
+  /// `verified_at`); entries for files no longer in the folder, or whose
+  /// hash no longer matches, are dropped; files the scan newly verifies
+  /// gain a fresh entry. D13 leases on files still in the folder are
+  /// carried over; leases on deleted files go with the file. A lost
+  /// entry is metadata, never a lost model — the files themselves are
+  /// untouched. Wired to the Settings "Rescan" action.
+  Future<SharedGgufIndex> rebuildIndexFromScan() async {
+    final folder = await getFolderInfo();
+    final models = await scan();
+    final old = _lastIndex ?? await _readIndex(folder.folderUri);
+    final now = DateTime.now().toUtc();
+    final rebuilt = <SharedIndexEntry>[];
+    final keptLeases = <SharedModelLease>[];
+    for (final model in models) {
+      if (!model.recognized || !model.verified) continue;
+      final sha = model.sha256;
+      if (sha == null) continue;
+      final kept = old.entryForFile(model.file);
+      if (kept != null && kept.sha256 == sha) {
+        rebuilt.add(kept);
+      } else {
+        rebuilt.add(
+          SharedIndexEntry(
+            file: model.file,
+            sha256: sha,
+            name: model.name,
+            quant: model.quant,
+            paramsB: model.paramsB,
+            bytes: model.bytes,
+            addedBy: packageName,
+            addedAt: now,
+            verifiedAt: now,
+          ),
+        );
+      }
+      keptLeases.addAll(old.leasesForFile(model.file));
+    }
+    final index = SharedGgufIndex(
+      models: rebuilt,
+      leases: keptLeases,
+      updatedBy: packageName,
+      updatedAt: now,
+    );
+    await _writeIndex(folder.folderUri, index);
+    _lastIndex = index;
+    return index;
+  }
+
   // ---- suggester (spec §6) ----
 
   /// Device-fit suggestion over the last scan (scans first when empty).
@@ -373,6 +629,116 @@ class SharedGgufStoreService {
   }
 
   // ---- downloads (spec §7) ----
+
+  /// D14 missing-model scan: diffs the catalog against the shared-folder
+  /// inventory (last scan + index) and lists catalog models that are
+  /// absent, or present with the wrong size/hash (which counts as
+  /// missing), with fit info from [GgufFit] and the suggester's
+  /// recommendation flagged when it is missing. A catalog model counts
+  /// as present only when a scanned file matches by SHA-256 (or the
+  /// file is the one this model downloads as — the Hugging Face basename,
+  /// or the `<id>.gguf` name of a migrated legacy file) AND the size
+  /// matches the catalog `fileSizeBytes` where known. Lists only — downloads use the existing D6 flow and
+  /// never start without a tap.
+  Future<List<SharedMissingModel>> missingCatalogModels() async {
+    await HardwareTierService.initialize();
+    var totalRamGb = HardwareTierService.totalRamGb;
+    if (totalRamGb <= 0) {
+      // Host tests / non-Android dev machines: mirror
+      // GgufModelService's non-Android high-tier assumption.
+      totalRamGb = 8.0;
+    }
+    final device = GgufDeviceProfile(totalRamGb: totalRamGb);
+    final present = _lastScan ??
+        (await isSetup() ? await scan() : <SharedModelInfo>[]);
+    final suggestion = GgufFit.suggest(
+      present: present,
+      catalog: GgufModelService.catalog,
+      device: device,
+    );
+    final missing = <SharedMissingModel>[];
+    for (final model in GgufModelService.catalog) {
+      SharedModelInfo? match;
+      if (model.sha256Hex != null) {
+        for (final m in present) {
+          if (m.recognized && m.sha256 == model.sha256Hex) {
+            match = m;
+            break;
+          }
+        }
+      }
+      if (match == null) {
+        // The file this catalog model downloads as (the Hugging Face
+        // basename, or the `<id>.gguf` name of a migrated legacy file):
+        // a file under that name with the wrong hash is the model with
+        // a wrong hash, not an absent model.
+        final expectedName = sharedFileNameFor(model);
+        for (final m in present) {
+          if (m.recognized &&
+              (m.file == expectedName || m.file == '${model.id}.gguf')) {
+            match = m;
+            break;
+          }
+        }
+      }
+      final paramsB = model.paramsB;
+      final estimatedRam = paramsB == null
+          ? 0.0
+          : GgufFit.estimateRamGb(
+              paramsB: paramsB,
+              quant: model.quantization,
+            );
+      final fits = paramsB != null &&
+          GgufFit.fits(
+            paramsB: paramsB,
+            quant: model.quantization,
+            device: device,
+          );
+      final isRecommended =
+          suggestion.source == GgufSuggestionSource.catalog &&
+              suggestion.catalogModelId == model.id;
+      if (match == null) {
+        missing.add(
+          SharedMissingModel(
+            model: model,
+            reason: SharedMissingReason.absent,
+            estimatedRamGb: estimatedRam,
+            fitsDevice: fits,
+            isRecommended: isRecommended,
+          ),
+        );
+        continue;
+      }
+      if (match.bytes != null && match.bytes != model.fileSizeBytes) {
+        missing.add(
+          SharedMissingModel(
+            model: model,
+            reason: SharedMissingReason.wrongSize,
+            estimatedRamGb: estimatedRam,
+            fitsDevice: fits,
+            isRecommended: isRecommended,
+          ),
+        );
+        continue;
+      }
+      if (model.sha256Hex != null &&
+          match.sha256 != null &&
+          match.sha256 != model.sha256Hex) {
+        missing.add(
+          SharedMissingModel(
+            model: model,
+            reason: SharedMissingReason.wrongHash,
+            estimatedRamGb: estimatedRam,
+            fitsDevice: fits,
+            isRecommended: isRecommended,
+          ),
+        );
+        continue;
+      }
+      // Present and correct — not missing.
+    }
+    return missing;
+  }
 
   /// Download router: shared folder when set up (grant required),
   /// legacy app-private path only when the user never set the shared
@@ -448,6 +814,16 @@ class SharedGgufStoreService {
     void Function(int downloaded, int total)? onProgress,
     bool Function()? isCancelled,
   }) async {
+    // D6/D14 free-space gate, before the temp file is created: the
+    // download streams to the cache and then copies into the shared
+    // folder, so it needs 2× the model size free. Blocked with the
+    // existing `lastDownloadError` mechanism so the UI surfaces it.
+    final blockMessage = await freeSpaceBlockMessage(model);
+    if (blockMessage != null) {
+      GgufModelService.lastDownloadError = blockMessage;
+      debugPrint('[gguf-shared] download refused: $blockMessage');
+      return false;
+    }
     final folder = await getFolderInfo();
     final tmpDir = await getTemporaryDirectory();
     final tmpFile = File('${tmpDir.path}/gguf_shared_${model.id}.tmp');
@@ -505,6 +881,48 @@ class SharedGgufStoreService {
         } catch (_) {}
       }
     }
+  }
+
+  /// D6/D14 free-space gate: a download needs [freeSpaceMultiplier]×
+  /// the model size free (temp download + copy into the shared folder).
+  /// Spec value — Glenn can change the 2× number; do not change it in
+  /// a PR. Returns the block message naming the space needed and the
+  /// space available, or null when the download may proceed (enough
+  /// space, or the size/space could not be read — a failed stat must not
+  /// brick downloads).
+  static const int freeSpaceMultiplier = 2;
+
+  @visibleForTesting
+  Future<String?> freeSpaceBlockMessage(GgufModelInfo model) async {
+    final free = await _freeSpaceBytes();
+    if (free == null) return null;
+    final needed = model.fileSizeBytes * freeSpaceMultiplier;
+    if (free >= needed) return null;
+    return 'Not enough free space to download ${model.name}: needs '
+        '${_formatBytes(needed)} free (${_formatBytes(model.fileSizeBytes)} '
+        '× $freeSpaceMultiplier for the download + copy), but only '
+        '${_formatBytes(free)} is available.';
+  }
+
+  /// Free bytes on the binding volume for a download, or null when it
+  /// cannot be read. The channel returns the smaller of the temp-dir and
+  /// shared-folder volumes when they differ.
+  Future<int?> _freeSpaceBytes() async {
+    try {
+      final free = await _invoke('freeSpaceBytes');
+      if (free is int && free >= 0) return free;
+      return null;
+    } catch (_) {
+      return null;
+    }
+  }
+
+  static String _formatBytes(int bytes) {
+    const gb = 1024 * 1024 * 1024;
+    const mb = 1024 * 1024;
+    if (bytes >= gb) return '${(bytes / gb).toStringAsFixed(1)} GB';
+    if (bytes >= mb) return '${(bytes / mb).round()} MB';
+    return '$bytes B';
   }
 
   /// Shared-folder filename for a catalog model: the Hugging Face
@@ -634,7 +1052,11 @@ class SharedGgufStoreService {
       await _writeIndex(folder.folderUri, index);
       _lastIndex = index;
     }
-    return _openFd(match.uri);
+    final handle = await _openFd(match.uri);
+    // D13: the fd opened — refresh this app's lease on the file.
+    // Best-effort; a failed lease write never fails the load.
+    await _refreshLease(match.file);
+    return handle;
   }
 
   /// Opens an fd for a scanned model (the `loadSharedModel` path in
@@ -669,7 +1091,11 @@ class SharedGgufStoreService {
         return null;
       }
     }
-    return _openFd(model.uri);
+    final handle = await _openFd(model.uri);
+    // D13: the fd opened — refresh this app's lease on the file.
+    // Best-effort; a failed lease write never fails the load.
+    await _refreshLease(model.file);
+    return handle;
   }
 
   /// Closes an fd opened by [resolveSharedFd] / [openModelFdFor].
@@ -690,6 +1116,127 @@ class SharedGgufStoreService {
       handle: result['handle'] as String? ?? '',
       fdPath: result['path'] as String? ?? '',
     );
+  }
+
+  // ---- deletion guard (spec D13) ----
+
+  /// Writes/refreshes this app's lease on [file] in `models.json` (one
+  /// lease per package + file, stamped with the open time). Leases are
+  /// written on model open ONLY — never on scan or download.
+  /// Best-effort: a failed lease write must never fail a model load.
+  Future<void> _refreshLease(String file) async {
+    try {
+      final folder = await getFolderInfo();
+      var index = await _readIndex(folder.folderUri);
+      index = index.withLease(
+        SharedModelLease(
+          package: packageName,
+          file: file,
+          lastOpen: DateTime.now().toUtc(),
+        ),
+        updatedBy: packageName,
+      );
+      await _writeIndex(folder.folderUri, index);
+      _lastIndex = index;
+    } catch (_) {
+      debugPrint('[gguf-shared] lease refresh failed for $file');
+    }
+  }
+
+  /// Checks whether the shared file [file] (bare filename) may be
+  /// deleted. A live lease — any package having opened the file within
+  /// [leaseStaleAfter] — blocks deletion; the UI prompts naming the file
+  /// and the leasing package. [SharedDeleteGuard.onlyCopy] is true when
+  /// the file is the only copy of its catalog entry in the folder (same
+  /// sha256 appearing once); an unknown sha256 counts as only-copy. A
+  /// missing or corrupt `leases` array parses as empty, so the guard
+  /// degrades to the only-copy confirmation, never a failure. Runs a
+  /// fresh scan so the only-copy count is current.
+  Future<SharedDeleteGuard> checkDeleteSharedModel(String file) async {
+    final models = await scan();
+    final index = _lastIndex ?? SharedGgufIndex.empty();
+    String? liveLeasePackage;
+    final now = DateTime.now().toUtc();
+    for (final lease in index.leasesForFile(file)) {
+      if (now.difference(lease.lastOpen) < leaseStaleAfter) {
+        liveLeasePackage = lease.package;
+        break;
+      }
+    }
+    SharedModelInfo? match;
+    for (final m in models) {
+      if (m.file == file) match = m;
+    }
+    var onlyCopy = true;
+    final sha = match?.sha256;
+    if (sha != null) {
+      var copies = 0;
+      for (final m in models) {
+        if (m.sha256 == sha) copies++;
+      }
+      onlyCopy = copies <= 1;
+    }
+    return SharedDeleteGuard(
+      blockedByLease: liveLeasePackage != null,
+      leasingPackage: liveLeasePackage,
+      onlyCopy: onlyCopy,
+    );
+  }
+
+  /// Deletes the shared file [file] (bare filename) under the D13
+  /// guard. Without [userConfirmed], a live lease returns
+  /// [SharedDeleteResult.blockedByLease] (naming the leasing package)
+  /// and an only-copy file returns [SharedDeleteResult.needsConfirmation];
+  /// the UI prompts and retries with `userConfirmed: true`. A confirmed
+  /// delete removes the file's leases — live ones confirmed past, and
+  /// stale ones — and its index entry. The migration failure cleanup
+  /// (`deleteStoreFile` on a just-created copy) does not go through
+  /// here and needs no guard. Throws [SharedGgufGrantLost] when the
+  /// grant is gone; other failures return
+  /// [SharedDeleteResult.failed].
+  Future<SharedDeleteAttempt> deleteSharedModel(
+    String file, {
+    bool userConfirmed = false,
+  }) async {
+    if (!_isBareFileName(file)) {
+      return const SharedDeleteAttempt(SharedDeleteResult.failed);
+    }
+    final guard = await checkDeleteSharedModel(file);
+    if (guard.blockedByLease && !userConfirmed) {
+      return SharedDeleteAttempt(
+        SharedDeleteResult.blockedByLease,
+        leasingPackage: guard.leasingPackage,
+      );
+    }
+    if (guard.onlyCopy && !userConfirmed) {
+      return const SharedDeleteAttempt(SharedDeleteResult.needsConfirmation);
+    }
+    try {
+      final folder = await getFolderInfo();
+      final uri = await _storeFileUri(folder.folderUri, file);
+      if (uri == null) {
+        return const SharedDeleteAttempt(SharedDeleteResult.notFound);
+      }
+      await _invoke('deleteStoreFile', {'uri': uri});
+      var index = _lastIndex ?? await _readIndex(folder.folderUri);
+      index = index.withoutLeasesForFile(file, updatedBy: packageName);
+      index = index.withoutFile(file, updatedBy: packageName);
+      await _writeIndex(folder.folderUri, index);
+      _lastIndex = index;
+      _lastScan = null;
+      return const SharedDeleteAttempt(SharedDeleteResult.deleted);
+    } on SharedGgufGrantLost {
+      rethrow;
+    } catch (_) {
+      return const SharedDeleteAttempt(SharedDeleteResult.failed);
+    }
+  }
+
+  static bool _isBareFileName(String name) {
+    if (name.isEmpty) return false;
+    if (name == '.' || name == '..') return false;
+    if (name.contains('/') || name.contains('\\')) return false;
+    return true;
   }
 
   // ---- migration (spec §9) ----
@@ -804,6 +1351,12 @@ class SharedGgufStoreService {
     }
   }
 
+  /// D12 single-writer convention: the app that downloads (or migrates)
+  /// a model writes the entry; every other app merges on read. There is
+  /// no cross-process lock in the SAF API, so two apps writing at once
+  /// is last-writer-wins — and `rebuildIndexFromScan()` recovers a lost
+  /// entry from the folder. The Kotlin side publishes atomically
+  /// (temp + rename, spec D7).
   Future<void> _writeIndex(String folderUri, SharedGgufIndex index) async {
     await _invoke('writeTextFile', {
       'folderUri': folderUri,
