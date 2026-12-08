@@ -197,3 +197,14 @@ Fit here: the step-counter foreground service (StepCounterForegroundService, hea
 NOTE: docs/ is gitignored in this repo (.gitignore:198) — these files were force-added, as with the TS/Node + HTML/CSS/JS handbooks in PR #85, the Dart/Flutter 10-pack in PR #98, the Git/CI-CD 10-pack in PR #101, and the Testing/QA 10-pack in PR #102.
 
 Working notes (tuned to this repo): `~/workspace/research_notes/android-background-sensors-thermal-master-handbook-notes.md` on Phoenix's side.
+## Android Sensors, GNSS & CameraX Complete 10-Pack Masterbook (Dec 2026)
+
+Reference set handed over by Glenn, 4 Dec 2026. Keep in repo so any agent working the app can read the same source.
+
+- `android_sensors_gnss_camerax_complete_masterbook_15_xcdv.pdf` — Android Sensors, GNSS & CameraX Complete 10-Pack Masterbook, all 10 packs, 21 pp (Android Location & GNSS — LocationManager, Fused & Satellites; GPS Track Recording, Drift Filtering, GPX Export & Battery; Compass, Magnetometer, Barometer & Sensor Fusion; CameraX Architecture — Preview, ImageCapture & ImageAnalysis; EXIF Metadata, GPS Geotagging, Privacy Scrubbing & Thumbnails; Offline Field Math — Haversine, Bearing, MGRS-UTM & Solar-Lunar; Field Connectivity — BLE Sensors, Wi-Fi Direct & USB OTG; Android 14-16 Permissions, Scoped Storage & Background Survival; Field-Companion Testing — Mock GPS, Sensor Replay & Device QA; Master Index & Visual Gallery).
+
+Fit here: live surface in pubspec.yaml — geolocator ^14.0.3 (meeting-finder/map location) + mobile_scanner ^3.5.6 (QR scan for the fellowship handshake; CameraX-based on Android) + qr_flutter. Pack 4's CameraX row is the scanner's lens; Pack 1's GNSS row is the meeting-finder's. The Background Work set covers sensors broadly; this book covers GNSS/CameraX specifics.
+
+NOTE: docs/ is gitignored in this repo (.gitignore:198) — these files were force-added, as with the TS/Node + HTML/CSS/JS handbooks in PR #85, the Dart/Flutter 10-pack in PR #98, the Git/CI-CD 10-pack in PR #101, and the Testing/QA 10-pack in PR #102.
+
+Working notes (tuned to this repo): `~/workspace/research_notes/android-sensors-gnss-camerax-master-handbook-notes.md` on Phoenix's side.
