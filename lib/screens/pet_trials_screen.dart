@@ -296,6 +296,11 @@ class _PetTrialsScreenState extends ConsumerState<PetTrialsScreen>
   }
 
   void _doLunge() async {
+    // U14: same reduce-motion guard as [_doShake]/[_doFlash] — the lunge is
+    // a positional jump, so under reduce-motion it is skipped outright
+    // rather than played instantly (there is no end state to land on; the
+    // monster simply does not move).
+    if (appReduceMotion(context)) return;
     _lungeN.value = 14;
     await Future<void>.delayed(const Duration(milliseconds: 120));
     if (mounted) _lungeN.value = 0;
@@ -564,20 +569,31 @@ class _PetTrialsScreenState extends ConsumerState<PetTrialsScreen>
                       Row(
                         mainAxisAlignment: MainAxisAlignment.spaceEvenly,
                         children: [
-                          _GearStat(
-                            label: 'Relics Earned',
-                            value: _relicCount.toString(),
-                            icon: Icons.workspace_premium_outlined,
+                          // Expanded, not intrinsic width: at 400dp the
+                          // three labels need ~405dp under the Ahem test
+                          // font (and overflow on device at 2.0x text
+                          // scale), so each stat takes a third and its
+                          // label wraps instead of pushing the Row over.
+                          Expanded(
+                            child: _GearStat(
+                              label: 'Relics Earned',
+                              value: _relicCount.toString(),
+                              icon: Icons.workspace_premium_outlined,
+                            ),
                           ),
-                          _GearStat(
-                            label: 'Path Level',
-                            value: pet.pathLevelComputed.toString(),
-                            icon: Icons.star_outline,
+                          Expanded(
+                            child: _GearStat(
+                              label: 'Path Level',
+                              value: pet.pathLevelComputed.toString(),
+                              icon: Icons.star_outline,
+                            ),
                           ),
-                          _GearStat(
-                            label: 'Ability Slots',
-                            value: pet.abilitySlots.toString(),
-                            icon: Icons.inventory_2_outlined,
+                          Expanded(
+                            child: _GearStat(
+                              label: 'Ability Slots',
+                              value: pet.abilitySlots.toString(),
+                              icon: Icons.inventory_2_outlined,
+                            ),
                           ),
                         ],
                       ),
@@ -1389,6 +1405,7 @@ class _GearStat extends StatelessWidget {
         const SizedBox(height: 2),
         Text(
           label,
+          textAlign: TextAlign.center,
           style: TextStyle(
             color: Theme.of(context).colorScheme.onSurfaceVariant,
             fontSize: 11,

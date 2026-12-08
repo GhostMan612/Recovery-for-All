@@ -20,6 +20,7 @@ import 'package:flutter/services.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 import '../core/constellation_geometry.dart';
+import '../core/motion/app_motion.dart';
 import '../core/theme/app_colors.dart';
 import '../database/recovery_database.dart';
 import '../services/community_feed_service.dart';
@@ -602,6 +603,11 @@ class _ConstellationCanvasState extends State<_ConstellationCanvas> with TickerP
   @override
   void didChangeDependencies() {
     super.didChangeDependencies();
+    // U14: the focus zoom honours reduce-motion through AppMotion — the
+    // duration collapses to zero, so focusing a star lands instantly
+    // instead of animating. The 500 ms base is unchanged otherwise.
+    _focusController.duration =
+        AppMotion.duration(context, const Duration(milliseconds: 500));
     // 80 stars twinkling on a 4s infinite loop. Static stars are still a
     // complete constellation, so reduce-motion just freezes them.
     if (appReduceMotion(context)) {

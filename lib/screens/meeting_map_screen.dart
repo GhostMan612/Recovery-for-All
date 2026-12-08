@@ -154,6 +154,12 @@ class _MeetingMapScreenState extends ConsumerState<MeetingMapScreen> {
   // a system glyph (invariant 12).
   IconData? _weatherIcon;
   String _locationDebug = '';
+  /// Fail-soft-once budget (T2): `deniedForever` may only open app settings
+  /// once per denial. Every recenter re-runs [_resolveLocation], and without
+  /// this the OS settings page re-opened on every tap after a permanent
+  /// denial. Reset when the permission state leaves `deniedForever`, so a
+  /// NEW permanent denial still gets its one prompt.
+  bool _deniedForeverPromptShown = false;
   bool _downloading = false;
   List<Marker> _cachedMarkers = [];
   List<Marker> _userMarkers = [];
@@ -241,8 +247,19 @@ class _MeetingMapScreenState extends ConsumerState<MeetingMapScreen> {
         permission = await widget.locationService.requestPermission();
       }
       if (permission == LocationPermission.deniedForever) {
-        // Only the OS app-settings page can undo this one.
-        await widget.locationService.openAppSettings();
+        // Only the OS app-settings page can undo this one — and only ONCE
+        // per denial. Recenter re-runs this resolver, so an unguarded call
+        // re-opened settings on every tap after a permanent denial. After
+        // the one prompt the debug line below is the only trace.
+        if (!_deniedForeverPromptShown) {
+          _deniedForeverPromptShown = true;
+          await widget.locationService.openAppSettings();
+        }
+      } else {
+        // A later grant (or a fresh non-forever denial) resets the
+        // once-per-denial budget, so a NEW permanent denial still gets its
+        // one prompt.
+        _deniedForeverPromptShown = false;
       }
       if (permission == LocationPermission.denied ||
           permission == LocationPermission.deniedForever) {
@@ -2275,6 +2292,15 @@ final proceed = await showDialog<bool>(
               onTap: _promptEnableTiles,
             ),
           ),
+        // Pin legend (U12): the four pin fills + the user pin, exactly as
+        // _pinColor/_rebuildMarkers render them. Hidden while the route
+        // detail card is up — the card occupies the same bottom strip.
+        if (_selectedStreetRoute == null)
+          const Positioned(
+            left: 12,
+            bottom: 12,
+            child: MapPinLegend(),
+          ),
         if (_selectedStreetRoute != null && _selectedMeeting != null)
           Positioned(
             left: 12,
@@ -2754,6 +2780,116 @@ class _MapButton extends StatelessWidget {
           ),
         ),
       ),
+    );
+  }
+}
+
+/// Legend for the map pins in [_buildMap]. (U12)
+///
+/// One row per pin type the screen actually renders — the four fills from
+/// `_pinColor` (live / online / starting soon / default) plus the user pin
+/// from `_rebuildMarkers`. No category is invented here: a new pin type must
+/// add a row here too, and a removed one must drop its row. The swatches
+/// reuse the real fills (and, for the glyph, the same luminance rule as
+/// `_pinIconColor`), so a palette change cannot silently desync the legend
+/// from the pins.
+class MapPinLegend extends StatelessWidget {
+  const MapPinLegend({super.key});
+
+  @override
+  Widget build(BuildContext context) {
+    final scheme = Theme.of(context).colorScheme;
+    return Material(
+      key: const Key('map_pin_legend'),
+      elevation: 2,
+      color: scheme.surfaceContainer,
+      borderRadius: BorderRadius.circular(12),
+      child: Padding(
+        padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            _PinLegendRow(
+                fill: scheme.tertiary,
+                icon: Icons.groups_2,
+                label: 'Live now'),
+            const SizedBox(height: 6),
+            _PinLegendRow(
+                fill: AppColors.pinOnline,
+                icon: Icons.videocam,
+                label: 'Online'),
+            const SizedBox(height: 6),
+            _PinLegendRow(
+                fill: AppColors.pinSoon,
+                icon: Icons.groups_2,
+                label: 'Starting soon'),
+            const SizedBox(height: 6),
+            _PinLegendRow(
+                fill: scheme.primary,
+                icon: Icons.groups_2,
+                label: 'Meeting'),
+            const SizedBox(height: 6),
+            _PinLegendRow.userPin(color: scheme.primary),
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+/// One legend row: a 20dp pin swatch + label.
+///
+/// The user-pin row replicates the `_rebuildMarkers` user pin (translucent
+/// fill, solid border, `person_pin_circle` glyph) instead of a plain fill,
+/// so it reads as the same pin rather than a fifth meeting colour.
+class _PinLegendRow extends StatelessWidget {
+  final Color fill;
+  final IconData icon;
+  final String label;
+  final bool isUserPin;
+
+  const _PinLegendRow({
+    required this.fill,
+    required this.icon,
+    required this.label,
+  }) : isUserPin = false;
+
+  const _PinLegendRow.userPin({required Color color})
+      : fill = color,
+        icon = Icons.person_pin_circle,
+        label = 'You',
+        isUserPin = true;
+
+  @override
+  Widget build(BuildContext context) {
+    final scheme = Theme.of(context).colorScheme;
+    // Same rule as `_pinIconColor`: relative luminance decides the glyph,
+    // because the fill can be a scheme role (flips with brightness) or a
+    // fixed domain token (does not).
+    final iconColor = isUserPin
+        ? scheme.onPrimary
+        : (fill.computeLuminance() > 0.45 ? Colors.black : Colors.white);
+    return Row(
+      mainAxisSize: MainAxisSize.min,
+      children: [
+        Container(
+          width: 20,
+          height: 20,
+          decoration: BoxDecoration(
+            shape: BoxShape.circle,
+            color:
+                isUserPin ? fill.withValues(alpha: 0.3) : fill,
+            border: Border.all(
+                color: fill, width: isUserPin ? 2 : 1.4),
+          ),
+          child: Icon(icon, size: 12, color: iconColor),
+        ),
+        const SizedBox(width: 8),
+        Text(label,
+            style: TextStyle(
+                color: scheme.onSurface, fontSize: 12)),
+      ],
     );
   }
 }
