@@ -339,6 +339,24 @@ class SharedGgufIndex {
     );
   }
 
+  /// Model-id lookup for download dedup.
+  ///
+  /// Adapted from PocketPal AI (MIT License; Copyright (c) 2024 Asghar
+  /// Ghorbani) — src/store/ModelStore.ts (download dedup by model id):
+  /// PocketPal dedups its model list by the full model id
+  /// (author/repo/filename) so a kept download suppresses the stub for
+  /// the same id. Here the same rule resolves a catalog model id to its
+  /// index entry: by the catalog SHA-256 first (a shared file keeps its
+  /// Hugging Face basename, which never equals the model id), else by
+  /// the legacy `<id>.gguf` filename for a migrated file.
+  SharedIndexEntry? entryForModelId(String modelId, {String? sha256Hex}) {
+    if (sha256Hex != null) {
+      final bySha = entryForSha(sha256Hex);
+      if (bySha != null) return bySha;
+    }
+    return entryForFile('$modelId.gguf');
+  }
+
   /// Merges [other] into this index, keyed by sha256. For a hash present
   /// in both, the entry with the later `verified_at` wins (then the later
   /// `added_at`, then the incoming entry — last-writer-wins, spec D7).

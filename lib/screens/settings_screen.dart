@@ -195,6 +195,17 @@ class SettingsScreenState extends ConsumerState<SettingsScreen> {
     await _loadGgufState();
   }
 
+  /// Model ids available anywhere, keyed once per model id: the legacy
+  /// downloaded set ∪ the catalog ids present in the last shared-folder
+  /// scan. A shared copy suppresses the catalog download card for the
+  /// same id (PocketPal dedup rule — see
+  /// [SharedGgufStoreService.modelIdsInScan]): the kept download is the
+  /// card, the stub never renders.
+  Set<String> get _ggufAvailable => {
+        ..._ggufDownloaded,
+        ...SharedGgufStoreService.modelIdsInScan(_sharedModels),
+      };
+
   Future<void> _loadGgufState() async {
     final service = GgufModelService();
     await service.detectDeviceTier();
@@ -1893,10 +1904,10 @@ class SettingsScreenState extends ConsumerState<SettingsScreen> {
                         dense: true,
                         contentPadding: EdgeInsets.zero,
                         leading: Icon(
-                          _ggufDownloaded.contains(model.id)
+                          _ggufAvailable.contains(model.id)
                               ? Icons.check_circle
                               : Icons.download_outlined,
-                          color: _ggufDownloaded.contains(model.id)
+                          color: _ggufAvailable.contains(model.id)
                               ? Theme.of(context).colorScheme.tertiary
                               : Theme.of(context).colorScheme.primary,
                           size: 22,
@@ -1975,14 +1986,23 @@ class SettingsScreenState extends ConsumerState<SettingsScreen> {
                                       await _deleteGgufModel(model);
                                     },
                                   )
-                                : IconButton(
+                                // Available in the shared folder only:
+                                // no download button (the kept download
+                                // suppresses the stub — PocketPal dedup
+                                // rule) and no delete button either: the
+                                // shared copy lives in a folder other
+                                // Sovereign apps share, so deleting it is
+                                // a separate decision, not this card's.
+                                : _ggufAvailable.contains(model.id)
+                                    ? null
+                                    : IconButton(
                                     tooltip: 'Download model',
                                     icon: Icon(Icons.download,
                                         color: Theme.of(context).colorScheme.primary, size: 20),
                                     onPressed: () => _downloadGgufModel(model),
                                   ),
                         onTap: () {
-                          if (_ggufDownloaded.contains(model.id)) {
+                          if (_ggufAvailable.contains(model.id)) {
                             GgufModelService().setSelectedModelId(model.id);
                             setState(() => _ggufSelectedModel = model.id);
                           }
