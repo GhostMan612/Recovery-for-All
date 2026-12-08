@@ -417,7 +417,7 @@ class QuestProgressor {
 
     try {
       final prefs = await _safePrefs();
-      final raw = prefs?.getString(_keyQuestStreak);
+      final raw = await prefs?.getString(_keyQuestStreak);
       if (raw != null) {
         final decoded = jsonDecode(raw);
         if (decoded is Map<String, dynamic>) {
