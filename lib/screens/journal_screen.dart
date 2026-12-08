@@ -24,6 +24,7 @@ import '../features/journal/application/journal_label_service.dart';
 import '../features/journal/ui/journal_label_widgets.dart';
 import '../features/progression/application/recovery_action_coordinator.dart';
 import '../features/progression/domain/recovery_action.dart';
+import '../features/sync/application/outbox_producer.dart';
 
 class JournalScreen extends ConsumerStatefulWidget {
   final RecoveryDatabase database;
@@ -365,6 +366,16 @@ class _JournalScreenState extends ConsumerState<JournalScreen> with WidgetsBindi
           overrideKey: key,
         );
       }
+
+      // M6: enqueue the journal delta in the encrypted outbox (best
+      // effort — an outbox failure must never fail the save). The
+      // session key rides along so the append does not re-read (or
+      // mint) a key behind the screen's back.
+      await OutboxProducer.enqueueJournalEntry(
+        db: widget.database,
+        entry: entry,
+        masterKey: key,
+      );
 
       final coordinator = RecoveryActionCoordinator(
         database: widget.database,
@@ -1181,6 +1192,13 @@ class _JournalEntryEditSheetState extends State<_JournalEntryEditSheet> {
         widget.entry.id,
         _labels,
         overrideKey: widget.masterKey,
+      );
+      // M6: enqueue the edited entry as a new delta for the same
+      // entity id (best effort — the edit is already saved).
+      await OutboxProducer.enqueueJournalEntry(
+        db: widget.database,
+        entry: updated,
+        masterKey: widget.masterKey,
       );
       if (!mounted) return;
       Navigator.of(context).pop();

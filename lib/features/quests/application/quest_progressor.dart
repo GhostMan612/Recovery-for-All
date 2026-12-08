@@ -14,6 +14,7 @@ import '../../../database/recovery_database.dart';
 import '../../progression/application/recovery_action_coordinator.dart';
 import '../../progression/domain/recovery_action.dart';
 import '../../progression/domain/reward_policy.dart';
+import '../../sync/application/outbox_producer.dart';
 import '../data/quest_catalog.dart';
 import '../domain/quest_instance.dart';
 import '../domain/quest_streak.dart';
@@ -195,6 +196,18 @@ class QuestProgressor {
     }
 
     await _saveInstances(today, updated);
+
+    // M6: enqueue each completed quest in the encrypted outbox (best
+    // effort — the completion is already durable locally). Progress
+    // increments are not deltas; only the completed state syncs.
+    for (final completedQuest in completed) {
+      await OutboxProducer.enqueueQuestCompleted(
+        db: database,
+        instance: completedQuest,
+        nowMs: DateTime.now().millisecondsSinceEpoch,
+      );
+    }
+
     return QuestProgressResult(
       updatedQuests: updated,
       newlyCompletedQuests: completed,
@@ -335,6 +348,14 @@ class QuestProgressor {
     await recordQuestStreakDay();
 
     await _saveInstances(today, instances);
+
+    // M6: enqueue the completed quest in the encrypted outbox (best
+    // effort — the completion is already durable locally).
+    await OutboxProducer.enqueueQuestCompleted(
+      db: database,
+      instance: completed,
+      nowMs: DateTime.now().millisecondsSinceEpoch,
+    );
 
     final questRewardAction = RecoveryAction(
       eventId: eventId,

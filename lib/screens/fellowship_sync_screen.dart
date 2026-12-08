@@ -12,6 +12,7 @@ import 'package:qr_flutter/qr_flutter.dart';
 
 import '../core/clock.dart';
 import '../database/recovery_database.dart';
+import '../features/sync/application/outbox_producer.dart';
 import '../services/fellowship_attestation_service.dart';
 import '../services/xp_engine_service.dart';
 
@@ -140,12 +141,15 @@ class FellowshipSyncScreen extends StatefulWidget {
         }),
       );
 
+      // Hoisted into a local so the returned record (and the outbox
+      // delta) can reuse the exact stored id.
+      final syncId = 'sync_${clock().microsecondsSinceEpoch}';
       await database.addFellowshipSync(FellowshipSync(
         // Keyed on the timestamp ALONE. An earlier id mixed in
         // `peerAlias.hashCode()`, which is not a secret, and
         // `addFellowshipSync` is `insertOnConflictUpdate` — so a
         // colliding id silently overwrote an earlier, unrelated sync row.
-        id: 'sync_${clock().microsecondsSinceEpoch}',
+        id: syncId,
         peerAlias: peerAlias,
         timestamp: nowMs,
         xpAwarded: xp,
@@ -153,7 +157,12 @@ class FellowshipSyncScreen extends StatefulWidget {
         attested: 1,
         role: role,
       ));
-      return HandshakeRecord.recorded(grant: grant, xp: xp);
+      return HandshakeRecord.recorded(
+        grant: grant,
+        xp: xp,
+        syncId: syncId,
+        timestampMs: nowMs,
+      );
     });
   }
 
@@ -163,12 +172,19 @@ class FellowshipSyncScreen extends StatefulWidget {
 
 /// Outcome of [FellowshipSyncScreen.recordHandshake].
 class HandshakeRecord {
-  const HandshakeRecord.recorded({required this.grant, required this.xp})
-      : recorded = true,
+  const HandshakeRecord.recorded({
+    required this.grant,
+    required this.xp,
+    this.syncId,
+    this.timestampMs,
+  })  : recorded = true,
         blockedAlias = null;
 
-  const HandshakeRecord.blocked({required this.blockedAlias})
-      : recorded = false,
+  const HandshakeRecord.blocked({
+    required this.blockedAlias,
+    this.syncId,
+    this.timestampMs,
+  })  : recorded = false,
         grant = null,
         xp = 0;
 
@@ -183,6 +199,14 @@ class HandshakeRecord {
 
   /// The alias the cooldown block named, when blocked.
   final String? blockedAlias;
+
+  /// The stored sync row id (`sync_<microseconds>`), when recorded.
+  /// The outbox delta reuses it as its entity id so a peer applies
+  /// the same handshake exactly once.
+  final String? syncId;
+
+  /// The stored row's timestamp, when recorded.
+  final int? timestampMs;
 }
 
 class _FellowshipSyncScreenState extends State<FellowshipSyncScreen> {
@@ -580,6 +604,23 @@ class _FellowshipSyncScreenState extends State<FellowshipSyncScreen> {
     }
     final grant = record.grant!;
     final xp = record.xp;
+
+    // M6: enqueue the handshake delta in the encrypted outbox (best
+    // effort — the handshake is already recorded and paid). Placed
+    // before the `mounted` exits so a disposed widget still syncs.
+    final syncId = record.syncId;
+    final timestampMs = record.timestampMs;
+    if (syncId != null && timestampMs != null) {
+      await OutboxProducer.enqueueFellowshipHandshake(
+        db: widget.database,
+        syncId: syncId,
+        peerAlias: peerAlias,
+        peerKey: peerKey,
+        role: role,
+        timestampMs: timestampMs,
+        xpAwarded: xp,
+      );
+    }
 
     // Both `mounted` exits below are AFTER the row is written and the XP is
     // granted, so the handshake WAS recorded: return true, not false. The
