@@ -235,6 +235,14 @@ class SharedGgufStoreService {
       final bytes = raw['sizeBytes'] is num
           ? (raw['sizeBytes'] as num).toInt()
           : null;
+      // `DocumentFile.lastModified()` returns 0 when the provider does
+      // not know the mtime — that is "unknown", not the epoch.
+      final lastModifiedMs = raw['lastModified'] is num
+          ? (raw['lastModified'] as num).toInt()
+          : null;
+      final lastModified = lastModifiedMs != null && lastModifiedMs > 0
+          ? DateTime.fromMillisecondsSinceEpoch(lastModifiedMs, isUtc: true)
+          : null;
       final entry = index.entryForFile(name);
 
       GgufHeader? header;
@@ -256,6 +264,7 @@ class SharedGgufStoreService {
             recognized: false,
             bytes: bytes,
             sha256: entry?.sha256,
+            lastModified: lastModified,
             verified: entry != null,
             source: entry != null
                 ? SharedModelSource.indexOnly
@@ -324,6 +333,7 @@ class SharedGgufStoreService {
           paramsSource: paramsSource,
           bytes: bytes,
           sha256: sha256,
+          lastModified: lastModified,
           verified: verified,
           source: entry != null
               ? SharedModelSource.both
@@ -533,6 +543,35 @@ class SharedGgufStoreService {
       } catch (_) {}
     }
     return GgufModelService().isModelDownloaded(modelId);
+  }
+
+  /// mtime of the shared file matching [modelId] (by catalog SHA-256 or
+  /// the `<id>.gguf` name), from the last scan — null when the store is
+  /// not set up, no scan has run, no file matches, or the grant is gone.
+  /// Scans only when the cached scan was invalidated (a download or a
+  /// migration nulls it), so the chatbot's per-message fingerprint read
+  /// costs no I/O in the steady state and one cheap index-covered scan
+  /// right after a re-download — exactly when the mtime matters. Never
+  /// throws.
+  Future<DateTime?> sharedModelModified(String modelId) async {
+    try {
+      if (!await isSetup()) return null;
+      final models = _lastScan ?? await scan();
+      final catalogModel = _catalogById(modelId);
+      for (final m in models) {
+        if (!m.recognized) continue;
+        if (catalogModel?.sha256Hex != null &&
+            m.sha256 == catalogModel!.sha256Hex) {
+          return m.lastModified;
+        }
+        if (m.file == '$modelId.gguf') return m.lastModified;
+      }
+    } on SharedGgufGrantLost {
+      return null;
+    } catch (_) {
+      return null;
+    }
+    return null;
   }
 
   /// Resolves a catalog model to an open fd path for the loader, or null

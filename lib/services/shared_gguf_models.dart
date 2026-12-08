@@ -33,6 +33,7 @@ class SharedModelInfo {
     this.paramsSource,
     this.bytes,
     this.sha256,
+    this.lastModified,
     this.verified = false,
     this.source = SharedModelSource.headerOnly,
   });
@@ -68,6 +69,13 @@ class SharedModelInfo {
 
   /// Lowercase hex SHA-256, when known.
   final String? sha256;
+
+  /// File mtime from the SAF `listStoreFiles` payload
+  /// (`DocumentFile.lastModified()`, epoch ms, UTC). Null when the
+  /// provider does not report one (the channel sends 0). The chatbot's
+  /// load-failure fingerprint keys off this for shared-only models,
+  /// whose legacy app-private file has no mtime at all (#113 follow-up).
+  final DateTime? lastModified;
 
   /// True when a SHA-256 is known for this file (from the index, or
   /// stream-hashed during this scan). The loader still re-verifies

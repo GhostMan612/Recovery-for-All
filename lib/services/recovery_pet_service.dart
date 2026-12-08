@@ -802,13 +802,26 @@ class RecoveryPetService {
   /// Best-effort: on any failure the key is left in place and the
   /// next cap read retries; the Drift ledger stays authoritative.
   static Future<void> migrateLegacyEarnDayLedger() async {
+    // No database bound: there is nowhere to carry the balance into.
+    // Check FIRST, before touching SharedPreferences — getInstance()
+    // never completes in a harness that never registered a prefs store
+    // (a widget test without setMockInitialValues), and a best-effort
+    // migration must not block the caller on that. The key stays in
+    // place for a retry once a database is bound (same as before; the
+    // old code checked _db after the prefs read, which is exactly the
+    // order that hung the daily-reflection save).
+    if (_db == null) return;
     try {
-      final prefs = await SharedPreferences.getInstance();
+      // Bounded read: a prefs store that cannot answer (unmocked
+      // harness, unavailable store) must not stall a grant — the disk
+      // read is milliseconds when the store works, so 500ms only ever
+      // fires when it never would have returned. The key stays in place
+      // and the next cap read retries.
+      final prefs = await SharedPreferences.getInstance().timeout(
+        const Duration(milliseconds: 500),
+      );
       final stored = prefs.getString(_keyEarnDayLegacy);
       if (stored == null) return;
-      // Nothing to carry the balance into yet; leave the key in place
-      // and retry once a database is bound.
-      if (_db == null) return;
       final dayKey = _todayKey();
       if (stored.startsWith(dayKey)) {
         final legacyTotal = int.tryParse(stored.split(':').last) ?? 0;

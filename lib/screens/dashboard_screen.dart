@@ -761,6 +761,12 @@ Future<void> _handleWalk() async {
   final GlobalKey<SettingsScreenState> _profileKey =
       GlobalKey<SettingsScreenState>();
 
+  /// Lets the shell collapse the companion-guide tutorial panel from the
+  /// Android-back handler (same pattern as [_profileKey]): back while the
+  /// panel is expanded collapses it instead of leaving the tab.
+  final GlobalKey<CompanionGuideOverlayState> _guideOverlayKey =
+      GlobalKey<CompanionGuideOverlayState>();
+
   /// Kept for the ordering calls that index into [_layout] lists; the shell
   /// itself no longer uses an int.
   int get _selectedIndex => _selected.index;
@@ -910,6 +916,11 @@ Future<void> _handleWalk() async {
             canPop: false,
             onPopInvokedWithResult: (didPop, _) {
               if (didPop) return;
+              // An expanded tutorial panel consumes the back gesture by
+              // collapsing, before the shell navigates or exits.
+              if (_guideOverlayKey.currentState?.collapsePanel() ?? false) {
+                return;
+              }
               if (_selected != DashboardDestination.backTarget) {
                 setState(() => _selected = DashboardDestination.backTarget);
               } else {
@@ -945,6 +956,7 @@ Future<void> _handleWalk() async {
           if (_guideOverlayReady)
             Positioned.fill(
               child: CompanionGuideOverlay(
+                key: _guideOverlayKey,
                 guideService: CompanionGuideService.instance,
               ),
             ),

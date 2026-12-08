@@ -18,23 +18,10 @@ import '../database/recovery_database.dart';
 import '../features/tickets/application/ticket_service.dart';
 import '../features/tickets/domain/ticket_fsm.dart';
 
-/// Fixed category list for new tickets. `TicketService.create` takes a free
-/// `String`, and the existing RP-05b tests use only `safety` and `meeting`,
-/// so these five values are this screen's choice, not a domain enum.
-const List<(String, String)> ticketCategories = <(String, String)>[
-  ('safety', 'Safety'),
-  ('meeting', 'Meeting'),
-  ('app', 'App help'),
-  ('fellowship', 'Fellowship'),
-  ('other', 'Other'),
-];
-
-String ticketCategoryLabel(String value) {
-  for (final (id, label) in ticketCategories) {
-    if (id == value) return label;
-  }
-  return value;
-}
+/// Label for a stored category value. Known values take the enum label;
+/// an unknown stored value renders as-is instead of being relabelled.
+String ticketCategoryLabel(String value) =>
+    TicketCategory.tryParse(value)?.label ?? value;
 
 String ticketStatusLabel(TicketStatus status) {
   return switch (status) {
@@ -389,7 +376,7 @@ class _TicketCreateSheet extends StatefulWidget {
 
 class _TicketCreateSheetState extends State<_TicketCreateSheet> {
   final _noteController = TextEditingController();
-  String _category = ticketCategories.first.$1;
+  TicketCategory _category = TicketCategory.safety;
   bool _isSaving = false;
 
   @override
@@ -408,7 +395,7 @@ class _TicketCreateSheetState extends State<_TicketCreateSheet> {
         // Repo convention for Drift row ids: a type prefix plus the creation
         // millisecond timestamp (cf. `coach_…`, `meeting_…`, `manual_…`).
         id: 'ticket_$nowMs',
-        category: _category,
+        category: _category.name,
         note: _noteController.text.trim(),
         nowMs: nowMs,
       );
@@ -457,17 +444,17 @@ class _TicketCreateSheetState extends State<_TicketCreateSheet> {
               ),
             ),
             const SizedBox(height: 16),
-            DropdownButtonFormField<String>(
+            DropdownButtonFormField<TicketCategory>(
               // `value` is deprecated; `initialValue` + a category key
               // rebuilds the field with the newly selected value.
               key: ValueKey(_category),
               initialValue: _category,
               decoration: const InputDecoration(labelText: 'Category'),
-              items: ticketCategories
+              items: TicketCategory.values
                   .map(
-                    (c) => DropdownMenuItem<String>(
-                      value: c.$1,
-                      child: Text(c.$2),
+                    (c) => DropdownMenuItem<TicketCategory>(
+                      value: c,
+                      child: Text(c.label),
                     ),
                   )
                   .toList(growable: false),

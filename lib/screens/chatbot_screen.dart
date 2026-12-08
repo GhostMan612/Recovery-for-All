@@ -71,15 +71,15 @@ class _ChatbotScreenState extends State<ChatbotScreen> {
   // per message — but a re-downloaded file (new mtime) is retried, so the
   // Settings recovery flow the notice points at actually works.
   //
-  // KNOWN GAP (P1 + shared-store merge, Dec 2026): the mtime comes from
-  // [GgufModelService.getModelFileModified], which stats only the legacy
-  // app-private file. A model that lives only in the shared folder has
-  // no legacy mtime, so its fingerprint is `<modelId>@null` and an
-  // in-session re-download from Settings does not reset it — the load is
-  // retried after an app restart (state resets), or after a re-download
-  // from this screen (which clears the fingerprint on success). Fixing
-  // it needs the shared scan to carry the file's lastModified (add it to
-  // `SharedModelInfo` and the channel payload); follow-up, not this PR.
+  // #113 follow-up (Dec 2026): the mtime used to come only from
+  // [GgufModelService.getModelFileModified], which stats the legacy
+  // app-private file, so a shared-only model fingerprinted as
+  // `<modelId>@null` and an in-session re-download from Settings never
+  // reset it. The fingerprint now falls back to the shared scan's
+  // mtime ([SharedGgufStoreService.sharedModelModified], carried on
+  // `SharedModelInfo.lastModified` — the channel already returned it,
+  // the Dart scan just dropped it). A re-download invalidates the
+  // cached scan, so the next message re-scans and sees the new mtime.
   String? _ggufLoadFailedFingerprint;
 
   @override
@@ -234,8 +234,14 @@ class _ChatbotScreenState extends State<ChatbotScreen> {
               GgufInferenceService.loadedModelId != modelId;
           var loadOk = !needsLoad;
           if (needsLoad) {
-            final modified =
+            var modified =
                 await GgufModelService().getModelFileModified(modelId);
+            // A shared-only model has no legacy file: fall back to the
+            // shared scan's mtime, so an in-session re-download from
+            // Settings resets the fingerprint and the load is retried
+            // instead of staying suppressed until an app restart.
+            modified ??=
+                await SharedGgufStoreService().sharedModelModified(modelId);
             final fingerprint =
                 '$modelId@${modified?.millisecondsSinceEpoch}';
             if (fingerprint != _ggufLoadFailedFingerprint) {

@@ -220,6 +220,85 @@ void main() {
     });
 
     testWidgets(
+        'Android back collapses the expanded panel instead of leaving the tab',
+        (tester) async {
+      await pumpShell(tester);
+      expect(overlayBubble(tester), findsOneWidget);
+
+      // The shell renders a NavigationBar below the 600dp breakpoint and
+      // a NavigationRail at/above it; the test must drive whichever is
+      // mounted, not assume one. Pinning a phone surface is NOT the fix:
+      // at 411dp the Path tab's PledgeCard / pet card overflow (see the
+      // lane report), while the default 800x600 surface renders clean.
+      // The back behaviour under test is layout-independent — the same
+      // collapsePanel() + PopScope path either way.
+      Finder libraryTab() {
+        final bar = find.byType(NavigationBar);
+        if (bar.evaluate().isNotEmpty) {
+          return find.descendant(
+            of: bar,
+            matching: find.byIcon(Icons.menu_book_outlined),
+          );
+        }
+        return find.descendant(
+          of: find.byType(NavigationRail),
+          matching: find.byIcon(Icons.menu_book_outlined),
+        );
+      }
+
+      int selectedTab() {
+        final bar = find.byType(NavigationBar);
+        if (bar.evaluate().isNotEmpty) {
+          return tester.widget<NavigationBar>(bar).selectedIndex;
+        }
+        // NavigationRail.selectedIndex is nullable (a rail may have no
+        // selection); -1 is the honest sentinel — it fails the expect
+        // below instead of masking a missing selection.
+        return tester
+                .widget<NavigationRail>(find.byType(NavigationRail))
+                .selectedIndex ??
+            -1;
+      }
+
+      // Leave the back target first, so a back gesture has somewhere to
+      // go if the panel does NOT consume it.
+      await tester.tap(libraryTab());
+      for (var i = 0; i < 3; i++) {
+        await tester.pump(const Duration(milliseconds: 100));
+      }
+      expect(selectedTab(), DashboardDestination.library.index);
+
+      // Expand the tutorial panel from the bubble; the panel's Close
+      // button is the only `Close` tooltip in the shell.
+      await tester.tap(overlayBubble(tester));
+      for (var i = 0; i < 6; i++) {
+        await tester.pump(const Duration(milliseconds: 100));
+      }
+      expect(find.byTooltip('Close'), findsOneWidget,
+          reason: 'tapping the bubble must expand the tutorial panel');
+
+      // First back: the panel collapses and the tab stays put.
+      await tester.binding.handlePopRoute();
+      for (var i = 0; i < 6; i++) {
+        await tester.pump(const Duration(milliseconds: 100));
+      }
+      expect(find.byTooltip('Close'), findsNothing,
+          reason: 'back while the panel is expanded must collapse it');
+      expect(selectedTab(), DashboardDestination.library.index,
+          reason: 'the collapsing back must not also navigate away');
+
+      // Second back, panel already collapsed: the shell's normal back
+      // handling resumes and returns to the back target.
+      await tester.binding.handlePopRoute();
+      for (var i = 0; i < 3; i++) {
+        await tester.pump(const Duration(milliseconds: 100));
+      }
+      expect(selectedTab(), DashboardDestination.backTarget.index);
+      await disposeShell(tester);
+      expect(tester.takeException(), isNull);
+    });
+
+    testWidgets(
         'first launch holds the overlay until the chatbot dialog is dismissed',
         (tester) async {
       await pumpShell(tester, isFirstLaunch: true);

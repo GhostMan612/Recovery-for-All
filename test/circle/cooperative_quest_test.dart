@@ -4,10 +4,13 @@
 // The Future Dictates the Past and the Past is Always Present.
 // ============================================================
 
+import 'dart:convert';
+
 import 'package:flutter_test/flutter_test.dart';
 import 'package:recovery_for_all/features/circle/application/cooperative_quest_coordinator.dart';
 import 'package:recovery_for_all/features/circle/domain/cooperative_quest.dart';
 import 'package:recovery_for_all/features/circle/domain/quest_contribution.dart';
+import 'package:shared_preferences/shared_preferences.dart';
 
 void main() {
   group('CooperativeQuestCoordinator Tests', () {
@@ -103,6 +106,66 @@ void main() {
       expect(quest.currentContributions, 3);
       expect(quest.isCompleted, isTrue);
       expect(quest.progressRatio, 1.0);
+    });
+
+    test('processed ids are capped: oldest evict, recent still dedupe', () {
+      const actor = 'user_capped';
+      coordinator.joinQuest('quest_calm', actor);
+      CircleQuestContribution contrib(String id) =>
+          CircleQuestContribution(
+            contributionId: id,
+            questInstanceId: 'quest_calm',
+            actorRef: actor,
+            intentId: 'ground_together',
+            createdAtUtcMs: 1791750000000,
+          );
+
+      const cap = CooperativeQuestCoordinator.maxProcessedContributionIds;
+      for (var i = 0; i <= cap; i++) {
+        expect(coordinator.submitContribution(contrib('cap-$i')), isTrue);
+      }
+      expect(coordinator.activeQuests.first.currentContributions, cap + 1);
+
+      // The oldest id evicted past the cap: re-submitting it counts again.
+      expect(coordinator.submitContribution(contrib('cap-0')), isTrue);
+      expect(coordinator.activeQuests.first.currentContributions, cap + 2);
+
+      // The newest id is still in the set: re-submitting it dedupes.
+      expect(coordinator.submitContribution(contrib('cap-$cap')), isTrue);
+      expect(coordinator.activeQuests.first.currentContributions, cap + 2);
+    });
+
+    test('restore trims a pre-cap blob to the newest ids', () async {
+      SharedPreferences.setMockInitialValues({
+        CooperativeQuestCoordinator.prefsKey: jsonEncode({
+          'version': 1,
+          'memberships': {},
+          'contributions': {'quest_calm': 0},
+          'processedContributionIds': [
+            for (var i = 0; i < 600; i++) 'old-$i',
+          ],
+        }),
+      });
+      await coordinator.restore();
+
+      const actor = 'user_restored';
+      coordinator.joinQuest('quest_calm', actor);
+      CircleQuestContribution contrib(String id) =>
+          CircleQuestContribution(
+            contributionId: id,
+            questInstanceId: 'quest_calm',
+            actorRef: actor,
+            intentId: 'ground_together',
+            createdAtUtcMs: 1791750000000,
+          );
+
+      // Oldest id in the blob was trimmed on restore: counts again.
+      expect(coordinator.submitContribution(contrib('old-0')), isTrue);
+      expect(coordinator.activeQuests.first.currentContributions, 1);
+
+      // Newest id in the blob survived the trim: still deduped.
+      expect(coordinator.submitContribution(contrib('old-599')), isTrue);
+      expect(coordinator.activeQuests.first.currentContributions, 1);
     });
 
     test('leaving quest revokes membership without penalty or lost milestones', () {

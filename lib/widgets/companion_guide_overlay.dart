@@ -33,10 +33,13 @@ class CompanionGuideOverlay extends StatefulWidget {
   });
 
   @override
-  State<CompanionGuideOverlay> createState() => _CompanionGuideOverlayState();
+  State<CompanionGuideOverlay> createState() => CompanionGuideOverlayState();
 }
 
-class _CompanionGuideOverlayState extends State<CompanionGuideOverlay>
+/// State is public (not private) so the dashboard shell can collapse the
+/// expanded tutorial panel from its Android-back handler: back while the
+/// panel is open collapses it instead of leaving the tab.
+class CompanionGuideOverlayState extends State<CompanionGuideOverlay>
     with TickerProviderStateMixin {
   late final AnimationController _expandController;
   late final AnimationController _auraController;
@@ -206,6 +209,17 @@ class _CompanionGuideOverlayState extends State<CompanionGuideOverlay>
       }
     });
     _savePrefs();
+  }
+
+  /// Collapses the expanded tutorial panel, if one is open. Returns true
+  /// when a panel was open and is now collapsed, so the dashboard's
+  /// Android-back handler can consume the gesture instead of navigating
+  /// to the back target (or exiting). False when already collapsed —
+  /// the gesture then proceeds to the shell's normal back handling.
+  bool collapsePanel() {
+    if (!_isExpanded) return false;
+    _toggleExpanded();
+    return true;
   }
 
   void _handleDragStart(DragStartDetails details) {
