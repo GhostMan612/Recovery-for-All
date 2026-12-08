@@ -21,7 +21,7 @@ import 'package:flutter_secure_storage_platform_interface/flutter_secure_storage
 import 'package:flutter_test/flutter_test.dart';
 import 'package:http/http.dart' as http;
 import 'package:http/testing.dart';
-import 'package:shared_preferences/shared_preferences.dart';
+import 'prefs_test_helper.dart';
 
 import 'package:recovery_for_all/data/meeting_directories.dart';
 import 'package:recovery_for_all/data/worksheets_registry.dart';
@@ -155,7 +155,7 @@ void main() {
     );
 
     test('TicketService.transition throws on corrupt stored status', () async {
-      SharedPreferences.setMockInitialValues({});
+      setMockPrefsValues({});
       final db = RecoveryDatabase.forTesting(NativeDatabase.memory());
       addTearDown(() async => db.close());
       await db
@@ -353,7 +353,7 @@ void main() {
     testWidgets('bottom sheets carry a drag handle (SosHubSheet)', (
       tester,
     ) async {
-      SharedPreferences.setMockInitialValues({});
+      setMockPrefsValues({});
       // SosHubSheet loads contacts via SosNotificationService.getStoredSettings,
       // which does three sequential secure-storage reads each bounded by a
       // 5 s timeout. With no platform mock the reads never settle, so the
@@ -394,7 +394,7 @@ void main() {
       FlutterSecureStoragePlatform.instance = TestFlutterSecureStoragePlatform(
         {},
       );
-      SharedPreferences.setMockInitialValues({});
+      setMockPrefsValues({});
       JournalCryptoService.lockSession();
       db = RecoveryDatabase.forTesting(NativeDatabase.memory());
       RecoveryPetService.bindDatabase(db);

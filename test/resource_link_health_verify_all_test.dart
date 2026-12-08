@@ -19,13 +19,13 @@
 
 import 'package:flutter_test/flutter_test.dart';
 import 'package:recovery_for_all/services/resource_link_health.dart';
-import 'package:shared_preferences/shared_preferences.dart';
+import 'prefs_test_helper.dart';
 
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
 
   setUp(() {
-    SharedPreferences.setMockInitialValues({});
+    setMockPrefsValues({});
   });
 
   test('verifyAll counts inconclusive URLs as done, never as broken',

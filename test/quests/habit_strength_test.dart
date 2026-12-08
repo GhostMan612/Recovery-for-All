@@ -13,7 +13,7 @@ import 'package:recovery_for_all/features/quests/application/quest_progressor.da
 import 'package:recovery_for_all/features/quests/domain/habit_strength.dart';
 import 'package:recovery_for_all/features/quests/domain/quest_streak.dart';
 import 'package:recovery_for_all/services/recovery_pet_service.dart';
-import 'package:shared_preferences/shared_preferences.dart';
+import '../prefs_test_helper.dart';
 
 void main() {
   // Mon 2026-12-07, fixed so the tests are date-stable.
@@ -265,7 +265,7 @@ void main() {
     late QuestProgressor progressor;
 
     setUp(() async {
-      SharedPreferences.setMockInitialValues({});
+      setMockPrefsValues({});
       db = RecoveryDatabase.forTesting(NativeDatabase.memory());
       RecoveryPetService.bindDatabase(db);
       await RecoveryPetService.ensureHatched();

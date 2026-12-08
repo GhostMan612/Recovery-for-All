@@ -26,7 +26,7 @@ import 'package:flutter_map/flutter_map.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:http/http.dart' as http;
 import 'package:http/testing.dart';
-import 'package:shared_preferences/shared_preferences.dart';
+import 'prefs_test_helper.dart';
 import 'package:recovery_for_all/core/privacy/privacy_capability.dart';
 import 'package:recovery_for_all/screens/custom_workbook_screen.dart';
 import 'package:recovery_for_all/services/map_tile_cache.dart';
@@ -133,7 +133,7 @@ void main() {
     var requestCount = 0;
 
     setUp(() async {
-      SharedPreferences.setMockInitialValues({});
+      setMockPrefsValues({});
       PrivacyCapabilityService.resetForTesting();
       tempDir = Directory.systemTemp.createTempSync('atomic_writes_tiles_');
       MapTileCache.cacheDirForTesting = tempDir;

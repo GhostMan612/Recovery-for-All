@@ -33,7 +33,7 @@ import 'dart:typed_data';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:http/http.dart' as http;
 import 'package:http/testing.dart';
-import 'package:shared_preferences/shared_preferences.dart';
+import 'prefs_test_helper.dart';
 
 import 'package:recovery_for_all/core/privacy/privacy_capability.dart';
 import 'package:recovery_for_all/services/map_tile_cache.dart';
@@ -51,7 +51,7 @@ void main() {
   );
 
   setUp(() async {
-    SharedPreferences.setMockInitialValues({});
+    setMockPrefsValues({});
     PrivacyCapabilityService.resetForTesting();
     await PrivacyCapabilityService.setConsent(
       PrivacyCapability.onlineTiles,
