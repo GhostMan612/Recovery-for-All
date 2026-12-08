@@ -219,3 +219,16 @@ Fit here: the repo maintains a real Firestore rules surface — firestore/firest
 NOTE: docs/ is gitignored in this repo (.gitignore:198) — these files were force-added, as with the TS/Node + HTML/CSS/JS handbooks in PR #85, the Dart/Flutter 10-pack in PR #98, the Git/CI-CD 10-pack in PR #101, and the Testing/QA 10-pack in PR #102.
 
 Working notes (tuned to this repo): `~/workspace/research_notes/firebase-backend-master-handbook-notes.md` on Phoenix's side.
+## Open-Source Licensing, Commercial Compliance & SBOM Governance Complete 10-Pack Masterbook (v1.2) (Dec 2026)
+
+Reference set handed over by Glenn, 4 Dec 2026. Keep in repo so any agent working the app can read the same source.
+
+- `oss_licensing_commercial_compliance_sbom_complete_masterbook_v1_2.pdf` — Open-Source Licensing, Commercial Compliance & SBOM Governance Complete 10-Pack Masterbook (v1.2), all 10 packs, 12 pp (License Taxonomy, Commercial Matrix; Copyleft, Linking, IPC, CleanRoom; AI Models, Weights, Research-Only Traps; Fonts, Maps, Audio, Creative Commons Assets; Android AboutLibraries 15.3.0, Native .so; Python, C++, Godot, Polyglot Auditing; SBOM, CycloneDX 1.7, SPDX 3.0, CISA 2026; Dual Licensing, NOTICE, Commercial Editions; CI License Policy Gates, SBOM; Master Index, Decoder, Compliance Gallery).
+
+Fit here: sweep RF-16 — no SBOM/license CI gate, no OSS book, no PR. The repo is MIT-licensed; Pack 2's clean-room rules are the standing REA guardrail (permissive code only with attribution; GPL/AGPL clean-room spec only; proprietary understanding-only); Pack 9's CI gate is greenfield here (zero license/SBOM CI gates in any repo). Pack 3's AI-weights row is the lens for the GGUF model supply chain (SHA-256 pinned digests).
+
+Corrections (verified against the v1.2 PDF text): C1 — Pack 6 labels JUCE as GPLv3; JUCE 9 is AGPL-3.0-only (the AGPL network-use trigger DOES apply to JUCE) — do not cite GPLv3 for JUCE. C3 — Pack 9's `scanners: "license"` + `severity: "HIGH,CRITICAL"` is wrong as printed — license findings carry no severity.
+
+NOTE: docs/ is gitignored in this repo (.gitignore:198) — these files were force-added, as with the TS/Node + HTML/CSS/JS handbooks in PR #85, the Dart/Flutter 10-pack in PR #98, the Git/CI-CD 10-pack in PR #101, and the Testing/QA 10-pack in PR #102.
+
+Working notes (tuned to this repo): `~/workspace/research_notes/oss-licensing-compliance-sbom-master-handbook-notes.md` on Phoenix's side.
