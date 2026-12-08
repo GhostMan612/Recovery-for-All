@@ -25,6 +25,7 @@ import '../core/dashboard_providers.dart';
 import '../core/motion/app_motion.dart';
 import '../database/recovery_database.dart';
 import '../features/coach/domain/coach_prompt_state.dart';
+import '../services/chat_context_compactor.dart';
 import '../services/recovery_coach_service.dart';
 import '../services/coach_tflite_intent_service.dart';
 import '../services/gguf_inference_service.dart';
@@ -84,6 +85,20 @@ class _ChatbotScreenState extends ConsumerState<ChatbotScreen> {
   // the Dart scan just dropped it). A re-download invalidates the
   // cached scan, so the next message re-scans and sees the new mtime.
   String? _ggufLoadFailedFingerprint;
+
+  // REA P3-28 (AI Edge Gallery ContextCompactor, Apache-2.0): the GGUF
+  // prompt is the system instruction + session history + current turn,
+  // and the native llama context is 2048 tokens, so the history is
+  // compacted when it approaches that window. Truncation drops the
+  // oldest non-system turns; the summarization compactor is the hook
+  // for a later PR (no summarizer wired yet).
+  final ContextCompactor _contextCompactor = TruncationContextCompactor();
+
+  /// System instruction prefixing every GGUF prompt.
+  static const String _ggufSystemInstruction =
+      'You are a supportive recovery companion. Be warm, direct, and '
+      'hopeful. Never diagnose or prescribe. If the user mentions '
+      'suicide or self-harm, tell them to call 988 immediately.';
 
   @override
   void initState() {
@@ -182,6 +197,59 @@ class _ChatbotScreenState extends ConsumerState<ChatbotScreen> {
     super.dispose();
   }
 
+  /// Builds the GGUF prompt from the compacted session history.
+  ///
+  /// The pending user turn is already the last entry of [_messages]; it
+  /// is sent separately below, so compaction runs on the prior turns
+  /// only — upstream's TruncationContextCompactor drops a trailing user
+  /// turn from its candidates for the same reason. When compaction drops
+  /// turns, the displayed transcript drops with them (the kept turns are
+  /// a suffix, so the original message maps — with their action and
+  /// prompt keys — are preserved, not rebuilt), and the user is told
+  /// with a SnackBar, mirroring upstream's ContextCompactionBanner.
+  Future<String> _buildGgufPrompt(String currentText) async {
+    final priorCount = _messages.length - 1;
+    if (priorCount > 0) {
+      final turns = _messages
+          .sublist(0, priorCount)
+          .map(
+            (message) => ChatTurn(
+              isUser: message['sender'] == 'user',
+              text: message['text'] as String,
+            ),
+          )
+          .toList();
+      final report = await _contextCompactor.compactIfNeeded(
+        turns,
+        maxContextTokens: GgufInferenceService.contextWindowTokens,
+        systemTokens: estimateTextTokens(_ggufSystemInstruction),
+      );
+      if (report.result == CompactionResult.compacted) {
+        final dropCount = priorCount - report.keptTurns.length;
+        if (dropCount > 0 && mounted) {
+          setState(() => _messages.removeRange(0, dropCount));
+          ScaffoldMessenger.of(context).showSnackBar(
+            const SnackBar(
+              content: Text(
+                'Older chat history was trimmed to fit the offline model.',
+              ),
+            ),
+          );
+        }
+      }
+    }
+    final prompt = StringBuffer(_ggufSystemInstruction);
+    for (var i = 0; i < _messages.length - 1; i++) {
+      final message = _messages[i];
+      prompt.write(
+        message['sender'] == 'user' ? '\n\nUser: ' : '\nAssistant: ',
+      );
+      prompt.write(message['text'] as String);
+    }
+    prompt.write('\n\nUser: $currentText\nAssistant:');
+    return prompt.toString();
+  }
+
   Future<void> _sendMessage() async {
     final text = _messageController.text.trim();
     if (text.isEmpty) return;
@@ -269,10 +337,7 @@ class _ChatbotScreenState extends ConsumerState<ChatbotScreen> {
           }
           if (loadOk) {
             ggufResponse = await GgufInferenceService.generate(
-              'You are a supportive recovery companion. Be warm, direct, and '
-              'hopeful. Never diagnose or prescribe. If the user mentions '
-              'suicide or self-harm, tell them to call 988 immediately.\n\n'
-              'User: $text\nAssistant:',
+              await _buildGgufPrompt(text),
               maxTokens: 256,
             );
           }

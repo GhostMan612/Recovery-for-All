@@ -22,6 +22,13 @@ import 'shared_gguf_models.dart';
 import 'shared_gguf_store_service.dart';
 
 class GgufInferenceService {
+  /// Native llama context window in tokens (nCtx). The GGUF chatbot
+  /// prompt — system instruction + session history + current turn +
+  /// generated reply — must fit inside it; the chatbot compacts its
+  /// session history against this window (see
+  /// `lib/services/chat_context_compactor.dart`).
+  static const int contextWindowTokens = 2048;
+
   static Llama? _llama;
   static bool _isLoaded = false;
   static String? _loadedModelId;
@@ -252,7 +259,7 @@ class GgufInferenceService {
       _llama = Llama(
         path,
         contextParams: ContextParams()
-          ..nCtx = 2048
+          ..nCtx = contextWindowTokens
           ..nBatch = 256,
         samplerParams: SamplerParams()
           ..temp = 0.7
