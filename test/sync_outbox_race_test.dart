@@ -26,7 +26,7 @@ import 'dart:typed_data';
 
 import 'package:drift/native.dart';
 import 'package:flutter_test/flutter_test.dart';
-import 'package:shared_preferences/shared_preferences.dart';
+import 'prefs_test_helper.dart';
 
 import 'package:recovery_for_all/database/recovery_database.dart';
 import 'package:recovery_for_all/features/sync/application/encrypted_outbox_service.dart';
@@ -41,7 +41,7 @@ void main() {
   late String owner;
 
   setUp(() {
-    SharedPreferences.setMockInitialValues({});
+    setMockPrefsValues({});
     db = RecoveryDatabase.forTesting(NativeDatabase.memory());
     key = Uint8List.fromList(List<int>.generate(32, (i) => (i * 3) % 251));
     owner = base64Encode(

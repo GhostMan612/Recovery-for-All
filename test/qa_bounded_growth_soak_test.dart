@@ -30,7 +30,7 @@ import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 import 'package:flutter_secure_storage/test/test_flutter_secure_storage_platform.dart';
 import 'package:flutter_secure_storage_platform_interface/flutter_secure_storage_platform_interface.dart';
 import 'package:flutter_test/flutter_test.dart';
-import 'package:shared_preferences/shared_preferences.dart';
+import 'prefs_test_helper.dart';
 
 import 'package:recovery_for_all/database/recovery_database.dart';
 import 'package:recovery_for_all/screens/daily_reflection_screen.dart';
@@ -110,7 +110,7 @@ void main() {
       FlutterSecureStoragePlatform.instance =
           TestFlutterSecureStoragePlatform({});
       JournalCryptoService.lockSession();
-      SharedPreferences.setMockInitialValues({});
+      setMockPrefsValues({});
       masterKey = Uint8List.fromList(List<int>.generate(32, (i) => i + 10));
       const storage = FlutterSecureStorage();
       await storage.write(

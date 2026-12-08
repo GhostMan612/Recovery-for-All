@@ -33,7 +33,7 @@ import 'dart:async';
 
 import 'package:drift/native.dart';
 import 'package:flutter_test/flutter_test.dart';
-import 'package:shared_preferences/shared_preferences.dart';
+import 'prefs_test_helper.dart';
 
 import 'package:recovery_for_all/database/recovery_database.dart';
 import 'package:recovery_for_all/screens/fellowship_sync_screen.dart';
@@ -60,7 +60,7 @@ void main() {
   late String peerKey;
 
   setUp(() async {
-    SharedPreferences.setMockInitialValues({});
+    setMockPrefsValues({});
     db = RecoveryDatabase.forTesting(NativeDatabase.memory());
     RecoveryPetService.bindDatabase(db);
     await RecoveryPetService.ensureHatched();

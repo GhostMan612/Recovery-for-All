@@ -14,7 +14,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_secure_storage/test/test_flutter_secure_storage_platform.dart';
 import 'package:flutter_secure_storage_platform_interface/flutter_secure_storage_platform_interface.dart';
 import 'package:flutter_test/flutter_test.dart';
-import 'package:shared_preferences/shared_preferences.dart';
+import 'prefs_test_helper.dart';
 
 import 'package:recovery_for_all/database/recovery_database.dart';
 import 'package:recovery_for_all/screens/journal_screen.dart';
@@ -28,7 +28,7 @@ void main() {
   setUp(() async {
     FlutterSecureStoragePlatform.instance =
         TestFlutterSecureStoragePlatform({});
-    SharedPreferences.setMockInitialValues({});
+    setMockPrefsValues({});
     JournalCryptoService.lockSession();
     JournalCryptoService.resetDecryptCallCount();
     db = RecoveryDatabase.forTesting(NativeDatabase.memory());

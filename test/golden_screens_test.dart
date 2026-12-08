@@ -91,7 +91,7 @@ import 'package:flutter_secure_storage/test/test_flutter_secure_storage_platform
 import 'package:flutter_secure_storage_platform_interface/flutter_secure_storage_platform_interface.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:lottie/lottie.dart';
-import 'package:shared_preferences/shared_preferences.dart';
+import 'prefs_test_helper.dart';
 
 import 'package:recovery_for_all/core/providers.dart' show databaseProvider;
 import 'package:recovery_for_all/core/theme/app_colors.dart';
@@ -135,7 +135,7 @@ void main() {
   late RecoveryDatabase db;
 
   setUp(() {
-    SharedPreferences.setMockInitialValues({});
+    setMockPrefsValues({});
     FlutterSecureStoragePlatform.instance =
         TestFlutterSecureStoragePlatform({});
     db = RecoveryDatabase.forTesting(NativeDatabase.memory());

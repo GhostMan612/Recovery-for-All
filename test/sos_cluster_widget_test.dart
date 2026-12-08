@@ -24,7 +24,7 @@ import 'package:flutter_secure_storage/test/test_flutter_secure_storage_platform
 import 'package:flutter_secure_storage_platform_interface/flutter_secure_storage_platform_interface.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:qr_flutter/qr_flutter.dart';
-import 'package:shared_preferences/shared_preferences.dart';
+import 'prefs_test_helper.dart';
 
 import 'package:recovery_for_all/database/recovery_database.dart';
 import 'package:recovery_for_all/screens/craving_urge_screen.dart';
@@ -64,7 +64,7 @@ void main() {
   late AttestationKeyStore prevKeyStore;
 
   setUp(() {
-    SharedPreferences.setMockInitialValues({});
+    setMockPrefsValues({});
     FlutterSecureStoragePlatform.instance =
         TestFlutterSecureStoragePlatform({});
     db = RecoveryDatabase.forTesting(NativeDatabase.memory());

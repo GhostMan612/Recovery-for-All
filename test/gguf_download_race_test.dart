@@ -41,7 +41,7 @@ import 'package:recovery_for_all/database/recovery_database.dart';
 import 'package:recovery_for_all/services/gguf_model_service.dart';
 import 'package:recovery_for_all/services/heavy_op_guard.dart';
 import 'package:recovery_for_all/services/recovery_pet_service.dart';
-import 'package:shared_preferences/shared_preferences.dart';
+import 'prefs_test_helper.dart';
 
 class _FakePathProviderPlatform extends PathProviderPlatform {
   final String basePath;
@@ -205,7 +205,7 @@ void main() {
   late StreamController<List<int>> chunks;
 
   setUp(() async {
-    SharedPreferences.setMockInitialValues({});
+    setMockPrefsValues({});
     FlutterSecureStoragePlatform.instance = TestFlutterSecureStoragePlatform({});
     tempDir = await Directory.systemTemp.createTemp('gguf_race_test');
     PathProviderPlatform.instance = _FakePathProviderPlatform(tempDir.path);

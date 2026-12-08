@@ -41,7 +41,7 @@ import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 import 'package:flutter_secure_storage/test/test_flutter_secure_storage_platform.dart';
 import 'package:flutter_secure_storage_platform_interface/flutter_secure_storage_platform_interface.dart';
 import 'package:flutter_test/flutter_test.dart';
-import 'package:shared_preferences/shared_preferences.dart';
+import 'prefs_test_helper.dart';
 
 import 'package:recovery_for_all/core/dashboard_providers.dart';
 import 'package:recovery_for_all/core/motion/app_motion.dart';
@@ -74,7 +74,7 @@ void main() {
     late Uint8List masterKey;
 
     setUp(() async {
-      SharedPreferences.setMockInitialValues({});
+      setMockPrefsValues({});
       FlutterSecureStoragePlatform.instance =
           TestFlutterSecureStoragePlatform({});
       JournalCryptoService.lockSession();
@@ -211,7 +211,7 @@ void main() {
       );
       previousDb = RecoveryPetService.database;
       RecoveryPetService.bindDatabase(db);
-      SharedPreferences.setMockInitialValues({});
+      setMockPrefsValues({});
       FlutterSecureStoragePlatform.instance =
           TestFlutterSecureStoragePlatform({});
       AppMotion.debugReset();
