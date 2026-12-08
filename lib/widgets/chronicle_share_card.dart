@@ -129,7 +129,6 @@ class _ChronicleShareCardState extends State<ChronicleShareCard> {
             _isSharing ? 'Capturing...' : 'Share Chronicle',
             style: TextStyle(color: Theme.of(context).colorScheme.onPrimary),
           ),
-          style: ElevatedButton.styleFrom(backgroundColor: Theme.of(context).colorScheme.primary),
         ),
       ],
     );

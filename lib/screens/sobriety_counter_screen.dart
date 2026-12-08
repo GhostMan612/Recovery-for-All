@@ -176,15 +176,13 @@ class _SobrietyCounterScreenState extends State<SobrietyCounterScreen> {
       context: context,
       builder: (dialogContext) => StatefulBuilder(
         builder: (dialogContext, setDialog) => AlertDialog(
-          backgroundColor: Theme.of(context).colorScheme.surfaceContainer,
-          title: Text('New Counter', style: TextStyle(color: Theme.of(context).colorScheme.onSurface)),
+          title: const Text('New Counter'),
           content: Column(
             mainAxisSize: MainAxisSize.min,
             children: [
               TextField(
                 controller: controller,
                 autofocus: true,
-                style: TextStyle(color: Theme.of(context).colorScheme.onSurface),
                 decoration: InputDecoration(
                   hintText: 'e.g. Alcohol, Nicotine, Gaming',
                   hintStyle: TextStyle(color: Theme.of(context).colorScheme.outline),
@@ -194,7 +192,6 @@ class _SobrietyCounterScreenState extends State<SobrietyCounterScreen> {
               TextField(
                 controller: costController,
                 keyboardType: TextInputType.number,
-                style: TextStyle(color: Theme.of(context).colorScheme.onSurface),
                 decoration: InputDecoration(
                   hintText: 'Avg daily cost (optional)',
                   hintStyle: TextStyle(color: Theme.of(context).colorScheme.outline),
@@ -232,9 +229,8 @@ class _SobrietyCounterScreenState extends State<SobrietyCounterScreen> {
               child: Text('Cancel', style: TextStyle(color: Theme.of(context).colorScheme.onSurfaceVariant)),
             ),
             ElevatedButton(
-              style: ElevatedButton.styleFrom(backgroundColor: Theme.of(context).colorScheme.primary),
               onPressed: () => Navigator.pop(dialogContext, controller.text.trim()),
-              child: Text('Start', style: TextStyle(color: Theme.of(context).colorScheme.onPrimary)),
+              child: const Text('Start'),
             ),
           ],
         ),
@@ -274,10 +270,8 @@ class _SobrietyCounterScreenState extends State<SobrietyCounterScreen> {
           if (mounted) {
               ScaffoldMessenger.of(context).showSnackBar(
               SnackBar(
-                backgroundColor: Theme.of(context).colorScheme.surfaceContainer,
                 content: Text(
                   '${counter.label}: ${chip.label} chip earned — companion celebrates!',
-                  style: TextStyle(color: Theme.of(context).colorScheme.onSurface),
                 ),
               ),
             );
@@ -298,10 +292,8 @@ class _SobrietyCounterScreenState extends State<SobrietyCounterScreen> {
       context: context,
       builder: (dialogContext) => StatefulBuilder(
         builder: (dialogContext, setDialog) => AlertDialog(
-          backgroundColor: Theme.of(context).colorScheme.surfaceContainer,
           title: Text(
             'New Day One for "${counter.label}"?',
-            style: TextStyle(color: Theme.of(context).colorScheme.onSurface),
           ),
           content: SingleChildScrollView(
             child: Column(
@@ -366,10 +358,7 @@ class _SobrietyCounterScreenState extends State<SobrietyCounterScreen> {
           actions: [
             TextButton(
               onPressed: () => Navigator.pop(dialogContext, false),
-              child: Text(
-                'Keep going',
-                style: TextStyle(color: Theme.of(context).colorScheme.primary),
-              ),
+              child: const Text('Keep going'),
             ),
             ElevatedButton(
               style: ElevatedButton.styleFrom(
@@ -429,7 +418,6 @@ class _SobrietyCounterScreenState extends State<SobrietyCounterScreen> {
       showDragHandle: true,
       context: context,
       isScrollControlled: true,
-      backgroundColor: Theme.of(context).colorScheme.surfaceContainer,
       shape: const RoundedRectangleBorder(
         borderRadius: BorderRadius.vertical(top: Radius.circular(24)),
       ),
@@ -564,9 +552,7 @@ class _SobrietyCounterScreenState extends State<SobrietyCounterScreen> {
     return Scaffold(
       backgroundColor: Theme.of(context).colorScheme.surface,
       appBar: AppBar(
-        backgroundColor: Theme.of(context).colorScheme.surfaceContainer,
-        iconTheme: IconThemeData(color: Theme.of(context).colorScheme.onSurface),
-        title: Text('Counters', style: TextStyle(color: Theme.of(context).colorScheme.onSurface)),
+        title: const Text('Counters'),
       ),
       // Extended FAB, hand-rolled: FloatingActionButton.extended pins its
       // height to 48dp, so at 2.0x text on a 320dp phone its label wraps to
@@ -618,27 +604,13 @@ class _SobrietyCounterScreenState extends State<SobrietyCounterScreen> {
             // the StreamBuilder paints, before the counters stream emits,
             // so the overflow is recorded even though the card replaces it
             // a pump later). A scroll view lets it grow instead of erroring.
-            return Center(
+            return const Center(
               child: SingleChildScrollView(
-                child: Column(
-                  mainAxisAlignment: MainAxisAlignment.center,
-                  children: [
-                    Icon(Icons.timelapse, size: 56, color: Theme.of(context).colorScheme.outline),
-                    const SizedBox(height: 16),
-                    Text(
-                      'No counters yet.',
-                      style: TextStyle(color: Theme.of(context).colorScheme.onSurface, fontSize: 18),
-                    ),
-                    const SizedBox(height: 8),
-                    Padding(
-                      padding: const EdgeInsets.symmetric(horizontal: 40),
-                      child: Text(
-                        'Start one below. Every minute counts, and only you see them.',
-                        textAlign: TextAlign.center,
-                        style: TextStyle(color: Theme.of(context).colorScheme.onSurfaceVariant, fontSize: 13),
-                      ),
-                    ),
-                  ],
+                child: AppEmptyState(
+                  icon: Icons.timelapse,
+                  title: 'No counters yet.',
+                  message:
+                      'Start one below. Every minute counts, and only you see them.',
                 ),
               ),
             );
@@ -651,84 +623,76 @@ class _SobrietyCounterScreenState extends State<SobrietyCounterScreen> {
               final counter = counters[index];
               final start = DateTime.fromMillisecondsSinceEpoch(counter.startDateTime);
               final elapsed = DateTime.now().difference(start);
-              return Material(
-                color: Theme.of(context).colorScheme.surfaceContainer,
-                borderRadius: BorderRadius.circular(16),
-                child: InkWell(
-                  onTap: () => _showDetails(counter),
-                  borderRadius: BorderRadius.circular(16),
-                  child: Padding(
-                    padding: const EdgeInsets.all(16),
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
+              return AppCard(
+                onTap: () => _showDetails(counter),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Row(
                       children: [
-                        Row(
-                          children: [
-                            Expanded(
-                              child: Text(counter.label,
-                                  style: TextStyle(
-                                      color: Theme.of(context).colorScheme.onSurface,
-                                      fontSize: 17,
-                                      fontWeight: FontWeight.w600)),
-                            ),
-                            Icon(Icons.chevron_right, color: Theme.of(context).colorScheme.outline),
-                          ],
-                        ),
-                        const SizedBox(height: 6),
-                        // Only this text node rebuilds on the 1 Hz tick.
-                        ValueListenableBuilder<int>(
-                          valueListenable: _tickMs,
-                          builder: (context, tickMs, _) => Text(
-                              _formatElapsedAt(
-                                  start,
-                                  DateTime.fromMillisecondsSinceEpoch(tickMs)),
+                        Expanded(
+                          child: Text(counter.label,
                               style: TextStyle(
-                                  color: Theme.of(context).colorScheme.primary,
-                                  fontSize: 22,
-                                  fontWeight: FontWeight.bold,
-                                  fontFeatures: const [FontFeature.tabularFigures()])),
+                                  color: Theme.of(context).colorScheme.onSurface,
+                                  fontSize: 17,
+                                  fontWeight: FontWeight.w600)),
                         ),
-                        const SizedBox(height: 12),
-                        Wrap(
-                          spacing: 6,
-                          runSpacing: 6,
-                          children: [
-                            for (final chip in _chips)
-                              Container(
-                                padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
-                                decoration: BoxDecoration(
-                                  color: elapsed >= chip.at
-                                      ? Theme.of(context).colorScheme.tertiary.withValues(alpha: 0.18)
-                                      : Colors.transparent,
-                                  borderRadius: BorderRadius.circular(10),
-                                  border: Border.all(
-                                    color: elapsed >= chip.at
-                                        ? Theme.of(context).colorScheme.tertiary
-                                        : Theme.of(context).colorScheme.outlineVariant,
-                                  ),
-                                ),
-                                child: Row(
-                                  mainAxisSize: MainAxisSize.min,
-                                  children: [
-                                    if (elapsed >= chip.at) ...[
-                                      Icon(Icons.verified,
-                                          size: 12, color: Theme.of(context).colorScheme.tertiary),
-                                      const SizedBox(width: 4),
-                                    ],
-                                    Text(chip.label,
-                                        style: TextStyle(
-                                            color: elapsed >= chip.at
-                                                ? Theme.of(context).colorScheme.tertiary
-                                                : Theme.of(context).colorScheme.outline,
-                                            fontSize: 12)),
-                                  ],
-                                ),
-                              ),
-                          ],
-                        ),
+                        Icon(Icons.chevron_right, color: Theme.of(context).colorScheme.outline),
                       ],
                     ),
-                  ),
+                    const SizedBox(height: 6),
+                    // Only this text node rebuilds on the 1 Hz tick.
+                    ValueListenableBuilder<int>(
+                      valueListenable: _tickMs,
+                      builder: (context, tickMs, _) => Text(
+                          _formatElapsedAt(
+                              start,
+                              DateTime.fromMillisecondsSinceEpoch(tickMs)),
+                          style: TextStyle(
+                              color: Theme.of(context).colorScheme.primary,
+                              fontSize: 22,
+                              fontWeight: FontWeight.bold,
+                              fontFeatures: const [FontFeature.tabularFigures()])),
+                    ),
+                    const SizedBox(height: 12),
+                    Wrap(
+                      spacing: 6,
+                      runSpacing: 6,
+                      children: [
+                        for (final chip in _chips)
+                          Container(
+                            padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
+                            decoration: BoxDecoration(
+                              color: elapsed >= chip.at
+                                  ? Theme.of(context).colorScheme.tertiary.withValues(alpha: 0.18)
+                                  : Colors.transparent,
+                              borderRadius: BorderRadius.circular(10),
+                              border: Border.all(
+                                color: elapsed >= chip.at
+                                    ? Theme.of(context).colorScheme.tertiary
+                                    : Theme.of(context).colorScheme.outlineVariant,
+                              ),
+                            ),
+                            child: Row(
+                              mainAxisSize: MainAxisSize.min,
+                              children: [
+                                if (elapsed >= chip.at) ...[
+                                  Icon(Icons.verified,
+                                      size: 12, color: Theme.of(context).colorScheme.tertiary),
+                                  const SizedBox(width: 4),
+                                ],
+                                Text(chip.label,
+                                    style: TextStyle(
+                                        color: elapsed >= chip.at
+                                            ? Theme.of(context).colorScheme.tertiary
+                                            : Theme.of(context).colorScheme.outline,
+                                        fontSize: 12)),
+                              ],
+                            ),
+                          ),
+                      ],
+                    ),
+                  ],
                 ),
               );
             },

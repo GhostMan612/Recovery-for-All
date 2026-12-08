@@ -3,6 +3,7 @@ import '../database/recovery_database.dart';
 import '../features/progression/application/recovery_action_coordinator.dart';
 import '../features/progression/domain/recovery_action.dart';
 import '../services/journal_crypto_service.dart';
+import '../widgets/app_primitives.dart';
 import 'craving_urge_screen.dart';
 
 class CopingToolScreen extends StatefulWidget {
@@ -96,18 +97,16 @@ class _CopingToolScreenState extends State<CopingToolScreen> {
             itemCount: _copingTools.length,
             itemBuilder: (context, index) {
               final tool = _copingTools[index];
-              return InkWell(
+              // U7: the selectable row is the AppCard pattern (same surface,
+              // radius and border, margin kept). One delta: the 12dp bottom
+              // margin now sits outside the tap target instead of inside
+              // the InkWell, so the gap between rows is no longer tappable.
+              return AppCard(
                 onTap: () => setState(() => _selectedToolIndex = index),
-                borderRadius: BorderRadius.circular(12),
-                child: Container(
-                  margin: const EdgeInsets.only(bottom: 12),
-                  padding: const EdgeInsets.all(16),
-                  decoration: BoxDecoration(
-                    color: Theme.of(context).colorScheme.surfaceContainer,
-                    borderRadius: BorderRadius.circular(12),
-                    border: Border.all(color: Theme.of(context).colorScheme.outline),
-                  ),
-                  child: Row(
+                margin: const EdgeInsets.only(bottom: 12),
+                radius: 12,
+                borderColor: Theme.of(context).colorScheme.outline,
+                child: Row(
                     children: [
                       Icon(
                         tool['iconData'] as IconData,
@@ -130,7 +129,6 @@ class _CopingToolScreenState extends State<CopingToolScreen> {
                       Icon(Icons.arrow_forward_ios, color: Theme.of(context).colorScheme.outline, size: 16),
                     ],
                   ),
-                ),
               );
             },
           ),

@@ -6,6 +6,7 @@
 import 'package:flutter/material.dart';
 
 import '../core/motion/app_motion.dart';
+import 'app_primitives.dart';
 
 /// Daily pledge surface (Phase 8 task 1).
 ///
@@ -203,6 +204,14 @@ class SosTile extends StatelessWidget {
 /// differed only in icon, copy, tint and destination. `tint` defaults to
 /// `null`, which means "use the theme primary"; the 7th Tradition row
 /// passes the brand pink to stay visually distinct.
+///
+/// Built on [AppActionTile] (T1): the row is the tile's exact pattern, so
+/// the tile owns the card, the icon plate and the chevron, and this class
+/// keeps only the tinted border and the combined accessible name (the
+/// tile's own Semantics carries no curated label, and the contract test
+/// pins '$title. $subtitle' as one node). Measured deltas vs the old
+/// hand-rolled row: icon 22 -> 20, plate tint 0.15 -> 0.14, vertical
+/// padding 14 -> 12, title bold -> w600.
 class SupportLinkRow extends StatelessWidget {
   final IconData icon;
   final String title;
@@ -223,68 +232,22 @@ class SupportLinkRow extends StatelessWidget {
   Widget build(BuildContext context) {
     final scheme = Theme.of(context).colorScheme;
     final accent = tint ?? scheme.primary;
-    return Material(
-      color: scheme.surfaceContainer,
-      borderRadius: BorderRadius.circular(16),
-      child: Semantics(
-        button: true,
-        label: '$title. $subtitle',
-        // Phase 12: the Row below is two Text widgets, so without this the
-        // node's label became "Fellowship Handshake. QR connect, offline,
-        // private" FOLLOWED BY both Texts again - read twice. `onTap` is
-        // repeated because excluding the InkWell also drops its action.
-        excludeSemantics: true,
+    // Phase 12: the Row below is two Text widgets, so without this the
+    // node's label became "Fellowship Handshake. QR connect, offline,
+    // private" FOLLOWED BY both Texts again - read twice. `onTap` is
+    // repeated because excluding the tile also drops its action.
+    return Semantics(
+      button: true,
+      label: '$title. $subtitle',
+      excludeSemantics: true,
+      onTap: onTap,
+      child: AppActionTile(
+        icon: icon,
+        title: title,
+        subtitle: subtitle,
         onTap: onTap,
-        child: InkWell(
-          onTap: onTap,
-          borderRadius: BorderRadius.circular(16),
-          child: Container(
-          padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 14),
-          decoration: BoxDecoration(
-            borderRadius: BorderRadius.circular(16),
-            border: Border.all(color: accent.withValues(alpha: 0.35)),
-          ),
-          child: Row(
-            children: [
-              Container(
-                padding: const EdgeInsets.all(10),
-                decoration: BoxDecoration(
-                  color: accent.withValues(alpha: 0.15),
-                  borderRadius: BorderRadius.circular(12),
-                ),
-                child: Icon(icon, color: accent, size: 22),
-              ),
-              const SizedBox(width: 12),
-              Expanded(
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Text(
-                      title,
-                      style: TextStyle(
-                        color: scheme.onSurface,
-                        fontWeight: FontWeight.bold,
-                        fontSize: 14,
-                      ),
-                    ),
-                    const SizedBox(height: 2),
-                    Text(
-                      subtitle,
-                      style: TextStyle(
-                        color: scheme.onSurfaceVariant,
-                        fontSize: 12,
-                      ),
-                    ),
-                  ],
-                ),
-              ),
-              ExcludeSemantics(
-                child: Icon(Icons.chevron_right, color: scheme.outline),
-              ),
-              ],
-            ),
-          ),
-        ),
+        iconColor: accent,
+        borderColor: accent.withValues(alpha: 0.35),
       ),
     );
   }
@@ -296,14 +259,14 @@ class SupportLinkRow extends StatelessWidget {
 /// screen file stops owning its own card vocabulary.
 class ToolCard extends StatelessWidget {
   final String label;
-  final String subtitle;
+  final String? subtitle;
   final IconData icon;
   final VoidCallback onTap;
 
   const ToolCard({
     super.key,
     required this.label,
-    required this.subtitle,
+    this.subtitle,
     required this.icon,
     required this.onTap,
   });
@@ -319,7 +282,7 @@ class ToolCard extends StatelessWidget {
       ),
       child: Semantics(
         button: true,
-        label: subtitle.isEmpty ? label : '$label. $subtitle',
+        label: subtitle == null || subtitle!.isEmpty ? label : '$label. $subtitle',
         // Phase 12: same double-announcement as SupportLinkRow - the curated
         // label was being concatenated with the label and subtitle Texts.
         excludeSemantics: true,
@@ -365,10 +328,10 @@ class ToolCard extends StatelessWidget {
                             fontWeight: FontWeight.w600,
                           ),
                         ),
-                        if (subtitle.isNotEmpty) ...[
+                        if (subtitle != null && subtitle!.isNotEmpty) ...[
                           const SizedBox(height: 2),
                           Text(
-                            subtitle,
+                            subtitle!,
                             maxLines: 1,
                             overflow: TextOverflow.ellipsis,
                             style: TextStyle(

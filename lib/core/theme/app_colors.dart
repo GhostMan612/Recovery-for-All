@@ -285,10 +285,53 @@ class AppColors {
   static ThemeData themeDataFor(ThemePreference pref, Brightness brightness) {
     final p = paletteFor(pref.palette);
     final scheme = schemeFor(p, brightness);
+    // Centralized text styles: M3 sizes/weights/heights, colors pinned to
+    // the scheme slots. This is identical to what ThemeData already derives
+    // from the colorScheme (Typography.material2021 applies onSurface to
+    // every slot), stated explicitly so the contract is visible and a
+    // future Flutter default shift cannot silently restyle bare text.
+    // No size/weight/height is overridden: AppBar/dialog titles stay
+    // titleLarge 22, body stays 14 — only the color contract moves here.
+    final textTheme =
+        ThemeData(brightness: brightness).textTheme.apply(
+      displayColor: scheme.onSurface,
+      bodyColor: scheme.onSurface,
+      decorationColor: scheme.onSurface,
+    );
     return ThemeData(
       colorScheme: scheme,
       scaffoldBackgroundColor: scheme.surface,
       primaryColor: scheme.primary,
+      textTheme: textTheme,
+      // Sliders: the M3 2023 defaults, pinned to the scheme slots. Bare
+      // sliders already render exactly this; the two local SliderThemes
+      // that diverge (onboarding thumb onSurface, wellness thumb surface)
+      // keep their overrides.
+      sliderTheme: SliderThemeData(
+        activeTrackColor: scheme.primary,
+        inactiveTrackColor: scheme.surfaceContainerHighest,
+        thumbColor: scheme.primary,
+        overlayColor: scheme.primary.withValues(alpha: 0.12),
+        valueIndicatorColor: scheme.primary,
+        valueIndicatorTextStyle:
+            textTheme.bodyLarge?.copyWith(color: scheme.onPrimary),
+      ),
+      // Buttons: M3 defaults, pinned to the scheme slots. Elevated is
+      // primary/onPrimary, outlined and text are primary foreground; no
+      // shape/padding is set here, so every existing styleFrom that only
+      // repeats these colors is a pure deletion.
+      elevatedButtonTheme: ElevatedButtonThemeData(
+        style: ElevatedButton.styleFrom(
+          backgroundColor: scheme.primary,
+          foregroundColor: scheme.onPrimary,
+        ),
+      ),
+      outlinedButtonTheme: OutlinedButtonThemeData(
+        style: OutlinedButton.styleFrom(foregroundColor: scheme.primary),
+      ),
+      textButtonTheme: TextButtonThemeData(
+        style: TextButton.styleFrom(foregroundColor: scheme.primary),
+      ),
       appBarTheme: AppBarTheme(
         backgroundColor: scheme.surfaceContainer,
         foregroundColor: scheme.onSurface,

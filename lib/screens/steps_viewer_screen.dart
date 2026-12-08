@@ -320,7 +320,6 @@ class _StepsViewerScreenState extends State<StepsViewerScreen> {
             child: Text('Cancel', style: TextStyle(color: Theme.of(context).colorScheme.onSurfaceVariant)),
           ),
           ElevatedButton(
-            style: ElevatedButton.styleFrom(backgroundColor: Theme.of(context).colorScheme.primary),
             onPressed: () => Navigator.pop(dialogContext, controller.text.trim()),
             child: Text('Verify', style: TextStyle(color: Theme.of(context).colorScheme.onPrimary)),
           ),

@@ -242,9 +242,6 @@ class _PetTrialsScreenState extends ConsumerState<PetTrialsScreen>
           SizedBox(
             width: double.infinity,
             child: ElevatedButton(
-              style: ElevatedButton.styleFrom(
-                  backgroundColor: Theme.of(context).colorScheme.primary,
-                  foregroundColor: Theme.of(context).colorScheme.onPrimary),
               onPressed: () => Navigator.pop(context),
               child: const Text('Begin'),
             ),
@@ -731,10 +728,6 @@ class _PetTrialsScreenState extends ConsumerState<PetTrialsScreen>
                     width: double.infinity,
                     height: 50,
                     child: ElevatedButton.icon(
-                      style: ElevatedButton.styleFrom(
-                        backgroundColor: Theme.of(context).colorScheme.primary,
-                        foregroundColor: Theme.of(context).colorScheme.onPrimary,
-                      ),
                       icon: Icon(_quietMode ? Icons.self_improvement : Icons.shield_outlined),
                       label: Text(_quietMode ? 'Begin Reflection' : 'Begin Trial',
                           style: const TextStyle(

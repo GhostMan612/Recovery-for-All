@@ -1125,10 +1125,6 @@ class SettingsScreenState extends ConsumerState<SettingsScreen> {
             ),
           ),
           ElevatedButton(
-            style: ElevatedButton.styleFrom(
-              backgroundColor: Theme.of(context).colorScheme.primary,
-              foregroundColor: Theme.of(context).colorScheme.onPrimary,
-            ),
             onPressed: () async {
               final ok = await ref.read(privacyCapabilityProvider.notifier).setConsent(cap, ConsentState.granted);
               if (dialogCtx.mounted) Navigator.of(dialogCtx).pop(ok);
@@ -1164,7 +1160,6 @@ class SettingsScreenState extends ConsumerState<SettingsScreen> {
             child: Text('Cancel', style: TextStyle(color: Theme.of(context).colorScheme.onSurfaceVariant)),
           ),
           ElevatedButton(
-            style: ElevatedButton.styleFrom(backgroundColor: Theme.of(context).colorScheme.primary),
             onPressed: () =>
                 Navigator.pop(dialogContext, controller.text.trim()),
             child: Text('Add', style: TextStyle(color: Theme.of(context).colorScheme.onSurface)),
@@ -1793,10 +1788,6 @@ class SettingsScreenState extends ConsumerState<SettingsScreen> {
                   children: [
                     Expanded(
                       child: ElevatedButton.icon(
-                        style: ElevatedButton.styleFrom(
-                          backgroundColor: Theme.of(context).colorScheme.primary,
-                          foregroundColor: Theme.of(context).colorScheme.onPrimary,
-                        ),
                         icon: const Icon(Icons.link, size: 18),
                         label: const Text('Link sponsor'),
                         onPressed: _linkSponsor,
@@ -2346,10 +2337,6 @@ class SettingsScreenState extends ConsumerState<SettingsScreen> {
                   const SizedBox(width: 10),
                   Expanded(
                     child: ElevatedButton.icon(
-                      style: ElevatedButton.styleFrom(
-                        backgroundColor: Theme.of(context).colorScheme.primary,
-                        foregroundColor: Theme.of(context).colorScheme.onPrimary,
-                      ),
                       icon: _refreshingMeetings
                           ? SizedBox(
                               width: 16,
@@ -2423,10 +2410,6 @@ class SettingsScreenState extends ConsumerState<SettingsScreen> {
               ),
               const SizedBox(height: 8),
               ElevatedButton.icon(
-                style: ElevatedButton.styleFrom(
-                  backgroundColor: Theme.of(context).colorScheme.primary,
-                  foregroundColor: Theme.of(context).colorScheme.onPrimary,
-                ),
                 icon: _refreshingTransitFeed
                     ? SizedBox(
                         width: 16,
@@ -2579,10 +2562,6 @@ class SettingsScreenState extends ConsumerState<SettingsScreen> {
               SizedBox(
                 width: double.infinity,
                 child: ElevatedButton.icon(
-                  style: ElevatedButton.styleFrom(
-                    backgroundColor: Theme.of(context).colorScheme.primary,
-                    foregroundColor: Theme.of(context).colorScheme.onPrimary,
-                  ),
                   icon: const Icon(Icons.save_outlined, size: 18),
                   label: const Text('Save SOS Contacts'),
                   onPressed: () async {

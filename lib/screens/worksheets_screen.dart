@@ -328,10 +328,6 @@ class _WorksheetsScreenState extends State<WorksheetsScreen> {
           width: double.infinity,
           height: 46,
           child: ElevatedButton(
-            style: ElevatedButton.styleFrom(
-              backgroundColor: Theme.of(context).colorScheme.primary,
-              foregroundColor: Theme.of(context).colorScheme.onPrimary,
-            ),
             onPressed: () {
               _save(entry.id, controllers.map((c) => c.text.trim()).toList());
               Navigator.pop(context);

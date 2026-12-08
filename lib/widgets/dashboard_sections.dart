@@ -452,13 +452,9 @@ class CompanionSection extends StatelessWidget {
               onOpen: onOpen,
             ),
           const SizedBox(height: 10),
-          Container(
+          AppCard(
             padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
-            decoration: BoxDecoration(
-              color: scheme.surfaceContainer,
-              borderRadius: BorderRadius.circular(14),
-              border: Border.all(color: scheme.outlineVariant),
-            ),
+            radius: 14,
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [

@@ -453,10 +453,6 @@ class _MeetingMapScreenState extends ConsumerState<MeetingMapScreen> {
             ),
           ),
           ElevatedButton(
-            style: ElevatedButton.styleFrom(
-              backgroundColor: Theme.of(context).colorScheme.primary,
-              foregroundColor: Theme.of(context).colorScheme.onPrimary,
-            ),
             onPressed: () async {
               final ok = await ref.read(privacyCapabilityProvider.notifier).setConsent(
                     PrivacyCapability.remoteWeather,
@@ -505,10 +501,6 @@ class _MeetingMapScreenState extends ConsumerState<MeetingMapScreen> {
             ),
           ),
           ElevatedButton(
-            style: ElevatedButton.styleFrom(
-              backgroundColor: Theme.of(context).colorScheme.primary,
-              foregroundColor: Theme.of(context).colorScheme.onPrimary,
-            ),
             onPressed: () async {
               final ok = await ref.read(privacyCapabilityProvider.notifier).setConsent(
                     PrivacyCapability.onlineTiles,
@@ -657,10 +649,6 @@ class _MeetingMapScreenState extends ConsumerState<MeetingMapScreen> {
             ),
           ),
           ElevatedButton(
-            style: ElevatedButton.styleFrom(
-              backgroundColor: Theme.of(context).colorScheme.primary,
-              foregroundColor: Theme.of(context).colorScheme.onPrimary,
-            ),
             onPressed: () async {
               final ok = await ref.read(privacyCapabilityProvider.notifier).setConsent(
                     PrivacyCapability.remoteRouting,
@@ -710,10 +698,6 @@ final proceed = await showDialog<bool>(
               ),
             ),
             ElevatedButton(
-              style: ElevatedButton.styleFrom(
-                backgroundColor: Theme.of(context).colorScheme.primary,
-                foregroundColor: Theme.of(context).colorScheme.onPrimary,
-              ),
               onPressed: () async {
                 final ok = await ref.read(privacyCapabilityProvider.notifier).setConsent(
                       PrivacyCapability.externalNavigation,
@@ -911,10 +895,6 @@ final proceed = await showDialog<bool>(
                                 travelMode: 'walking',
                               );
                             },
-                            style: ElevatedButton.styleFrom(
-                              backgroundColor: colorScheme.primary,
-                              foregroundColor: colorScheme.onPrimary,
-                            ),
                             icon: const Icon(Icons.directions),
                             label: const Text(
                               'Open External Directions (Google Maps)',
@@ -1548,9 +1528,6 @@ final proceed = await showDialog<bool>(
               SizedBox(
                 width: double.infinity,
                 child: ElevatedButton.icon(
-                  style: ElevatedButton.styleFrom(
-                      backgroundColor: Theme.of(context).colorScheme.primary,
-                      foregroundColor: Theme.of(context).colorScheme.onPrimary),
                   icon: const Icon(Icons.directions_outlined),
                   label: const Text('Get Directions'),
                   onPressed: () {
@@ -1674,7 +1651,6 @@ final proceed = await showDialog<bool>(
                   min: MeetingRadiusPrefs.minRadiusMiles,
                   max: _maxRadiusMi,
                   divisions: 49,
-                  activeColor: Theme.of(context).colorScheme.primary,
                   label: '${_radiusMi.round()} mi',
                   onChanged: (v) => setSheet(() => _radiusMi = v),
                   // Commit on release: writing SharedPreferences on every

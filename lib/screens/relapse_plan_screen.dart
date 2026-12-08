@@ -256,10 +256,6 @@ class _RelapsePlanScreenState extends State<RelapsePlanScreen> {
                   width: double.infinity,
                   height: 50,
                   child: ElevatedButton.icon(
-                    style: ElevatedButton.styleFrom(
-                      backgroundColor: scheme.primary,
-                      foregroundColor: scheme.onPrimary,
-                    ),
                     onPressed: _saving ? null : _savePlan,
                     icon: const Icon(Icons.save_outlined),
                     label: Text(

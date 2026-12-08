@@ -29,15 +29,13 @@ class _WeeklyGoalsScreenState extends State<WeeklyGoalsScreen> {
     final result = await showDialog<(String, int)?>(
       context: context,
       builder: (dialogContext) => AlertDialog(
-        backgroundColor: Theme.of(context).colorScheme.surfaceContainer,
-        title: Text('New Weekly Goal', style: TextStyle(color: Theme.of(context).colorScheme.onSurface)),
+        title: const Text('New Weekly Goal'),
         content: Column(
           mainAxisSize: MainAxisSize.min,
           children: [
             TextField(
               controller: titleController,
               autofocus: true,
-              style: TextStyle(color: Theme.of(context).colorScheme.onSurface),
               decoration: InputDecoration(
                 hintText: 'e.g. Attend 3 meetings',
                 hintStyle: TextStyle(color: Theme.of(context).colorScheme.outline),
@@ -47,7 +45,6 @@ class _WeeklyGoalsScreenState extends State<WeeklyGoalsScreen> {
             TextField(
               controller: targetController,
               keyboardType: TextInputType.number,
-              style: TextStyle(color: Theme.of(context).colorScheme.onSurface),
               decoration: InputDecoration(
                 hintText: 'Times this week',
                 hintStyle: TextStyle(color: Theme.of(context).colorScheme.outline),
@@ -61,7 +58,6 @@ class _WeeklyGoalsScreenState extends State<WeeklyGoalsScreen> {
             child: Text('Cancel', style: TextStyle(color: Theme.of(context).colorScheme.onSurfaceVariant)),
           ),
           ElevatedButton(
-            style: ElevatedButton.styleFrom(backgroundColor: Theme.of(context).colorScheme.primary),
             onPressed: () {
               final title = titleController.text.trim();
               final target = int.tryParse(targetController.text) ?? 1;
@@ -89,8 +85,7 @@ class _WeeklyGoalsScreenState extends State<WeeklyGoalsScreen> {
     final confirmed = await showDialog<bool>(
       context: context,
       builder: (dialogContext) => AlertDialog(
-        backgroundColor: Theme.of(context).colorScheme.surfaceContainer,
-        title: Text('Start a new week?', style: TextStyle(color: Theme.of(context).colorScheme.onSurface)),
+        title: const Text('Start a new week?'),
         content: Text(
           'All goal progress resets to zero. Your goals stay.',
           style: TextStyle(color: Theme.of(context).colorScheme.onSurfaceVariant),
@@ -98,12 +93,11 @@ class _WeeklyGoalsScreenState extends State<WeeklyGoalsScreen> {
         actions: [
           TextButton(
             onPressed: () => Navigator.pop(dialogContext, false),
-            child: Text('Cancel', style: TextStyle(color: Theme.of(context).colorScheme.primary)),
+            child: const Text('Cancel'),
           ),
           ElevatedButton(
-            style: ElevatedButton.styleFrom(backgroundColor: Theme.of(context).colorScheme.primary),
             onPressed: () => Navigator.pop(dialogContext, true),
-            child: Text('New Week', style: TextStyle(color: Theme.of(context).colorScheme.onPrimary)),
+            child: const Text('New Week'),
           ),
         ],
       ),
@@ -118,9 +112,7 @@ class _WeeklyGoalsScreenState extends State<WeeklyGoalsScreen> {
     return Scaffold(
       backgroundColor: Theme.of(context).colorScheme.surface,
       appBar: AppBar(
-        backgroundColor: Theme.of(context).colorScheme.surfaceContainer,
-        iconTheme: IconThemeData(color: Theme.of(context).colorScheme.onSurface),
-        title: Text('Weekly Goals', style: TextStyle(color: Theme.of(context).colorScheme.onSurface)),
+        title: const Text('Weekly Goals'),
         actions: [
           IconButton(
             tooltip: 'Start new week',
@@ -146,20 +138,16 @@ class _WeeklyGoalsScreenState extends State<WeeklyGoalsScreen> {
 
           final goals = snapshot.data ?? const <WeeklyGoal>[];
           if (goals.isEmpty) {
-            return Center(
-              child: Column(
-                mainAxisAlignment: MainAxisAlignment.center,
-                children: [
-                  Icon(Icons.flag_outlined, size: 56, color: Theme.of(context).colorScheme.outline),
-                  const SizedBox(height: 16),
-                  Text('No goals for this week yet.',
-                      style: TextStyle(color: Theme.of(context).colorScheme.onSurface, fontSize: 18)),
-                  const SizedBox(height: 8),
-                  Text(
-                    'Small promises kept build trust in yourself.',
-                    style: TextStyle(color: Theme.of(context).colorScheme.onSurfaceVariant, fontSize: 13),
-                  ),
-                ],
+            // Scrollable, not just centred: at 2.0x text on a 320dp phone
+            // the icon + two texts grow past the body height, the same
+            // overflow the sobriety empty state fixed with a scroll view.
+            return const Center(
+              child: SingleChildScrollView(
+                child: AppEmptyState(
+                  icon: Icons.flag_outlined,
+                  title: 'No goals for this week yet.',
+                  message: 'Small promises kept build trust in yourself.',
+                ),
               ),
             );
           }
@@ -191,11 +179,7 @@ class _WeeklyGoalsScreenState extends State<WeeklyGoalsScreen> {
                   if (!context.mounted) return;
                   ScaffoldMessenger.of(context).showSnackBar(
                     SnackBar(
-                      backgroundColor:
-                          Theme.of(context).colorScheme.surfaceContainer,
-                      content: Text('Deleted "${goal.title}".',
-                          style: TextStyle(
-                              color: Theme.of(context).colorScheme.onSurface)),
+                      content: Text('Deleted "${goal.title}".'),
                       action: SnackBarAction(
                         label: 'Undo',
                         textColor: Theme.of(context).colorScheme.primary,
@@ -206,12 +190,11 @@ class _WeeklyGoalsScreenState extends State<WeeklyGoalsScreen> {
                     ),
                   );
                 },
-                child: Material(
-                  color: Theme.of(context).colorScheme.surfaceContainer,
-                  borderRadius: BorderRadius.circular(14),
-                  child: Padding(
-                    padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
-                    child: Row(
+                child: AppCard(
+                  radius: 14,
+                  padding:
+                      const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
+                  child: Row(
                       children: [
                         Expanded(
                           child: Column(
@@ -266,7 +249,6 @@ class _WeeklyGoalsScreenState extends State<WeeklyGoalsScreen> {
                               if (!context.mounted) return;
                               ScaffoldMessenger.of(context).showSnackBar(
                                 SnackBar(
-                                  backgroundColor: Theme.of(context).colorScheme.surfaceContainer,
                                   content: Text(
                                       '"${goal.title}" complete · +${RecoveryPetService.sparksGoalComplete} Sparks'),
                                 ),
@@ -277,7 +259,6 @@ class _WeeklyGoalsScreenState extends State<WeeklyGoalsScreen> {
                       ],
                     ),
                   ),
-                ),
               );
             },
           );

@@ -436,10 +436,6 @@ Future<void> _continueOffline() async {
                           Expanded(
                             child: ElevatedButton(
                               onPressed: _continueOffline,
-                              style: ElevatedButton.styleFrom(
-                                backgroundColor: scheme.primary,
-                                foregroundColor: scheme.onPrimary,
-                              ),
                               child: const Text('Continue'),
                             ),
                           ),

@@ -186,7 +186,6 @@ class _ConstellationScreenState extends State<ConstellationScreen> {
             child: Text('Cancel', style: TextStyle(color: Theme.of(context).colorScheme.onSurfaceVariant)),
           ),
           ElevatedButton(
-            style: ElevatedButton.styleFrom(backgroundColor: Theme.of(context).colorScheme.primary),
             onPressed: () => Navigator.pop(dialogContext,
                 controller.text.trim().isEmpty ? null : controller.text.trim()),
             child: Text('Save', style: TextStyle(color: Theme.of(context).colorScheme.onSurface)),
@@ -312,7 +311,7 @@ ${nodes.length} stars over $spanDays nights
       );
       if (!mounted) return;
       ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(backgroundColor: Theme.of(context).colorScheme.surfaceContainer, content: Text('Constellation shared with the circle.')),
+        SnackBar(content: Text('Constellation shared with the circle.')),
       );
     }
   }
@@ -366,7 +365,7 @@ ${nodes.length} stars over $spanDays nights
           ),
           actions: [
             TextButton(onPressed: () => Navigator.pop(dialogContext, false), child: Text('Cancel', style: TextStyle(color: Theme.of(context).colorScheme.onSurfaceVariant))),
-            ElevatedButton(style: ElevatedButton.styleFrom(backgroundColor: Theme.of(context).colorScheme.primary), onPressed: () => Navigator.pop(dialogContext, titleController.text.trim().isNotEmpty), child: Text('Add', style: TextStyle(color: Theme.of(context).colorScheme.onSurface))),
+            ElevatedButton(onPressed: () => Navigator.pop(dialogContext, titleController.text.trim().isNotEmpty), child: Text('Add', style: TextStyle(color: Theme.of(context).colorScheme.onSurface))),
           ],
         ),
       ),
@@ -389,7 +388,7 @@ ${nodes.length} stars over $spanDays nights
     await RecoveryPetService.logStar(title);
     // stream handles load
     if (mounted) {
-      ScaffoldMessenger.of(context).showSnackBar(SnackBar(backgroundColor: Theme.of(context).colorScheme.surfaceContainer, content: Text('"$title" added to ${_skyName ?? "your sky"} · +${RecoveryPetService.sparksStar} Sparks')));
+      ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text('"$title" added to ${_skyName ?? "your sky"} · +${RecoveryPetService.sparksStar} Sparks')));
     }
   }
 
@@ -875,7 +874,6 @@ class _ConstellationCanvasState extends State<_ConstellationCanvas> with TickerP
                 value: zoom,
                 min: _minZoom,
                 max: _maxZoom,
-                activeColor: Theme.of(context).colorScheme.primary,
                 onChanged: (v) => _setZoom(v),
                 onChangeEnd: (v) => widget.onZoomChanged(v),
               ),
@@ -926,7 +924,7 @@ class _ConstellationCanvasState extends State<_ConstellationCanvas> with TickerP
       Text('${node.category} · ${node.timestamp.day}/${node.timestamp.month}/${node.timestamp.year}', style: TextStyle(color: Theme.of(context).colorScheme.onSurfaceVariant, fontSize: 12)),
       const SizedBox(height: 12),
       Row(children: [
-        Expanded(child: ElevatedButton.icon(onPressed: () { _clearFocus(); widget.onStarTap(widget.nodes.indexOf(node)); }, icon: const Icon(Icons.info_outline, size: 18), label: const Text('Details'), style: ElevatedButton.styleFrom(backgroundColor: Theme.of(context).colorScheme.primary, foregroundColor: Theme.of(context).colorScheme.onPrimary))),
+        Expanded(child: ElevatedButton.icon(onPressed: () { _clearFocus(); widget.onStarTap(widget.nodes.indexOf(node)); }, icon: const Icon(Icons.info_outline, size: 18), label: const Text('Details'))),
       ]),
     ]);
   }

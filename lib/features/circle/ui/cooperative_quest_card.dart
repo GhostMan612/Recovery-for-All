@@ -116,10 +116,6 @@ class CooperativeQuestCard extends StatelessWidget {
                     if (!isComplete) ...[
                       ElevatedButton(
                         onPressed: onContribute,
-                        style: ElevatedButton.styleFrom(
-                          backgroundColor: colorScheme.primary,
-                          foregroundColor: colorScheme.onPrimary,
-                        ),
                         child: const Text('Contribute'),
                       ),
                     ],
