@@ -269,6 +269,9 @@ REQUIRED_KEYS = {
     "gguf_shared_setup_v1": "services/shared_gguf_store_service.dart",
     "gguf_shared_migrated_v1": "services/shared_gguf_store_service.dart",
     "gguf_shared_migrate_declined_v1": "services/shared_gguf_store_service.dart",
+    # D10 (Dec 2026): the `.Sovereign_GGUFs` folder's document ID, stored
+    # at setup so the folder resolves by ID rather than by name.
+    "gguf_shared_folder_doc_id_v1": "services/shared_gguf_store_service.dart",
     "meeting_sources_v1": "services/meeting_finder_service.dart",
     "meeting_cache_v1": "services/meeting_finder_service.dart",
     "meeting_cache_stamp_v1": "services/meeting_finder_service.dart",
