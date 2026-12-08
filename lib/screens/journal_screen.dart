@@ -44,6 +44,12 @@ const int kPinDigits = JournalCryptoService.pinLength;
 
 class _JournalScreenState extends ConsumerState<JournalScreen> with WidgetsBindingObserver {
   final TextEditingController _contentController = TextEditingController();
+  // U8: the write pane owns its focus node so tap-outside dismissal
+  // unfocuses only this field. FocusScope.of(context).unfocus() here
+  // would unfocus the whole scope — including a modal edit sheet open
+  // above the journal — and that scope-wide focus change delays the
+  // entry list's decrypt pass after an edit save (journal_labels test).
+  final FocusNode _contentFocusNode = FocusNode();
   int _selectedMood = 3;
   _JournalGate _gate = _JournalGate.loading;
   final TextEditingController _pinController = TextEditingController();
@@ -98,6 +104,7 @@ class _JournalScreenState extends ConsumerState<JournalScreen> with WidgetsBindi
     WidgetsBinding.instance.removeObserver(this);
     JournalCryptoService.sessionUnlockedNotifier.removeListener(_onSessionUnlockChanged);
     _contentController.dispose();
+    _contentFocusNode.dispose();
     _pinController.dispose();
     super.dispose();
   }
@@ -711,6 +718,10 @@ class _JournalScreenState extends ConsumerState<JournalScreen> with WidgetsBindi
                       maxLength: kPinDigits,
                       autofocus: true,
                       textAlign: TextAlign.center,
+                      // U8: Done submits like the button below; tapping
+                      // outside dismisses the keyboard.
+                      textInputAction: TextInputAction.done,
+                      onTapOutside: (_) => FocusScope.of(context).unfocus(),
                       style: TextStyle(
                           color: Theme.of(context).colorScheme.onSurface,
                           fontSize: 20,
@@ -1063,8 +1074,14 @@ class _JournalScreenState extends ConsumerState<JournalScreen> with WidgetsBindi
               Expanded(
                 child: TextField(
                   controller: _contentController,
+                  focusNode: _contentFocusNode,
                   maxLines: null,
                   style: TextStyle(color: Theme.of(context).colorScheme.onSurface, fontSize: 14),
+                  // U8: a multi-line field takes newlines; tapping outside
+                  // the field dismisses the keyboard (tapping the field
+                  // itself keeps focus, per the P25 note above).
+                  textInputAction: TextInputAction.newline,
+                  onTapOutside: (_) => _contentFocusNode.unfocus(),
                   decoration: InputDecoration(
                     hintText: 'Enter your thoughts, triggers, or victories...',
                     hintStyle: TextStyle(color: Theme.of(context).colorScheme.outline),
@@ -1275,6 +1292,10 @@ class _JournalEntryEditSheetState extends State<_JournalEntryEditSheet> {
               minLines: 3,
               maxLines: 6,
               style: TextStyle(color: scheme.onSurface, fontSize: 14),
+              // U8: a multi-line field takes newlines; tapping outside the
+              // sheet field dismisses the keyboard.
+              textInputAction: TextInputAction.newline,
+              onTapOutside: (_) => FocusScope.of(context).unfocus(),
               decoration: InputDecoration(
                 hintText: 'Enter your thoughts, triggers, or victories...',
                 hintStyle: TextStyle(color: scheme.outline),

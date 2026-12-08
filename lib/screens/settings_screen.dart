@@ -36,6 +36,7 @@ import '../features/navigator/data/atlas_dtos.dart';
 import '../features/navigator/data/navigator_repository.dart';
 import '../services/data_export_service.dart';
 import '../services/sponsor_link_service.dart';
+import 'onboarding_screen.dart';
 import 'seventh_tradition_screen.dart';
 import '../services/sos_notification_service.dart';
 import 'sponsor_mode_screen.dart';
@@ -120,9 +121,15 @@ class SettingsScreenState extends ConsumerState<SettingsScreen> {
   /// enforces (it reads Drift directly, not from here). The shell calls this
   /// when the Profile destination is selected, so arriving at the tab always
   /// shows current state.
+  ///
+  /// U5: every loader `initState` runs must be re-run here. `_loadProfile`
+  /// covers the profile + GGUF state and `_loadTransitFeedStatus` the transit
+  /// feed; `_loadMeetingSources` was the one missing, so a feed added or
+  /// removed elsewhere (or a directory refresh) never showed until relaunch.
   void refreshState() {
     if (!mounted) return;
     _loadProfile();
+    _loadMeetingSources();
     _loadTransitFeedStatus();
   }
 
@@ -921,6 +928,11 @@ class SettingsScreenState extends ConsumerState<SettingsScreen> {
           keyboardType: TextInputType.number,
           maxLength: JournalCryptoService.pinLength,
           textAlign: TextAlign.center,
+          // U8: Done submits like the Continue button; tapping outside
+          // dismisses the keyboard without submitting.
+          textInputAction: TextInputAction.done,
+          onSubmitted: (_) => Navigator.of(dialogContext).pop(controller.text),
+          onTapOutside: (_) => FocusScope.of(dialogContext).unfocus(),
           style: TextStyle(
               color: Theme.of(context).colorScheme.onSurface, fontSize: 20, letterSpacing: 8),
           decoration: const InputDecoration(counterText: ''),
@@ -1159,6 +1171,12 @@ class SettingsScreenState extends ConsumerState<SettingsScreen> {
           controller: controller,
           autofocus: true,
           keyboardType: TextInputType.url,
+          // U8: Done submits like the Add button; tapping outside dismisses
+          // the keyboard without submitting.
+          textInputAction: TextInputAction.done,
+          onSubmitted: (_) =>
+              Navigator.pop(dialogContext, controller.text.trim()),
+          onTapOutside: (_) => FocusScope.of(dialogContext).unfocus(),
           style: TextStyle(color: Theme.of(context).colorScheme.onSurface),
           decoration: InputDecoration(
             hintText: 'https://yourarea.org/meetings.json',
@@ -1268,11 +1286,16 @@ class SettingsScreenState extends ConsumerState<SettingsScreen> {
     required TextEditingController controller,
     required String label,
     required String hint,
+    // U8: focus order for the SOS form — sponsor phone → backup phone →
+    // safety plan, so Next walks the form instead of stranding focus.
+    TextInputAction textInputAction = TextInputAction.next,
   }) {
     return TextFormField(
       controller: controller,
       style: TextStyle(color: Theme.of(context).colorScheme.onSurface),
       keyboardType: TextInputType.phone,
+      textInputAction: textInputAction,
+      onTapOutside: (_) => FocusScope.of(context).unfocus(),
       inputFormatters: [
         SosNotificationService.phoneInputFormatter,
       ],
@@ -1752,7 +1775,8 @@ class SettingsScreenState extends ConsumerState<SettingsScreen> {
                         label: const Text('Sponsor Mode'),
                         onPressed: () => Navigator.push(
                           context,
-                          MaterialPageRoute(
+                          AppMotion.pageRoute(
+                              context,
                               builder: (context) => const SponsorModeScreen()),
                         ),
                       ),
@@ -1786,6 +1810,10 @@ class SettingsScreenState extends ConsumerState<SettingsScreen> {
                   controller: _sponsorAliasController,
                   style: TextStyle(color: Theme.of(context).colorScheme.onSurface),
                   decoration: _fieldDecoration(label: 'Sponsor alias', hint: 'e.g. Mike D.'),
+                  // U8: alias → code is the focus order; tapping outside
+                  // dismisses the keyboard.
+                  textInputAction: TextInputAction.next,
+                  onTapOutside: (_) => FocusScope.of(context).unfocus(),
                 ),
                 const SizedBox(height: 8),
                 TextField(
@@ -1793,6 +1821,10 @@ class SettingsScreenState extends ConsumerState<SettingsScreen> {
                   textCapitalization: TextCapitalization.characters,
                   style: TextStyle(color: Theme.of(context).colorScheme.onSurface, letterSpacing: 1.5),
                   decoration: _fieldDecoration(label: 'Pairing code', hint: 'ABCD12EF-QX'),
+                  // U8: last field in the pair — Done links like the button.
+                  textInputAction: TextInputAction.done,
+                  onSubmitted: (_) => _linkSponsor(),
+                  onTapOutside: (_) => FocusScope.of(context).unfocus(),
                 ),
                 const SizedBox(height: 8),
                 Row(
@@ -1815,7 +1847,8 @@ class SettingsScreenState extends ConsumerState<SettingsScreen> {
                         label: const Text('I am a sponsor'),
                         onPressed: () => Navigator.push(
                           context,
-                          MaterialPageRoute(
+                          AppMotion.pageRoute(
+                              context,
                               builder: (context) => const SponsorModeScreen()),
                         ),
                       ),
@@ -2474,7 +2507,8 @@ class SettingsScreenState extends ConsumerState<SettingsScreen> {
                 trailing: Icon(Icons.chevron_right, color: Theme.of(context).colorScheme.outline),
                 onTap: () => Navigator.push(
                   context,
-                  MaterialPageRoute(
+                  AppMotion.pageRoute(
+                      context,
                       builder: (context) => const SeventhTraditionScreen()),
                 ),
               ),
@@ -2497,7 +2531,8 @@ class SettingsScreenState extends ConsumerState<SettingsScreen> {
                 trailing: Icon(Icons.chevron_right, color: Theme.of(context).colorScheme.outline),
                 onTap: () => Navigator.push(
                   context,
-                  MaterialPageRoute(
+                  AppMotion.pageRoute(
+                      context,
                       builder: (context) =>
                           SupportTicketsScreen(database: widget.database)),
                 ),
@@ -2573,6 +2608,11 @@ class SettingsScreenState extends ConsumerState<SettingsScreen> {
                 controller: _safetyPlanController,
                 maxLines: 2,
                 style: TextStyle(color: Theme.of(context).colorScheme.onSurface),
+                // U8: last field in the SOS form — Enter adds a line (the
+                // field is two lines tall); tapping outside dismisses the
+                // keyboard.
+                textInputAction: TextInputAction.newline,
+                onTapOutside: (_) => FocusScope.of(context).unfocus(),
                 decoration: _fieldDecoration(
                   label: 'Quick SOS Reminder',
                   hint: 'First thing to read when cravings or panic peak',
@@ -2619,6 +2659,36 @@ class SettingsScreenState extends ConsumerState<SettingsScreen> {
                       ),
                     );
                   },
+                ),
+              ),
+              const SizedBox(height: 24),
+              // U11: replay entry for onboarding — the flow had no way back
+              // in once the splash had routed past it.
+              const AppSectionHeader(
+                title: 'Setup',
+              ),
+              ListTile(
+                contentPadding: EdgeInsets.zero,
+                leading: Icon(Icons.replay_outlined, color: Theme.of(context).colorScheme.primary),
+                title: Text('Replay onboarding',
+                    style: TextStyle(color: Theme.of(context).colorScheme.onSurface, fontSize: 15, fontWeight: FontWeight.w600)),
+                subtitle: Text('Walk through setup again — your answers update your profile',
+                    style: TextStyle(color: Theme.of(context).colorScheme.onSurfaceVariant, fontSize: 12)),
+                trailing: Icon(Icons.chevron_right, color: Theme.of(context).colorScheme.outline),
+                onTap: () => Navigator.push(
+                  context,
+                  AppMotion.pageRoute(
+                    context,
+                    builder: (_) => OnboardingScreen(
+                      database: widget.database,
+                      // A replay is a round trip, not a first run: finishing
+                      // pops back to Settings instead of routing to the
+                      // dashboard (the splash owns the first-run route).
+                      onOnboardingComplete: () {
+                        if (mounted) Navigator.of(context).pop();
+                      },
+                    ),
+                  ),
                 ),
               ),
               const SizedBox(height: 24),

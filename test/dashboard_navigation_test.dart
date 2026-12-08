@@ -15,8 +15,9 @@
 //     destination list and the back target, so the NavigationBar and the back
 //     handler cannot disagree about what an index means.
 //   * Back from any destination returns to Path.
-//   * Back AT Path hands the gesture back to the platform instead of
-//     swallowing it. This is the easy one to regress: it looks like a no-op and
+//   * Back AT Path takes two presses to exit (U5): the first only shows
+//     the "Press back again to exit" hint, the second exits via the
+//     platform. This is the easy one to regress: it looks like a no-op and
 //     nothing in `flutter analyze` notices.
 
 import 'package:drift/drift.dart' show QueryExecutor;
@@ -35,8 +36,10 @@ import 'package:recovery_for_all/core/providers.dart';
 import 'package:recovery_for_all/core/theme/app_colors.dart';
 import 'package:recovery_for_all/database/recovery_database.dart';
 import 'package:recovery_for_all/screens/dashboard_screen.dart';
+import 'package:recovery_for_all/screens/seventh_tradition_screen.dart';
 import 'package:recovery_for_all/services/recovery_pet_service.dart';
 import 'package:recovery_for_all/services/sos_notification_service.dart';
+import 'package:recovery_for_all/widgets/dashboard_cards.dart';
 import 'package:recovery_for_all/widgets/dashboard_sections.dart';
 import 'prefs_test_helper.dart';
 
@@ -129,8 +132,11 @@ void main() {
     // The shell OPENS on the back target, which is the documented starting
     // state. If a future change makes the initial destination something else,
     // the first back press would immediately re-select Path and look like a
-    // no-op to the user, so pin the relationship explicitly.
-    test('the shell opens on the back target, so the first back press exits', () {
+    // no-op to the user, so pin the relationship explicitly. (U5: the first
+    // back press at the target now only shows the exit hint; the second
+    // exits — the enum contract below is about which tab is the target,
+    // not about how many presses exit.)
+    test('the shell opens on the back target', () {
       expect(DashboardDestination.backTarget,
           DashboardDestination.values.firstWhere(
               (d) => d == DashboardDestination.backTarget));
@@ -183,7 +189,10 @@ void main() {
       db = RecoveryDatabase.forTesting(NativeDatabase.memory() as QueryExecutor);
       previousDb = RecoveryPetService.database;
       RecoveryPetService.bindDatabase(db);
-      setMockPrefsValues({});
+      // The Companion tab fires a one-shot coach-mark SnackBar on first
+      // view; suppress it so it never covers a row under test or queues
+      // ahead of the U5 double-back exit hint.
+      setMockPrefsValues({'seen_pet_card_tip': true});
       FlutterSecureStoragePlatform.instance =
           TestFlutterSecureStoragePlatform({});
       AppMotion.debugReset();
@@ -358,7 +367,7 @@ void main() {
       expect(tester.takeException(), isNull);
     });
 
-    testWidgets('back at Path hands the gesture back to the platform',
+    testWidgets('back at Path needs two presses to exit (U5 double-back)',
         (tester) async {
       await pumpShell(tester);
       expect(selectedIndex(tester), DashboardDestination.path.index);
@@ -377,18 +386,62 @@ void main() {
       addTearDown(() => tester.binding.defaultBinaryMessenger
           .setMockMethodCallHandler(SystemChannels.platform, null));
 
+      // First press: only the hint, no exit.
+      await tester.binding.handlePopRoute();
+      await tester.pump();
+
+      expect(
+        platformCalls.map((c) => c.method),
+        isNot(contains('SystemNavigator.pop')),
+        reason: 'a single back press at the back target must not exit — '
+            'U5 requires a confirming second press',
+      );
+      expect(find.text('Press back again to exit'), findsOneWidget,
+          reason: 'the first press must tell the user a second press exits');
+      expect(selectedIndex(tester), DashboardDestination.path.index);
+
+      // Second press inside the window: the platform exit.
       await tester.binding.handlePopRoute();
       await tester.pump();
 
       expect(
         platformCalls.map((c) => c.method),
         contains('SystemNavigator.pop'),
-        reason: 'back at the back target must exit via the platform, not '
-            'swallow the gesture or re-select a tab',
+        reason: 'the second back press inside the window must exit via '
+            'the platform, not swallow the gesture or re-select a tab',
       );
       expect(selectedIndex(tester), DashboardDestination.path.index);
       tester.binding.defaultBinaryMessenger
           .setMockMethodCallHandler(SystemChannels.platform, null);
+      await disposeShell(tester);
+      expect(tester.takeException(), isNull);
+    });
+
+    testWidgets('U15 7th Tradition opens via AppMotion.pageRoute',
+        (tester) async {
+      await pumpShell(tester);
+      expect(selectedIndex(tester), DashboardDestination.path.index);
+
+      // The SupportLinkRow sits below the fold on the Path tab.
+      final row = find.widgetWithText(SupportLinkRow, '7th Tradition');
+      expect(row, findsOneWidget);
+      await tester.ensureVisible(row);
+      await tester.tap(row);
+      await tester.pump(const Duration(milliseconds: 300));
+      await tester.pump(const Duration(milliseconds: 300));
+
+      expect(find.byType(SeventhTraditionScreen), findsOneWidget,
+          reason: 'the row must still open its screen after the U15 '
+              'route migration');
+      final route =
+          ModalRoute.of(tester.element(find.byType(SeventhTraditionScreen)));
+      expect(route, isA<PageRouteBuilder>(),
+          reason: 'U15: the route must come from AppMotion.pageRoute '
+              '(via _push), not MaterialPageRoute');
+
+      await tester.binding.handlePopRoute();
+      await tester.pump(const Duration(milliseconds: 300));
+      expect(selectedIndex(tester), DashboardDestination.path.index);
       await disposeShell(tester);
       expect(tester.takeException(), isNull);
     });

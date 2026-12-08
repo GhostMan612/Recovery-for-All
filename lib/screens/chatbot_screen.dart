@@ -22,6 +22,7 @@ import 'wellness_check_in_screen.dart';
 import 'worksheets_screen.dart';
 
 import '../core/dashboard_providers.dart';
+import '../core/motion/app_motion.dart';
 import '../database/recovery_database.dart';
 import '../features/coach/domain/coach_prompt_state.dart';
 import '../services/recovery_coach_service.dart';
@@ -445,7 +446,8 @@ $text
         if (pet == null) return;
         await Navigator.push(
           context,
-          MaterialPageRoute(
+          AppMotion.pageRoute(
+            context,
             builder: (_) => AvatarDresserScreen(
               initialPet: pet,
             ),
@@ -455,7 +457,8 @@ $text
       case CoachActionType.openSettings:
         Navigator.push(
           context,
-          MaterialPageRoute(
+          AppMotion.pageRoute(
+            context,
             builder: (_) => SettingsScreen(database: widget.database),
           ),
         );
@@ -463,7 +466,8 @@ $text
       case CoachActionType.openSteps:
         Navigator.push(
           context,
-          MaterialPageRoute(
+          AppMotion.pageRoute(
+            context,
             builder: (context) =>
                 StepsViewerScreen(database: widget.database),
           ),
@@ -472,7 +476,8 @@ $text
       case CoachActionType.openWorksheets:
         Navigator.push(
           context,
-          MaterialPageRoute(
+          AppMotion.pageRoute(
+            context,
             builder: (context) => const WorksheetsScreen(),
           ),
         );
@@ -480,7 +485,8 @@ $text
       case CoachActionType.openMeetings:
         Navigator.push(
           context,
-          MaterialPageRoute(
+          AppMotion.pageRoute(
+            context,
             builder: (context) => MeetingMapScreen(
               initialMeetings: const [],
               database: widget.database,
@@ -491,13 +497,17 @@ $text
       case CoachActionType.logGrounding:
         Navigator.push(
           context,
-          MaterialPageRoute(builder: (_) => const GroundingScreen()),
+          AppMotion.pageRoute(
+            context,
+            builder: (_) => const GroundingScreen(),
+          ),
         );
         break;
       case CoachActionType.suggestCheckIn:
         Navigator.push(
           context,
-          MaterialPageRoute(
+          AppMotion.pageRoute(
+            context,
             builder: (_) => WellnessCheckInScreen(database: widget.database),
           ),
         );
@@ -506,7 +516,8 @@ $text
       case CoachActionType.openCravingSurf:
         Navigator.push(
           context,
-          MaterialPageRoute(
+          AppMotion.pageRoute(
+            context,
             builder: (_) => CravingUrgeScreen(database: widget.database),
           ),
         );
@@ -514,7 +525,8 @@ $text
       case CoachActionType.openRelapsePlan:
         Navigator.push(
           context,
-          MaterialPageRoute(
+          AppMotion.pageRoute(
+            context,
             builder: (_) => RelapsePlanScreen(database: widget.database),
           ),
         );
@@ -522,7 +534,10 @@ $text
       case CoachActionType.openHarmReduction:
         Navigator.push(
           context,
-          MaterialPageRoute(builder: (_) => const HarmReductionScreen()),
+          AppMotion.pageRoute(
+            context,
+            builder: (_) => const HarmReductionScreen(),
+          ),
         );
         break;
       case CoachActionType.none:
