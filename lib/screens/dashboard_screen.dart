@@ -717,6 +717,11 @@ Future<void> _handleWalk() async {
   /// fires instantly (the tap *felt* heard), and repeat taps inside 600 ms
   /// are swallowed so impatient taps never stack duplicate screens.
   DateTime _lastPushAt = DateTime.fromMillisecondsSinceEpoch(0);
+
+  /// U5: double-back-to-exit window. The first back press at the back target
+  /// only shows the hint; a second press inside this window exits.
+  static const Duration _exitConfirmWindow = Duration(seconds: 2);
+  DateTime _lastExitBackPressAt = DateTime.fromMillisecondsSinceEpoch(0);
   Future<void> _push(Widget screen) {
     final now = DateTime.now();
     if (now.difference(_lastPushAt) < const Duration(milliseconds: 600)) {
@@ -908,8 +913,9 @@ Future<void> _handleWalk() async {
       body: Stack(
         children: [
           PopScope(
-            // At the back target there is nothing to pop, so let Android exit the
-            // app as it does today rather than swallowing the gesture.
+            // At the back target there is nothing to pop. U5: exiting takes
+            // two presses inside [_exitConfirmWindow] — the first press only
+            // shows the hint, so a stray back gesture never kills the app.
             canPop: false,
             onPopInvokedWithResult: (didPop, _) {
               if (didPop) return;
@@ -921,9 +927,29 @@ Future<void> _handleWalk() async {
               if (_selected != DashboardDestination.backTarget) {
                 setState(() => _selected = DashboardDestination.backTarget);
               } else {
-                // Back at the default destination: hand the gesture back to the
-                // platform so Android exits, matching the pre-Phase-9 behavior.
-                SystemNavigator.pop();
+                final now = DateTime.now();
+                if (now.difference(_lastExitBackPressAt) <
+                    _exitConfirmWindow) {
+                  // Second press inside the window: hand the gesture back
+                  // to the platform so Android exits, matching the
+                  // pre-Phase-9 behavior.
+                  SystemNavigator.pop();
+                } else {
+                  _lastExitBackPressAt = now;
+                  // The hint must be SEEN, not queued: ScaffoldMessenger
+                  // queues a new SnackBar behind one already showing (the
+                  // Companion tab's one-shot coach-mark is 4 s), so without
+                  // this the first press would show nothing and the second
+                  // would exit unannounced.
+                  final messenger = ScaffoldMessenger.of(context);
+                  messenger.hideCurrentSnackBar();
+                  messenger.showSnackBar(
+                    const SnackBar(
+                      content: Text('Press back again to exit'),
+                      duration: _exitConfirmWindow,
+                    ),
+                  );
+                }
               }
             },
             child: IndexedStack(
@@ -1104,12 +1130,7 @@ Future<void> _handleWalk() async {
               nodes: _skyNodes ?? const [],
               skyName: ref.watch(skyNameProvider) ?? 'Your Constellation',
               onTap: () async {
-                await Navigator.push(
-                  context,
-                  MaterialPageRoute(
-                    builder: (_) => ConstellationScreen(database: widget.database),
-                  ),
-                );
+                await _push(ConstellationScreen(database: widget.database));
                 if (mounted) await _loadSky();
               },
             ),
@@ -1283,10 +1304,7 @@ Future<void> _handleWalk() async {
               icon: Icons.qr_code_scanner,
               title: 'Fellowship Handshake',
               subtitle: 'QR connect • +50 XP • offline, private',
-              onTap: () => Navigator.push(
-                context,
-                MaterialPageRoute(
-                  builder: (_) => FellowshipSyncScreen(
+              onTap: () => _push(FellowshipSyncScreen(
                     database: widget.database,
                     // The dashboard's pet state is a one-shot snapshot in a plain
                     // `Notifier`, and the shell is an `IndexedStack`, so
@@ -1297,9 +1315,7 @@ Future<void> _handleWalk() async {
                     // anything, even after doing the handshake".
                     onSynced: () =>
                         ref.read(dashboardDataProvider.notifier).refreshPet(),
-                  ),
-                ),
-              ),
+                  )),
             ),
             const SizedBox(height: 12),
             SupportLinkRow(
@@ -1307,12 +1323,7 @@ Future<void> _handleWalk() async {
               title: '7th Tradition',
               subtitle: 'Voluntary support — keeps Recovery for All free',
               tint: AppColors.pink,
-              onTap: () => Navigator.push(
-                context,
-                MaterialPageRoute(
-                  builder: (_) => const SeventhTraditionScreen(),
-                ),
-              ),
+              onTap: () => _push(const SeventhTraditionScreen()),
             ),
             const SizedBox(height: 90),
           ],

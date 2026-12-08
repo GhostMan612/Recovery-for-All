@@ -849,6 +849,14 @@ class RecoveryDatabase extends _$RecoveryDatabase {
 
   Stream<List<Counter>> watchAllCounters() => select(counters).watch();
 
+  /// One-shot read of every counter. Finalize only needs a point-in-time
+  /// answer ("any counters yet?"), so it reads once instead of opening a
+  /// watch stream: a stream's disposal schedules a zero-duration timer
+  /// that can only fire on a forward fake-time step, which deadlocks
+  /// widget tests that await the finalize future (see theme_matrix_test's
+  /// unmountScreen note for the same trap).
+  Future<List<Counter>> getAllCounters() => select(counters).get();
+
   Future<int> addCounter(Counter counter) =>
       into(counters).insertOnConflictUpdate(counter);
 

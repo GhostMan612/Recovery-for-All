@@ -181,6 +181,48 @@ class _OnboardingScreenState extends State<OnboardingScreen> {
     }
   }
 
+  /// U11: system-back guard, matching the resource-viewer PopScope pattern
+  /// (`canPop: false` + `onPopInvokedWithResult`). Mid-flow back steps to
+  /// the previous step, exactly like the on-screen Back button. On step 0
+  /// there is no previous step, so back asks first: the answers live only
+  /// in memory until finalize, and leaving discards them. While finalize
+  /// is running the route is about to be replaced, so back is ignored
+  /// rather than popping mid-write.
+  Future<void> _handleBack() async {
+    if (_isFinalizing) return;
+    if (_currentStep > 0) {
+      _previousStep();
+      return;
+    }
+    final scheme = Theme.of(context).colorScheme;
+    final leave = await showDialog<bool>(
+      context: context,
+      builder: (dialogContext) => AlertDialog(
+        backgroundColor: scheme.surfaceContainer,
+        title: Text('Leave setup?',
+            style: TextStyle(color: scheme.onSurface, fontSize: 16)),
+        content: Text(
+          'Your answers so far won\'t be saved. You can replay onboarding '
+          'any time from Settings.',
+          style: TextStyle(color: scheme.onSurfaceVariant),
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.of(dialogContext).pop(false),
+            child: Text('Stay',
+                style: TextStyle(color: scheme.onSurfaceVariant)),
+          ),
+          TextButton(
+            onPressed: () => Navigator.of(dialogContext).pop(true),
+            child:
+                Text('Leave', style: TextStyle(color: scheme.primary)),
+          ),
+        ],
+      ),
+    );
+    if (leave == true && mounted) Navigator.of(context).pop();
+  }
+
   /// Phase 14: the step transition is the one piece of motion in this flow
   /// that ignored the system setting. Everyone who turned animations off was
   /// still given a 300ms slide on every Back and Next, so it now jumps.
@@ -200,13 +242,18 @@ class _OnboardingScreenState extends State<OnboardingScreen> {
   Future<void> _finalizeOnboarding() async {
     setState(() => _isFinalizing = true);
     try {
+      // U11: a replay overwrites the whole profile row. On first run there
+      // is no row, so this stays `false` there; on a replay it carries the
+      // biometric lock forward instead of silently switching it off.
+      final existing =
+          await widget.database.getProfile('active_user_profile');
       final profile = Profile(
         id: 'active_user_profile',
         anonymousUsername: _usernameController.text.isNotEmpty
             ? _usernameController.text.trim()
             : 'Anonymous',
         createdAt: DateTime.now().millisecondsSinceEpoch,
-        biometricLockEnabled: false,
+        biometricLockEnabled: existing?.biometricLockEnabled ?? false,
         selectedGoals: jsonEncode(_selectedGoals.toList()),
         activePaths: jsonEncode(_selectedPaths.toList()),
         selectedValues: jsonEncode(_selectedTools.toList()), // Storing tools in values column for MVP
@@ -226,7 +273,10 @@ class _OnboardingScreenState extends State<OnboardingScreen> {
       await widget.database.saveProfile(profile);
 
       // Seed active Counters from selected focus/substance goals on first setup.
-      final existingCounters = await widget.database.watchAllCounters().first;
+      // One-shot read, not watchAllCounters().first: finalize only needs a
+      // point-in-time answer, and a watch stream's disposal timer deadlocks
+      // widget tests awaiting this future (see getAllCounters).
+      final existingCounters = await widget.database.getAllCounters();
       if (existingCounters.isEmpty && _selectedGoals.isNotEmpty) {
         final nowMs = DateTime.now().millisecondsSinceEpoch;
         var idx = 0;
@@ -279,7 +329,16 @@ class _OnboardingScreenState extends State<OnboardingScreen> {
   Widget build(BuildContext context) {
     final scheme = Theme.of(context).colorScheme;
     final motionDur = AppMotion.duration(context, AppMotion.normal);
-    return Scaffold(
+    // U11: the exit guard lives here, not on the AppBar — the flow has no
+    // AppBar back affordance, so only the system gesture could drop the
+    // user out mid-setup. See [_handleBack].
+    return PopScope(
+      canPop: false,
+      onPopInvokedWithResult: (didPop, _) {
+        if (didPop) return;
+        _handleBack();
+      },
+      child: Scaffold(
       backgroundColor: Colors.transparent,
       body: ThemedBackground(
         atmosphere: _currentStep == 0
@@ -413,6 +472,7 @@ class _OnboardingScreenState extends State<OnboardingScreen> {
             ],
           ),
         ),
+      ),
       ),
     );
   }
