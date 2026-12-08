@@ -20,125 +20,9 @@ import 'package:recovery_for_all/services/community_feed_service.dart';
 import 'package:recovery_for_all/services/journal_crypto_service.dart';
 import 'package:recovery_for_all/services/recovery_pet_service.dart';
 
-/// Strips the v18 foreign keys, rebuilding the five child tables to their
-/// pre-v18 definitions (identical columns, no FK clause).
-///
-/// Exact inverse of the v18 block in `recovery_database.dart` — same helper
-/// as `_stripV18ForeignKeys` in `test/schema_migration_test.dart`, duplicated
-/// because this file's seeders roll back independently and there is no shared
-/// test-helper precedent in this repo. Must run FIRST in a rollback, while
-/// all five tables still exist (later rollback steps drop some of them).
-Future<void> _stripV18ForeignKeys(RecoveryDatabase seed) async {
-  await seed.customStatement('DROP TABLE IF EXISTS pet_events_no_fk');
-  await seed.customStatement(
-    'CREATE TABLE pet_events_no_fk ('
-    'id TEXT NOT NULL, '
-    'pet_id TEXT NOT NULL, '
-    'event_type TEXT NOT NULL, '
-    'sparks_delta INTEGER NOT NULL DEFAULT 0, '
-    'timestamp INTEGER NOT NULL, '
-    'meta_json TEXT, '
-    'PRIMARY KEY (id))',
-  );
-  await seed.customStatement(
-    'INSERT INTO pet_events_no_fk '
-    '(id, pet_id, event_type, sparks_delta, timestamp, meta_json) '
-    'SELECT id, pet_id, event_type, sparks_delta, timestamp, meta_json '
-    'FROM pet_events',
-  );
-  await seed.customStatement('DROP TABLE pet_events');
-  await seed.customStatement(
-      'ALTER TABLE pet_events_no_fk RENAME TO pet_events');
-  await seed.customStatement(
-      'CREATE INDEX idx_pet_events_pet_ts ON pet_events (pet_id, timestamp)');
+import 'helpers/journal_crypto_test_helpers.dart';
+import 'helpers/migration_seed_helpers.dart';
 
-  await seed.customStatement('DROP TABLE IF EXISTS counter_lapses_no_fk');
-  await seed.customStatement(
-    'CREATE TABLE counter_lapses_no_fk ('
-    'id TEXT NOT NULL, '
-    'counter_id TEXT NOT NULL, '
-    'label TEXT NOT NULL, '
-    'prior_start_ms INTEGER NOT NULL, '
-    'lapse_ms INTEGER NOT NULL, '
-    'prior_days INTEGER NOT NULL, '
-    "halt_flags_json TEXT NOT NULL DEFAULT '[]', "
-    "note_encrypted TEXT NOT NULL DEFAULT '', "
-    'PRIMARY KEY (id))',
-  );
-  await seed.customStatement(
-    'INSERT INTO counter_lapses_no_fk '
-    '(id, counter_id, label, prior_start_ms, lapse_ms, prior_days, '
-    'halt_flags_json, note_encrypted) '
-    'SELECT id, counter_id, label, prior_start_ms, lapse_ms, prior_days, '
-    'halt_flags_json, note_encrypted '
-    'FROM counter_lapses',
-  );
-  await seed.customStatement('DROP TABLE counter_lapses');
-  await seed.customStatement(
-      'ALTER TABLE counter_lapses_no_fk RENAME TO counter_lapses');
-  await seed.customStatement(
-      'CREATE INDEX idx_lapse_counter_ts ON counter_lapses (counter_id, lapse_ms)');
-
-  await seed
-      .customStatement('DROP TABLE IF EXISTS raid_damage_receipts_no_fk');
-  await seed.customStatement(
-    'CREATE TABLE raid_damage_receipts_no_fk ('
-    'raid_id TEXT NOT NULL, '
-    'event_id TEXT NOT NULL, '
-    'damage INTEGER NOT NULL, '
-    'applied_at INTEGER NOT NULL, '
-    'PRIMARY KEY (raid_id, event_id))',
-  );
-  await seed.customStatement(
-    'INSERT INTO raid_damage_receipts_no_fk '
-    '(raid_id, event_id, damage, applied_at) '
-    'SELECT raid_id, event_id, damage, applied_at '
-    'FROM raid_damage_receipts',
-  );
-  await seed.customStatement('DROP TABLE raid_damage_receipts');
-  await seed.customStatement(
-      'ALTER TABLE raid_damage_receipts_no_fk RENAME TO raid_damage_receipts');
-
-  await seed
-      .customStatement('DROP TABLE IF EXISTS raid_victory_receipts_no_fk');
-  await seed.customStatement(
-    'CREATE TABLE raid_victory_receipts_no_fk ('
-    'raid_id TEXT NOT NULL, '
-    'victory_xp INTEGER NOT NULL, '
-    'awarded_at INTEGER NOT NULL, '
-    'PRIMARY KEY (raid_id))',
-  );
-  await seed.customStatement(
-    'INSERT INTO raid_victory_receipts_no_fk '
-    '(raid_id, victory_xp, awarded_at) '
-    'SELECT raid_id, victory_xp, awarded_at '
-    'FROM raid_victory_receipts',
-  );
-  await seed.customStatement('DROP TABLE raid_victory_receipts');
-  await seed.customStatement(
-      'ALTER TABLE raid_victory_receipts_no_fk RENAME TO raid_victory_receipts');
-
-  await seed.customStatement('DROP TABLE IF EXISTS reward_receipts_no_fk');
-  await seed.customStatement(
-    'CREATE TABLE reward_receipts_no_fk ('
-    'event_id TEXT NOT NULL, '
-    'xp INTEGER NOT NULL, '
-    'sparks INTEGER NOT NULL, '
-    'status TEXT NOT NULL, '
-    'policy_version INTEGER NOT NULL DEFAULT 1, '
-    'awarded_at INTEGER NOT NULL, '
-    'PRIMARY KEY (event_id))',
-  );
-  await seed.customStatement(
-    'INSERT INTO reward_receipts_no_fk '
-    '(event_id, xp, sparks, status, policy_version, awarded_at) '
-    'SELECT event_id, xp, sparks, status, policy_version, awarded_at '
-    'FROM reward_receipts',
-  );
-  await seed.customStatement('DROP TABLE reward_receipts');
-  await seed.customStatement(
-      'ALTER TABLE reward_receipts_no_fk RENAME TO reward_receipts');
-}
 
 /// Prepares a database populated with realistic user data at schema version [fromVersion] (12, 13, 14, 15, or 16).
 ///
@@ -181,8 +65,8 @@ Future<File> _seedPopulatedPlayStoreDb({
   await seed.customStatement('SELECT 1');
 
   // Strip the v18 constraints first: `onCreate` built them, and a v12/v13
-  // database must not contain them (see _stripV18ForeignKeys).
-  await _stripV18ForeignKeys(seed);
+  // database must not contain them (see stripV18ForeignKeys).
+  await stripV18ForeignKeys(seed);
 
   // --- Roll back to fromVersion ---
   // Each version's additions are dropped only when the source predates them,
@@ -379,10 +263,15 @@ void main() {
   const journalTextLegacy = 'Grateful for step 12 conversation with my sponsor.';
 
   setUp(() async {
-    FlutterSecureStoragePlatform.instance = TestFlutterSecureStoragePlatform({});
-    // Generate and write master key & PIN into secure storage
+    // Pre-upgrade PIN state comes from the precomputed Q17 vector, not a
+    // live setPin: this setUp runs before EVERY test in the file, so a
+    // live derivation here taxed all of them, and the PIN test paid four
+    // (set + 3 verifies) and timed out at the 30 s default under host
+    // load. The vector is the real setPin output for `pinCode`;
+    // verifyPin still derives live in the PIN tests below.
+    seedConfiguredPinStorage842109();
+    // Generate and write master key into secure storage
     masterKey = await JournalCryptoService.loadMasterKey();
-    await JournalCryptoService.setPin(pinCode);
   });
 
   for (final sourceVersion in [12, 13, 14, 15, 16]) {
@@ -532,12 +421,22 @@ void main() {
         expect(decryptedLegacy, equals(journalTextLegacy));
       });
 
-      test('SECURITY PRESERVATION: PIN access remains valid with zero lockout', () async {
-        // Must maintain valid PIN without requiring reset or causing lockout
+      // Q17: derivation-free. A live verifyPin here would cost one
+      // 150k-iteration PBKDF2 derivation (~11-13 s under host load) on
+      // top of this group's seed+migrate setUp (~13-19 s) — the pair
+      // sat at the 30 s cliff and timed out under --coverage load.
+      // What this group proves is the PIN *state* surviving this
+      // version's migration; the live verifyPin on that state is proven
+      // once in the 'PIN verification (no database needed)' group below
+      // (same seeded PIN, same storage keys), and wrong-PIN rejection
+      // is also proven in test/journal_crypto_pin_test.dart.
+      test('SECURITY PRESERVATION: PIN state remains configured with zero lockout',
+          () async {
+        // Must maintain a valid configured PIN without requiring reset
+        // or causing lockout.
         expect(await JournalCryptoService.hasPin(), isTrue);
-        expect(await JournalCryptoService.verifyPin(pinCode), isTrue);
-        expect(await JournalCryptoService.verifyPin('000000'), isFalse);
-        expect(await JournalCryptoService.verifyPin('123456'), isFalse);
+        expect(await JournalCryptoService.checkPinStatus(),
+            JournalPinStatus.configured);
       });
 
       test('DATA PRESERVATION: sobriety records and check-ins remain intact and accurate', () async {
@@ -681,6 +580,27 @@ void main() {
       });
     });
   }
+
+  // Q17: live PIN verification without the database. The correct-PIN
+  // and wrong-PIN checks used to live inside each version group, where
+  // every one paid the group's seed+migrate setUp on top of its
+  // derivation. They do not touch the database at all — the PIN lives
+  // in secure storage, seeded by the outer setUp — so they run here
+  // with only the outer setUp, one derivation per test.
+  group('PIN verification (no database needed)', () {
+    test('PIN access remains valid', () async {
+      expect(await JournalCryptoService.hasPin(), isTrue);
+      expect(await JournalCryptoService.verifyPin(pinCode), isTrue);
+    });
+
+    test('all-zeros PIN is rejected', () async {
+      expect(await JournalCryptoService.verifyPin('000000'), isFalse);
+    });
+
+    test('another PIN is rejected', () async {
+      expect(await JournalCryptoService.verifyPin('123456'), isFalse);
+    });
+  });
 
   group('Cryptographic key safety and fail-closed storage', () {
     test('loadMasterKey refuses to generate replacement key if existing entries are indicated', () async {
@@ -835,8 +755,8 @@ void main() {
         expect(cipherRows.first.data.values.first?.toString().trim().isNotEmpty, isTrue);
 
         // Strip the v18 constraints first: `onCreate` built them, and a v13
-        // database must not contain them (see _stripV18ForeignKeys).
-        await _stripV18ForeignKeys(initialDb);
+        // database must not contain them (see stripV18ForeignKeys).
+        await stripV18ForeignKeys(initialDb);
 
         // Drop v17 additions
         await initialDb
@@ -974,8 +894,8 @@ void main() {
       await initialDb.customStatement('SELECT 1');
 
       // Strip the v18 constraints first: `onCreate` built them, and a v13
-      // database must not contain them (see _stripV18ForeignKeys).
-      await _stripV18ForeignKeys(initialDb);
+      // database must not contain them (see stripV18ForeignKeys).
+      await stripV18ForeignKeys(initialDb);
 
       // Drop v17 additions
       await initialDb
