@@ -12,6 +12,7 @@ import '../services/pet_cosmetic_catalog.dart';
 import '../services/recovery_pet_service.dart';
 import '../widgets/avatar_visual_layer.dart';
 import '../widgets/cosmetic_icon_painter.dart';
+import '../widgets/game_sprite_stage.dart';
 import '../widgets/themed_background.dart';
 
 class AvatarDresserScreen extends StatefulWidget {
@@ -420,15 +421,18 @@ class _AvatarDresserScreenState extends State<AvatarDresserScreen>
                                 // a large text scale leaves the cell too short
                                 // for both text lines. Text is never the thing
                                 // that gets clipped.
+                                //
+                                // U10: the icon comes from the dresser atlas
+                                // where it covers the item
+                                // ([_DresserCosmeticIcon]); items the atlas
+                                // does not cover keep the vector painter.
                                 Flexible(
                                   child: SizedBox(
                                     height: 34,
                                     width: 34,
-                                    child: CustomPaint(
-                                      painter: CosmeticIconPainter(
-                                        itemId: item.id,
-                                        item: item,
-                                      ),
+                                    child: _DresserCosmeticIcon(
+                                      itemId: item.id,
+                                      item: item,
                                     ),
                                   ),
                                 ),
@@ -507,6 +511,40 @@ class _AvatarDresserScreenState extends State<AvatarDresserScreen>
           ),
         ),
       ),
+    );
+  }
+}
+
+/// Dresser grid icon: the raster atlas cell where the atlas covers the item,
+/// the vector painter everywhere else. (U10)
+///
+/// The atlas holds 16 of the 102 catalog items (see
+/// [DresserCosmeticAtlasConfig.cosmeticIds]); the other 86 keep their
+/// code-painted vector icon — the atlas is a second art source, not a
+/// replacement for the catalog. When the atlas asset fails to load,
+/// [GameSpriteStage] falls back to the painter, so a missing asset can
+/// never blank a cell.
+class _DresserCosmeticIcon extends StatelessWidget {
+  final String itemId;
+  final PetCosmetic item;
+
+  const _DresserCosmeticIcon({required this.itemId, required this.item});
+
+  @override
+  Widget build(BuildContext context) {
+    final fallback = CustomPaint(
+      painter: CosmeticIconPainter(itemId: itemId, item: item),
+    );
+    final atlasIndex = DresserCosmeticAtlasConfig.cosmeticIds.indexOf(itemId);
+    if (atlasIndex < 0) return fallback;
+    return GameSpriteStage(
+      assetPath: DresserCosmeticAtlasConfig.asset,
+      startFrame: atlasIndex,
+      frameCount: 1,
+      staticFrame: atlasIndex,
+      width: 34,
+      height: 34,
+      fallback: fallback,
     );
   }
 }
