@@ -157,3 +157,12 @@ Fit here: the repo's native layer has had no handbook at all — MainActivity, t
 NOTE: docs/ is gitignored in this repo (.gitignore:198) — these files were force-added, as with the TS/Node + HTML/CSS/JS handbooks in PR #85, the Dart/Flutter 10-pack in PR #98, the Git/CI-CD 10-pack in PR #101, and the Testing/QA 10-pack in PR #102.
 
 Working notes (tuned to this repo): `~/workspace/research_notes/kotlin-android-master-handbook-notes.md` on Phoenix's side.
+## Android Security Hardening Complete 10-Pack Masterbook (Dec 2026)
+
+Reference set handed over by Glenn, 4 Dec 2026. Keep in repo so any agent working the app can read the same source.
+
+- `android_security_hardening_complete_masterbook_3_lky8.pdf` — Android Security Hardening Complete 10-Pack Masterbook, all 10 packs, 21 pp (Secrets, Android Keystore & Cryptography; Network Security, TLS, OkHttp & WebView; Manifest, IPC, Storage & Release Hardening; BiometricPrompt, CryptoObject, StrongBox & Attestation; SQLCipher, Scoped Storage, FileProvider & Screen Privacy; Deep Links, Intent Redirection, Tapjacking & Providers; NDK Memory Safety, JNI Hardening & 16 KB ELF Flags; OAuth2 PKCE, Passkeys & Single-Flight Sessions; Security Testing, APK Self-Audit, R8 & SHA-Pinned CI; Threat-Surface Gallery, Superset Decoder & 10-Pack Index).
+
+Fit here: SQLCipher enforcement (open draft #54), the biometric lock (SplashScreen), secure storage (flutter_secure_storage), and the Firestore rules surface — no reference book until now. Pack 5's SQLCipher row is the #54 lens; Pack 4's BiometricPrompt row is the lock-screen lens; Pack 9's SHA-pinned CI row is the shape for the pinning the Git book's Pack 5 already requires.
+
+NOTE: docs/ is gitignored in this repo (.gitignore:198) — these files were force-added, as with the TS/Node + HTML/CSS/JS handbooks in PR #85, the Dart/Flutter 10-pack in PR #98, the Git/CI-CD 10-pack in PR #101, and the Testing/QA 10-pack in PR #102.
