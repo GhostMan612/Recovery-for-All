@@ -265,6 +265,13 @@ void main() {
     late QuestProgressor progressor;
 
     setUp(() async {
+      // Q14: seed BOTH prefs stores. The progressor reads/writes the
+      // streak through SharedPreferencesAsync, which
+      // `SharedPreferences.setMockInitialValues` never touches — with
+      // the legacy-only seed the streak leaked between tests in this
+      // file (a streak day recorded by one test was re-read by the
+      // next), so the partial-check-in and gap-decay tests saw a
+      // stale already-active day instead of a fresh streak.
       setMockPrefsValues({});
       db = RecoveryDatabase.forTesting(NativeDatabase.memory());
       RecoveryPetService.bindDatabase(db);

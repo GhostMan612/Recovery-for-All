@@ -154,6 +154,11 @@ void main() {
     tearDown(() => setMockPrefsValues({}));
 
     test('starts unpledged and persists today on mark', () async {
+      // Q14/C-m3: freeze the clock so the expected date string is a
+      // literal, not derived from the wall clock in the test itself.
+      DailyPledgeNotifier.clockForTesting =
+          () => DateTime.utc(2026, 12, 4, 12, 0);
+      addTearDown(DailyPledgeNotifier.resetClockForTesting);
       final c = _container();
       expect(c.read(dailyPledgeProvider), isFalse);
       await c.read(dailyPledgeProvider.notifier).markPledged();
@@ -161,7 +166,7 @@ void main() {
       final prefs = SharedPreferencesAsync();
       expect(
         await prefs.getString('daily_pledge_date'),
-        DateTime.now().toIso8601String().substring(0, 10),
+        '2026-12-04',
       );
     });
 

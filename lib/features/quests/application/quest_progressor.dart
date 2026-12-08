@@ -9,6 +9,7 @@ import 'dart:convert';
 import 'package:flutter/foundation.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
+import '../../../core/clock.dart';
 import '../../../database/recovery_database.dart';
 import '../../progression/application/recovery_action_coordinator.dart';
 import '../../progression/domain/recovery_action.dart';
@@ -35,6 +36,14 @@ class QuestProgressor {
   final RecoveryDatabase database;
   final RecoveryActionCoordinator coordinator;
 
+  /// Q14 clock seam: every `dateKey` bucket, completion timestamp, and
+  /// `updatedAtMs` in this class reads this clock. Defaults to the wall
+  /// clock; tests inject a fixed time so day boundaries are deterministic.
+  /// The static [dateKey] keeps its explicit-date API — callers that pass
+  /// a date never touch the clock — and defaults to wall-clock time only
+  /// when called with no date at all.
+  final Clock clock;
+
   static const String _keyQuestInstances = 'recovery_quest_instances_v1';
   static const String _keyLegacyQuest = 'pet_quest_v1';
 
@@ -50,6 +59,7 @@ class QuestProgressor {
   QuestProgressor({
     required this.database,
     RecoveryActionCoordinator? coordinator,
+    this.clock = systemClock,
   }) : coordinator = coordinator ?? RecoveryActionCoordinator(database: database);
 
   static String dateKey([DateTime? date]) {
@@ -59,7 +69,7 @@ class QuestProgressor {
 
   /// Retrieves active quest instances for today.
   Future<List<QuestInstance>> getActiveQuests({DateTime? date}) async {
-    final today = dateKey(date);
+    final today = dateKey(date ?? clock());
 
     // 1. Try SQLCipher Drift MetaprogressionStates first (headless + encrypted source of truth)
     try {
@@ -90,7 +100,7 @@ class QuestProgressor {
     } catch (_) {}
 
     // Initialize daily rotation deterministically
-    final now = date ?? DateTime.now();
+    final now = date ?? clock();
     final dayOfYear = now.difference(DateTime(now.year, 1, 1)).inDays;
     final dailyPool = [
       QuestCatalog.dailyGrounding,
@@ -121,7 +131,7 @@ class QuestProgressor {
 
   /// Processes a committed RecoveryAction and advances matching active quests.
   Future<QuestProgressResult> onActionCommitted(RecoveryAction action) async {
-    final today = dateKey();
+    final today = dateKey(clock());
     final instances = await getActiveQuests();
     final updated = <QuestInstance>[];
     final completed = <QuestInstance>[];
@@ -151,7 +161,7 @@ class QuestProgressor {
         final completedInstance = instance.copyWith(
           currentProgress: instance.targetCount,
           status: QuestStatus.completed,
-          completedAt: DateTime.now().toUtc(),
+          completedAt: clock().toUtc(),
           completionEventId: eventId,
         );
         updated.add(completedInstance);
@@ -161,7 +171,7 @@ class QuestProgressor {
         final questRewardAction = RecoveryAction(
           eventId: eventId,
           actionType: RecoveryActionType.questCompleted,
-          createdAtUtcMs: DateTime.now().toUtc().millisecondsSinceEpoch,
+          createdAtUtcMs: clock().toUtc().millisecondsSinceEpoch,
           origin: ActionOrigin.localUi,
           proofTier: ProofTier.locallyObserved,
           synthetic: false,
@@ -199,7 +209,7 @@ class QuestProgressor {
   ///
   /// The stored habit-strength score ([QuestStreak.strengthScore]) moves
   /// only on events; for the decayed view on a day with no event yet, read
-  /// `streak.strengthAsOf(DateTime.now())` on the returned streak.
+  /// `streak.strengthAsOf(clock())` on the returned streak.
   Future<QuestStreak> getQuestStreak() => _loadStreak();
 
   /// Advances the streak day for a completed quest. In check-in mode the
@@ -207,7 +217,7 @@ class QuestProgressor {
   /// advance per day at most: recording the same day twice is a no-op.
   Future<QuestStreak> recordQuestStreakDay({DateTime? date}) async {
     final streak = await _loadStreak();
-    final day = date ?? DateTime.now();
+    final day = date ?? clock();
     final next = streak.mode == QuestStreakMode.checkIn
         ? streak.recordCheckIn(day)
         : streak.recordActiveDay(day);
@@ -226,8 +236,8 @@ class QuestProgressor {
   }) async {
     final streak = await _loadStreak();
     final next = streak.recordCheckIn(
-      date ?? DateTime.now(),
-      at: checkedInAt,
+      date ?? clock(),
+      at: checkedInAt ?? clock().toUtc(),
       note: note,
       value: value,
     );
@@ -260,7 +270,7 @@ class QuestProgressor {
     required String reason,
   }) async {
     final streak = await _loadStreak();
-    final next = streak.logRelapse(at: at, reason: reason);
+    final next = streak.logRelapse(at: at ?? clock(), reason: reason);
     await _saveStreak(next);
     return next;
   }
@@ -275,7 +285,7 @@ class QuestProgressor {
 
   /// Voluntary skip / opt-out with ZERO negative consequences.
   Future<void> skipQuest(String instanceId) async {
-    final today = dateKey();
+    final today = dateKey(clock());
     final instances = await getActiveQuests();
     final updated = instances.map((q) {
       if (q.instanceId == instanceId) {
@@ -290,7 +300,7 @@ class QuestProgressor {
 
   /// Selects an accessible alternative for the quest.
   Future<void> selectAlternative(String instanceId, String alternative) async {
-    final today = dateKey();
+    final today = dateKey(clock());
     final instances = await getActiveQuests();
     final updated = instances.map((q) {
       if (q.instanceId == instanceId) {
@@ -304,7 +314,7 @@ class QuestProgressor {
 
   /// Completes a quest via selected accommodation.
   Future<RewardResult?> completeViaAlternative(String instanceId) async {
-    final today = dateKey();
+    final today = dateKey(clock());
     final instances = await getActiveQuests();
     final matchIndex = instances.indexWhere((q) => q.instanceId == instanceId);
     if (matchIndex == -1) return null;
@@ -316,7 +326,7 @@ class QuestProgressor {
     final completed = instance.copyWith(
       status: QuestStatus.completed,
       currentProgress: instance.targetCount,
-      completedAt: DateTime.now().toUtc(),
+      completedAt: clock().toUtc(),
       completionEventId: eventId,
     );
     instances[matchIndex] = completed;
@@ -329,7 +339,7 @@ class QuestProgressor {
     final questRewardAction = RecoveryAction(
       eventId: eventId,
       actionType: RecoveryActionType.questCompleted,
-      createdAtUtcMs: DateTime.now().toUtc().millisecondsSinceEpoch,
+      createdAtUtcMs: clock().toUtc().millisecondsSinceEpoch,
       origin: ActionOrigin.localUi,
       proofTier: ProofTier.selfReported,
       synthetic: false,
@@ -392,7 +402,7 @@ class QuestProgressor {
         questStatesJson: jsonEncode(questMap),
         weeklyArcJson: existing?.weeklyArcJson ?? '{}',
         statsJson: existing?.statsJson ?? '{}',
-        updatedAtMs: DateTime.now().millisecondsSinceEpoch,
+        updatedAtMs: clock().millisecondsSinceEpoch,
       ));
     } catch (_) {}
 
@@ -461,7 +471,7 @@ class QuestProgressor {
         questStatesJson: jsonEncode(questMap),
         weeklyArcJson: existing?.weeklyArcJson ?? '{}',
         statsJson: existing?.statsJson ?? '{}',
-        updatedAtMs: DateTime.now().millisecondsSinceEpoch,
+        updatedAtMs: clock().millisecondsSinceEpoch,
       ));
     } catch (_) {}
 

@@ -43,13 +43,16 @@ void main() {
     );
   }
 
+  /// Pump-count bound (Q14/C-m4). The old wall-clock deadline ran on real
+  /// time while `flutter_test` runs on fake async time, so on a loaded
+  /// runner 4 s of real time bought an unpredictable number of pumps.
+  /// 40 pumps of 100 ms is the same 4 s bound, counted in pumps.
   Future<void> pumpUntil(
     WidgetTester tester,
     bool Function() condition, {
-    Duration timeout = const Duration(seconds: 4),
+    int maxPumps = 40,
   }) async {
-    final end = DateTime.now().add(timeout);
-    while (DateTime.now().isBefore(end)) {
+    for (var i = 0; i < maxPumps; i++) {
       await tester.pump(const Duration(milliseconds: 100));
       if (condition()) return;
     }

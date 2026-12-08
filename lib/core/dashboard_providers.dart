@@ -25,6 +25,7 @@ import 'package:shared_preferences/shared_preferences.dart';
 import '../database/recovery_database.dart';
 import '../services/raid_service.dart';
 import '../services/recovery_pet_service.dart';
+import 'clock.dart';
 import 'meeting_radius_logic.dart' show MeetingRadiusPrefs;
 import 'providers.dart' show databaseProvider;
 
@@ -290,6 +291,19 @@ final meetingRadiusProvider =
 class DailyPledgeNotifier extends Notifier<bool> {
   static const String key = 'daily_pledge_date';
 
+  /// Q14 test-only clock. Production reads the wall clock; tests set a
+  /// fixed clock so the stored pledge date is deterministic. Reset with
+  /// [resetClockForTesting] (a static, because Riverpod builds the
+  /// notifier — there is no constructor to inject through, so this
+  /// follows the repo's `clientForTesting` / `authUidForTesting` pattern).
+  @visibleForTesting
+  static Clock clockForTesting = systemClock;
+
+  @visibleForTesting
+  static void resetClockForTesting() {
+    clockForTesting = systemClock;
+  }
+
   @override
   bool build() {
     _restore();
@@ -303,7 +317,8 @@ class DailyPledgeNotifier extends Notifier<bool> {
     if (pledged) state = true;
   }
 
-  static String _today() => DateTime.now().toIso8601String().substring(0, 10);
+  static String _today() =>
+      clockForTesting().toIso8601String().substring(0, 10);
 
   Future<void> markPledged() async {
     state = true;
