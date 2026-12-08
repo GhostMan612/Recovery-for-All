@@ -4,6 +4,16 @@
 // The Future Dictates the Past and the Past is Always Present.
 // ============================================================
 
+// REA steal #8 — debounced autosave journal UX, adapted from Quitter
+// (brandonp2412/Quitter, MIT License, Copyright (c) 2025 Quitter,
+// lib/journal_page.dart, checked at commit
+// d0311b1be8032b9eb7f669f6867c410d1cb5ca92).
+// Only the UX transfers: the 250 ms debounce on entry change,
+// date-keyed entries, and the dates-with-entries calendar. Quitter
+// stores entries as plaintext in SharedPreferences; that storage is
+// NOT copied — Recovery entries stay AES-GCM encrypted in Drift via
+// JournalCryptoService (see _autosaveDraft).
+import 'dart:async';
 import 'dart:math';
 
 import 'package:flutter/material.dart';
@@ -60,6 +70,45 @@ class _JournalScreenState extends ConsumerState<JournalScreen> with WidgetsBindi
   bool _resettingBiometric = false;
   bool _isSaving = false;
 
+  /// REA steal #8 (Quitter `journal_page.dart`): the write pane autosaves
+  /// on a 250 ms debounce instead of waiting for the Send button. The
+  /// first pause inserts one encrypted draft row ([_autosavedEntry]);
+  /// later pauses update that same row in place, so typing never spams
+  /// the list and never double-awards Sparks — the manual Send only
+  /// finalizes the draft ([_finalizeAutosavedEntry]).
+  Timer? _saveDebounce;
+
+  /// The draft row the debounced autosave owns, or null before the first
+  /// pause / after the draft is finalized. Kept (not just the id) so an
+  /// update can `copyWith` the row and never wipe `labelsEncrypted`.
+  JournalEntry? _autosavedEntry;
+
+  /// Plaintext the draft row currently holds. Guards the debounce so a
+  /// pause with unchanged text never re-encrypts.
+  String _autosavedText = '';
+
+  /// True while an autosave encrypt/write is in flight; drives the
+  /// "Saving…" status line in the write pane.
+  bool _isAutosaving = false;
+
+  /// When the draft was last autosaved; drives the "Autosaved h:mm a"
+  /// status line. Null when no draft is live.
+  DateTime? _lastAutosaveAt;
+
+  /// Month the dates-with-entries calendar currently shows.
+  DateTime _displayedMonth = DateTime.now();
+
+  /// Whether the calendar month grid is expanded. Default collapsed:
+  /// the full grid is ~230 px tall, which would push the entry list
+  /// below the fold in a small viewport (and under the write pane in
+  /// the 800x600 widget tests). Collapsed, only the compact header row
+  /// shows — month, entry-days count, and the expand toggle.
+  bool _calendarExpanded = false;
+
+  /// Calendar day filter (date-only) or null for all dates. Tapping a
+  /// calendar day toggles it; the list shows only that day's entries.
+  DateTime? _selectedDateFilter;
+
   /// Labels picked in the write pane for the next entry. Cleared on save.
   final Set<JournalLabel> _selectedLabels = <JournalLabel>{};
 
@@ -95,12 +144,20 @@ class _JournalScreenState extends ConsumerState<JournalScreen> with WidgetsBindi
   void initState() {
     super.initState();
     WidgetsBinding.instance.addObserver(this);
+    _contentController.addListener(_onEntryChanged);
     JournalCryptoService.sessionUnlockedNotifier.addListener(_onSessionUnlockChanged);
     _bootstrap();
   }
 
   @override
   void dispose() {
+    // REA steal #8: mirror Quitter's dispose — cancel the pending
+    // debounce, flush any un-saved keystrokes, then drop the listener.
+    _saveDebounce?.cancel();
+    if (_contentController.text.trim().isNotEmpty && _masterKey != null) {
+      unawaited(_autosaveDraft());
+    }
+    _contentController.removeListener(_onEntryChanged);
     WidgetsBinding.instance.removeObserver(this);
     JournalCryptoService.sessionUnlockedNotifier.removeListener(_onSessionUnlockChanged);
     _contentController.dispose();
@@ -308,6 +365,10 @@ class _JournalScreenState extends ConsumerState<JournalScreen> with WidgetsBindi
 
   void _relock() {
     JournalCryptoService.lockSession();
+    // REA steal #8: a re-lock drops the autosave draft with the session —
+    // the pending debounce is cancelled, and the draft link is cleared so
+    // a later unlock never updates a row from the locked session.
+    _saveDebounce?.cancel();
     setState(() {
       _masterKey = null;
       _gate = _JournalGate.unlock;
@@ -317,6 +378,10 @@ class _JournalScreenState extends ConsumerState<JournalScreen> with WidgetsBindi
       _labelFilter = null;
       _labelsByEntry = <String, Set<JournalLabel>>{};
       _labelsSignature = '';
+      _autosavedEntry = null;
+      _autosavedText = '';
+      _lastAutosaveAt = null;
+      _selectedDateFilter = null;
       // Decrypted plaintext must not linger in memory past the lock.
       _decryptedByEntryId.clear();
     });
@@ -326,6 +391,15 @@ class _JournalScreenState extends ConsumerState<JournalScreen> with WidgetsBindi
     if (_isSaving) return;
     final text = _contentController.text.trim();
     if (text.isEmpty || _masterKey == null) return;
+
+    // REA steal #8: a pending debounce belongs to the text just typed,
+    // not to a second entry — cancel it, then finalize the autosaved
+    // draft instead of inserting a duplicate row.
+    _saveDebounce?.cancel();
+    if (_autosavedEntry != null) {
+      await _finalizeAutosavedEntry(text);
+      return;
+    }
 
     setState(() => _isSaving = true);
     try {
@@ -339,14 +413,6 @@ class _JournalScreenState extends ConsumerState<JournalScreen> with WidgetsBindi
       // practice and never depends on the content.
       final entryId = 'journal_${DateTime.now().millisecondsSinceEpoch}_'
           '${Random.secure().nextInt(1 << 32).toRadixString(16).padLeft(8, '0')}';
-      // Reward event id: intentionally intent-bound (text hash + minute
-      // bucket) so a retried save of the same reflection cannot
-      // double-award Sparks. Pinned by
-      // test/category_platform_e2e_journey_test.dart Path A2; the hash is
-      // a reward-dedup key here, never a database id.
-      final intentHash = (text.hashCode & 0x7FFFFFFF).toRadixString(16);
-      final minuteBucket = DateTime.now().millisecondsSinceEpoch ~/ 60000;
-      final eventId = 'action_reward_journal_${intentHash}_$minuteBucket';
 
       final entry = JournalEntry(
         id: entryId,
@@ -384,42 +450,213 @@ class _JournalScreenState extends ConsumerState<JournalScreen> with WidgetsBindi
         masterKey: key,
       );
 
-      final coordinator = RecoveryActionCoordinator(
-        database: widget.database,
-        enableQuests: true,
-      );
-      final action = RecoveryAction(
-        eventId: eventId,
-        actionType: RecoveryActionType.journal,
-        createdAtUtcMs: DateTime.now().toUtc().millisecondsSinceEpoch,
-        origin: ActionOrigin.localUi,
-      );
-      final result = await coordinator.processAction(action);
-      if (!mounted) return;
-      _contentController.clear();
-      setState(() {
-        _selectedMood = 3;
-        _selectedLabels.clear();
-      });
-
-      if (mounted) {
-        final sparks = result.sparksAwarded;
-        final xp = result.xpAwarded;
-        final levelSuffix = result.leveledUp ? ' \u2022 LEVEL UP!' : '';
-        ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(
-            content: Text(sparks > 0
-                ? 'Reflection securely encrypted and saved \u00b7 +$sparks Sparks \u00b7 +$xp XP$levelSuffix${result.raidSuffix}'
-                : 'Reflection securely encrypted and saved'),
-          ),
-        );
-      }
+      await _finishSave(text);
     } finally {
       if (mounted) {
         setState(() => _isSaving = false);
       }
     }
   }
+
+  /// REA steal #8 (Quitter `journal_page.dart` `_onEntryChanged`): every
+  /// keystroke re-arms a 250 ms debounce; when it fires, [_autosaveDraft]
+  /// persists the draft. Empty text cancels the pending save (Quitter
+  /// deletes the day's entry; Recovery has no journal-delete API, so an
+  /// emptied field leaves the last autosaved draft in place and retyping
+  /// updates that same row). No per-keystroke `setState` — the status
+  /// line updates when the save lands, not while typing.
+  void _onEntryChanged() {
+    if (_contentController.text.trim().isEmpty) {
+      _saveDebounce?.cancel();
+      return;
+    }
+    if (_masterKey == null) return;
+    _saveDebounce?.cancel();
+    _saveDebounce = Timer(const Duration(milliseconds: 250), _autosaveDraft);
+  }
+
+  /// REA steal #8 (Quitter `journal_page.dart` `_saveEntry`): the debounced
+  /// write. Storage is deliberately NOT Quitter's — no SharedPreferences,
+  /// no plaintext: the draft is AES-GCM encrypted with the session master
+  /// key and written to the same Drift `journalEntries` table the manual
+  /// save uses. The first pause inserts the draft; later pauses update
+  /// that row in place (same id, new ciphertext/mood), so the list shows
+  /// the in-progress reflection without duplicate rows. No rewards here:
+  /// Sparks/XP are awarded exactly once, by [_finishSave], when the user
+  /// sends the entry.
+  Future<void> _autosaveDraft() async {
+    final key = _masterKey;
+    final text = _contentController.text.trim();
+    if (key == null || text.isEmpty) return;
+    if (text == _autosavedText && _autosavedEntry != null) return;
+    if (_isSaving || _isAutosaving) {
+      // A save is in flight (e.g. the manual Send): re-arm so the latest
+      // text still lands once it finishes instead of being dropped.
+      _saveDebounce?.cancel();
+      _saveDebounce = Timer(const Duration(milliseconds: 250), _autosaveDraft);
+      return;
+    }
+    setState(() => _isAutosaving = true);
+    try {
+      final encrypted = await JournalCryptoService.encrypt(text, key);
+      // The user may have kept typing while encrypting: persist only what
+      // is currently typed. No `mounted` early-return here — this write
+      // is also the dispose flush, which runs after the last frame.
+      final currentText = _contentController.text.trim();
+      if (currentText.isEmpty) return;
+      if (currentText != text) {
+        _saveDebounce?.cancel();
+        _saveDebounce =
+            Timer(const Duration(milliseconds: 250), _autosaveDraft);
+        return;
+      }
+      final draft = _autosavedEntry;
+      if (draft == null) {
+        final now = DateTime.now();
+        final entryId = 'journal_${now.millisecondsSinceEpoch}_'
+            '${Random.secure().nextInt(1 << 32).toRadixString(16).padLeft(8, '0')}';
+        final entry = JournalEntry(
+          id: entryId,
+          timestamp: now.millisecondsSinceEpoch,
+          moodRating: _selectedMood,
+          contentEncrypted: encrypted,
+          isSyncedToCloud: false,
+        );
+        await widget.database
+            .into(widget.database.journalEntries)
+            .insertOnConflictUpdate(entry);
+        // Link the draft row immediately: if the label/outbox writes
+        // below throw, the next pause still updates this row instead
+        // of inserting a duplicate.
+        _autosavedEntry = entry;
+        if (_selectedLabels.isNotEmpty) {
+          await JournalLabelService.setLabels(
+            widget.database,
+            entryId,
+            _selectedLabels,
+            overrideKey: key,
+          );
+        }
+        await OutboxProducer.enqueueJournalEntry(
+          db: widget.database,
+          entry: entry,
+          masterKey: key,
+        );
+      } else {
+        final updated = draft.copyWith(
+          contentEncrypted: encrypted,
+          moodRating: _selectedMood,
+        );
+        await widget.database.updateJournalEntry(updated);
+        _autosavedEntry = updated;
+        if (_selectedLabels.isNotEmpty) {
+          await JournalLabelService.setLabels(
+            widget.database,
+            draft.id,
+            _selectedLabels,
+            overrideKey: key,
+          );
+        }
+        await OutboxProducer.enqueueJournalEntry(
+          db: widget.database,
+          entry: updated,
+          masterKey: key,
+        );
+      }
+      _autosavedText = currentText;
+      _lastAutosaveAt = DateTime.now();
+    } finally {
+      if (mounted) setState(() => _isAutosaving = false);
+    }
+  }
+
+  /// Finalizes a draft the debounced autosave already inserted: persists
+  /// the latest text/mood/labels to that same row (the user may have typed
+  /// past the last debounce fire), then awards the entry exactly once via
+  /// [_finishSave]. Never inserts a second row for the same reflection.
+  Future<void> _finalizeAutosavedEntry(String text) async {
+    final draft = _autosavedEntry;
+    final key = _masterKey;
+    if (draft == null || key == null) return;
+    setState(() => _isSaving = true);
+    try {
+      final encrypted = await JournalCryptoService.encrypt(text, key);
+      final updated = draft.copyWith(
+        contentEncrypted: encrypted,
+        moodRating: _selectedMood,
+      );
+      await widget.database.updateJournalEntry(updated);
+      if (_selectedLabels.isNotEmpty) {
+        await JournalLabelService.setLabels(
+          widget.database,
+          draft.id,
+          _selectedLabels,
+          overrideKey: key,
+        );
+      }
+      await OutboxProducer.enqueueJournalEntry(
+        db: widget.database,
+        entry: updated,
+        masterKey: key,
+      );
+      _autosavedEntry = updated;
+      _autosavedText = text;
+      await _finishSave(text);
+    } finally {
+      if (mounted) {
+        setState(() => _isSaving = false);
+      }
+    }
+  }
+
+  /// Shared tail of [_saveEntry] and [_finalizeAutosavedEntry]: awards the
+  /// journal action once, clears the write pane, and shows the saved
+  /// snackbar. The event id is intentionally intent-bound (text hash +
+  /// minute bucket) so a retried save of the same reflection cannot
+  /// double-award Sparks. Pinned by
+  /// test/category_platform_e2e_journey_test.dart Path A2; the hash is
+  /// a reward-dedup key here, never a database id.
+  Future<void> _finishSave(String text) async {
+    final intentHash = (text.hashCode & 0x7FFFFFFF).toRadixString(16);
+    final minuteBucket = DateTime.now().millisecondsSinceEpoch ~/ 60000;
+    final eventId = 'action_reward_journal_${intentHash}_$minuteBucket';
+    final coordinator = RecoveryActionCoordinator(
+      database: widget.database,
+      enableQuests: true,
+    );
+    final action = RecoveryAction(
+      eventId: eventId,
+      actionType: RecoveryActionType.journal,
+      createdAtUtcMs: DateTime.now().toUtc().millisecondsSinceEpoch,
+      origin: ActionOrigin.localUi,
+    );
+    final result = await coordinator.processAction(action);
+    if (!mounted) return;
+    _contentController.clear();
+    setState(() {
+      _selectedMood = 3;
+      _selectedLabels.clear();
+      _autosavedEntry = null;
+      _autosavedText = '';
+      _lastAutosaveAt = null;
+    });
+
+    if (mounted) {
+      final sparks = result.sparksAwarded;
+      final xp = result.xpAwarded;
+      final levelSuffix = result.leveledUp ? ' \u2022 LEVEL UP!' : '';
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          content: Text(sparks > 0
+              ? 'Reflection securely encrypted and saved \u00b7 +$sparks Sparks \u00b7 +$xp XP$levelSuffix${result.raidSuffix}'
+              : 'Reflection securely encrypted and saved'),
+        ),
+      );
+    }
+  }
+
+  static bool _isSameDay(DateTime a, DateTime b) =>
+      a.year == b.year && a.month == b.month && a.day == b.day;
 
   Future<String> _decryptContent(String ciphertext) async {
     final key = _masterKey;
@@ -821,34 +1058,57 @@ class _JournalScreenState extends ConsumerState<JournalScreen> with WidgetsBindi
                 final List<JournalEntry> entries = snapshot.data ?? [];
                 _scheduleLabelsRefresh(entries);
 
+                // REA steal #8 (Quitter `_datesWithEntries`): the dates
+                // that have entries, derived from the streamed rows'
+                // timestamps — no new storage, no new query. The stream
+                // is the recent-100 cap, so dates older than that carry
+                // no dot until the cap grows.
+                final Set<DateTime> datesWithEntries = <DateTime>{};
+                for (final entry in entries) {
+                  final day =
+                      DateTime.fromMillisecondsSinceEpoch(entry.timestamp);
+                  datesWithEntries.add(DateTime(day.year, day.month, day.day));
+                }
+
+                // In-memory filters against the one-pass label map and
+                // the calendar day: switching either costs no decryption.
+                // Before the first label load lands, a label-filtered
+                // view is transiently empty.
+                final DateTime? dateFilter = _selectedDateFilter;
+                final List<JournalEntry> visibleEntries = entries.where((e) {
+                  if (dateFilter != null) {
+                    final day =
+                        DateTime.fromMillisecondsSinceEpoch(e.timestamp);
+                    if (!_isSameDay(day, dateFilter)) return false;
+                  }
+                  if (_labelFilter != null) {
+                    return _labelsByEntry[e.id]?.contains(_labelFilter) ??
+                        false;
+                  }
+                  return true;
+                }).toList();
+
+                final Widget listBody;
                 if (entries.isEmpty) {
-                  return const AppEmptyState(
+                  listBody = const AppEmptyState(
                     icon: Icons.menu_book_outlined,
                     title: 'No reflections logged yet',
                     message: 'Speak your mind freely \u2014 nothing leaves this device.',
                   );
-                }
-
-                // In-memory filter against the one-pass label map: switching
-                // labels costs no decryption. Before the first label load
-                // lands, a filtered view is transiently empty.
-                final List<JournalEntry> visibleEntries = _labelFilter == null
-                    ? entries
-                    : entries
-                        .where((e) =>
-                            _labelsByEntry[e.id]?.contains(_labelFilter) ??
-                            false)
-                        .toList();
-
-                if (visibleEntries.isEmpty) {
-                  return const AppEmptyState(
-                    icon: Icons.label_off_outlined,
-                    title: 'No reflections with this label',
-                    message: 'Try another label or clear the filter.',
+                } else if (visibleEntries.isEmpty) {
+                  listBody = AppEmptyState(
+                    icon: dateFilter != null
+                        ? Icons.event_busy_outlined
+                        : Icons.label_off_outlined,
+                    title: dateFilter != null
+                        ? 'No reflections on this date'
+                        : 'No reflections with this label',
+                    message: dateFilter != null
+                        ? 'Try another date or tap it again to clear the filter.'
+                        : 'Try another label or clear the filter.',
                   );
-                }
-
-                return ListView.builder(
+                } else {
+                  listBody = ListView.builder(
                   padding: const EdgeInsets.all(16),
                   itemCount: visibleEntries.length,
                   itemBuilder: (context, index) {
@@ -919,6 +1179,14 @@ class _JournalScreenState extends ConsumerState<JournalScreen> with WidgetsBindi
                     );
                   },
                 );
+                }
+
+                return Column(
+                  children: [
+                    _buildMonthCalendar(datesWithEntries),
+                    Expanded(child: listBody),
+                  ],
+                );
               },
             ),
           ),
@@ -969,6 +1237,216 @@ class _JournalScreenState extends ConsumerState<JournalScreen> with WidgetsBindi
       },
       backgroundColor: scheme.surfaceContainer,
       selectedColor: scheme.primary,
+    );
+  }
+
+  /// REA steal #8 (Quitter `journal_page.dart` calendar): a compact
+  /// month grid whose dates-with-entries carry a dot. Dates come from
+  /// the streamed rows ([datesWithEntries]); tapping a day filters the
+  /// list to that date, tapping it again clears the filter. Plain
+  /// day cells (not chips) so the label-filter finders in the widget
+  /// tests never collide with them. The grid is collapsed by default
+  /// (see [_calendarExpanded]) — only the header row shows until the
+  /// user expands it, so the entry list keeps its viewport.
+  Widget _buildMonthCalendar(Set<DateTime> datesWithEntries) {
+    final scheme = Theme.of(context).colorScheme;
+    final month = DateTime(_displayedMonth.year, _displayedMonth.month);
+    final daysInMonth = DateTime(month.year, month.month + 1, 0).day;
+    // Sunday-first grid: DateTime.weekday is Mon=1..Sun=7.
+    final firstOffset = DateTime(month.year, month.month, 1).weekday % 7;
+    final now = DateTime.now();
+    final today = DateTime(now.year, now.month, now.day);
+    final daysWithEntriesThisMonth = datesWithEntries
+        .where((d) => d.year == month.year && d.month == month.month)
+        .length;
+
+    final List<Widget> weekRows = <Widget>[];
+    if (_calendarExpanded) {
+      var day = 1 - firstOffset;
+      while (day <= daysInMonth) {
+        final List<Widget> cells = <Widget>[];
+        for (var i = 0; i < 7; i++, day++) {
+          if (day < 1 || day > daysInMonth) {
+            cells.add(const Expanded(child: SizedBox()));
+          } else {
+            final date = DateTime(month.year, month.month, day);
+            cells.add(_buildCalendarDay(
+              date: date,
+              hasEntry: datesWithEntries.contains(date),
+              isToday: _isSameDay(date, today),
+              isSelected: _selectedDateFilter != null &&
+                  _isSameDay(date, _selectedDateFilter!),
+            ));
+          }
+        }
+        weekRows.add(Row(children: cells));
+      }
+    }
+
+    return Padding(
+      padding: const EdgeInsets.fromLTRB(16, 4, 16, 8),
+      child: Column(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          Row(
+            children: [
+              IconButton(
+                icon: Icon(_calendarExpanded
+                    ? Icons.expand_less
+                    : Icons.expand_more),
+                tooltip:
+                    _calendarExpanded ? 'Hide calendar' : 'Show calendar',
+                visualDensity: VisualDensity.compact,
+                padding: const EdgeInsets.all(4),
+                constraints: const BoxConstraints(),
+                onPressed: () {
+                  setState(() {
+                    _calendarExpanded = !_calendarExpanded;
+                  });
+                },
+              ),
+              IconButton(
+                icon: const Icon(Icons.chevron_left),
+                tooltip: 'Previous month',
+                visualDensity: VisualDensity.compact,
+                padding: const EdgeInsets.all(4),
+                constraints: const BoxConstraints(),
+                onPressed: () {
+                  setState(() {
+                    _displayedMonth =
+                        DateTime(month.year, month.month - 1);
+                  });
+                },
+              ),
+              Text(
+                DateFormat('MMMM yyyy').format(month),
+                style: Theme.of(context).textTheme.titleSmall?.copyWith(
+                      color: scheme.onSurface,
+                      fontWeight: FontWeight.w600,
+                    ),
+              ),
+              IconButton(
+                icon: const Icon(Icons.chevron_right),
+                tooltip: 'Next month',
+                visualDensity: VisualDensity.compact,
+                padding: const EdgeInsets.all(4),
+                constraints: const BoxConstraints(),
+                onPressed: () {
+                  setState(() {
+                    _displayedMonth =
+                        DateTime(month.year, month.month + 1);
+                  });
+                },
+              ),
+              const SizedBox(width: 4),
+              Flexible(
+                child: Text(
+                  daysWithEntriesThisMonth == 0
+                      ? 'No entries this month'
+                      : '$daysWithEntriesThisMonth '
+                          '${daysWithEntriesThisMonth == 1 ? 'day' : 'days'} '
+                          'with entries',
+                  overflow: TextOverflow.ellipsis,
+                  style: Theme.of(context).textTheme.bodySmall?.copyWith(
+                        color: scheme.outline,
+                      ),
+                ),
+              ),
+            ],
+          ),
+          if (_calendarExpanded) ...[
+            Row(
+              children: <Widget>[
+                for (final letter in const <String>[
+                  'S',
+                  'M',
+                  'T',
+                  'W',
+                  'T',
+                  'F',
+                  'S',
+                ])
+                  Expanded(
+                    child: Center(
+                      child: Text(
+                        letter,
+                        style:
+                            Theme.of(context).textTheme.bodySmall?.copyWith(
+                                  color: scheme.outline,
+                                  fontWeight: FontWeight.w600,
+                                ),
+                      ),
+                    ),
+                  ),
+              ],
+            ),
+            ...weekRows,
+          ],
+        ],
+      ),
+    );
+  }
+
+  Widget _buildCalendarDay({
+    required DateTime date,
+    required bool hasEntry,
+    required bool isToday,
+    required bool isSelected,
+  }) {
+    final scheme = Theme.of(context).colorScheme;
+    final label = DateFormat('MMMM d, yyyy').format(date);
+    return Expanded(
+      child: InkWell(
+        borderRadius: BorderRadius.circular(8),
+        onTap: () {
+          setState(() {
+            _selectedDateFilter =
+                isSelected ? null : DateTime(date.year, date.month, date.day);
+          });
+        },
+        child: Tooltip(
+          message: isSelected ? 'Clear date filter' : 'Show entries for $label',
+          child: Container(
+            padding: const EdgeInsets.symmetric(vertical: 4),
+            decoration: BoxDecoration(
+              color: isSelected ? scheme.primary : null,
+              borderRadius: BorderRadius.circular(8),
+              border: !isSelected && isToday
+                  ? Border.all(color: scheme.outline)
+                  : null,
+            ),
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                Text(
+                  '${date.day}',
+                  style: TextStyle(
+                    color: isSelected
+                        ? scheme.onPrimary
+                        : scheme.onSurface,
+                    fontSize: 13,
+                    fontWeight: isToday || isSelected
+                        ? FontWeight.w600
+                        : FontWeight.normal,
+                  ),
+                ),
+                const SizedBox(height: 2),
+                if (hasEntry)
+                  Container(
+                    width: 5,
+                    height: 5,
+                    decoration: BoxDecoration(
+                      shape: BoxShape.circle,
+                      color: isSelected ? scheme.onPrimary : scheme.primary,
+                    ),
+                  )
+                else
+                  const SizedBox(width: 5, height: 5),
+              ],
+            ),
+          ),
+        ),
+      ),
     );
   }
 
@@ -1107,6 +1585,25 @@ class _JournalScreenState extends ConsumerState<JournalScreen> with WidgetsBindi
               ),
             ],
           ),
+          // REA steal #8: the autosave status. "Saving…" while the
+          // debounced write is in flight, "Autosaved h:mm a" once the
+          // draft lands. Hidden when no draft is live.
+          if (_isAutosaving ||
+              (_autosavedEntry != null && _lastAutosaveAt != null))
+            Padding(
+              padding: const EdgeInsets.only(top: 8),
+              child: Align(
+                alignment: Alignment.centerLeft,
+                child: Text(
+                  _isAutosaving
+                      ? 'Saving…'
+                      : 'Autosaved ${DateFormat('h:mm a').format(_lastAutosaveAt!)}',
+                  style: Theme.of(context).textTheme.bodySmall?.copyWith(
+                        color: Theme.of(context).colorScheme.outline,
+                      ),
+                ),
+              ),
+            ),
         ],
       ),
     );
