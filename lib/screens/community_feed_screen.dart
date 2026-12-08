@@ -622,7 +622,12 @@ class _CommunityFeedScreenState extends ConsumerState<CommunityFeedScreen> {
                 label: const Text('Open SOS & my contacts'),
                 onPressed: () {
                   Navigator.pop(sheetContext);
-                  SosHubSheet.show(context, database: widget.database);
+                  SosHubSheet.show(
+                    context,
+                    database: widget.database,
+                    onActivateCareAlert: () =>
+                        unawaited(SosHubSheet.writeCareAlert()),
+                  );
                 },
               ),
             ],

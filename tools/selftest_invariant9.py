@@ -124,6 +124,38 @@ case(
     True,
 )
 
+# --- Colors.grey[...] (recon2 hygiene pass, Dec 2026) -----------------------
+# The gate was blind to grey: the window pass only knew white/black, so a
+# `Colors.grey[500]` description on a scheme panel shipped in
+# onboarding_screen.dart. Grey is the same defect in a quieter shade — a
+# mid-grey text is unreadable against a light panel in one brightness just
+# like white is. Both passes cover it now.
+case(
+    "Colors.grey[500] text near a colorScheme panel (window pass)",
+    """          Text('Your Compass',
+              style: TextStyle(
+                  color: Theme.of(context).colorScheme.primary,
+                  fontSize: 14,
+                  fontWeight: FontWeight.bold)),
+          const SizedBox(height: 8),
+          Text(
+            'Choose 3 to 10 core values. These shape your coach.',
+            style: TextStyle(color: Colors.grey[500], fontSize: 16),
+          ),
+""",
+    True,
+)
+
+case(
+    "styleFrom foregroundColor grey on scheme primary (statement pass)",
+    """      style: ElevatedButton.styleFrom(
+        backgroundColor: Theme.of(context).colorScheme.primary,
+        foregroundColor: Colors.grey[500],
+      ),
+""",
+    True,
+)
+
 # --- negative controls -------------------------------------------------------
 case(
     "fixed form: onSurface text on the same panel",
@@ -164,6 +196,27 @@ case(
     """      body: Center(
         child: Icon(Icons.star, color: Colors.white, size: 48),
       ),
+""",
+    False,
+)
+
+case(
+    "Colors.grey icon with no scheme panel nearby",
+    """      body: Center(
+        child: Icon(Icons.star, color: Colors.grey[400], size: 48),
+      ),
+""",
+    False,
+)
+
+case(
+    "fixed form: onboarding description uses onSurfaceVariant, not grey",
+    """          Text(
+            'Choose 3 to 10 core values. These shape your coach.',
+            style: TextStyle(
+                color: Theme.of(context).colorScheme.onSurfaceVariant,
+                fontSize: 16),
+          ),
 """,
     False,
 )

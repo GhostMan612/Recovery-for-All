@@ -8,14 +8,16 @@ import 'dart:math';
 
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:intl/intl.dart';
 import 'package:local_auth/local_auth.dart';
+import '../core/dashboard_providers.dart';
 import '../database/recovery_database.dart';
 import '../core/theme/app_colors.dart';
 import '../services/journal_crypto_service.dart';
+import '../services/recovery_pet_service.dart';
 import '../services/journal_presentation_formatter.dart';
 import '../services/narrative_export_service.dart';
-import '../services/recovery_pet_service.dart';
 import '../widgets/app_primitives.dart';
 import '../widgets/chronicle_share_card.dart';
 import '../features/journal/application/journal_label_service.dart';
@@ -23,7 +25,7 @@ import '../features/journal/ui/journal_label_widgets.dart';
 import '../features/progression/application/recovery_action_coordinator.dart';
 import '../features/progression/domain/recovery_action.dart';
 
-class JournalScreen extends StatefulWidget {
+class JournalScreen extends ConsumerStatefulWidget {
   final RecoveryDatabase database;
 
   const JournalScreen({
@@ -32,14 +34,14 @@ class JournalScreen extends StatefulWidget {
   });
 
   @override
-  State<JournalScreen> createState() => _JournalScreenState();
+  ConsumerState<JournalScreen> createState() => _JournalScreenState();
 }
 
 enum _JournalGate { loading, setupPin, confirmPin, unlock, open, error }
 
 const int kPinDigits = JournalCryptoService.pinLength;
 
-class _JournalScreenState extends State<JournalScreen> with WidgetsBindingObserver {
+class _JournalScreenState extends ConsumerState<JournalScreen> with WidgetsBindingObserver {
   final TextEditingController _contentController = TextEditingController();
   int _selectedMood = 3;
   _JournalGate _gate = _JournalGate.loading;
@@ -515,9 +517,14 @@ class _JournalScreenState extends State<JournalScreen> with WidgetsBindingObserv
 
     try {
       final text = await NarrativeExportService.generateWeeklyChronicle(widget.database);
-      final pet = await RecoveryPetService.ensureHatched();
-
+      // Invariant 8: pet state has one owner, dashboardDataProvider.
+      // Refresh through the notifier first so the chronicle still always
+      // has a pet (refreshPet ensureHatches inside the notifier), then read
+      // it back from the notifier — never a one-shot service read.
+      await ref.read(dashboardDataProvider.notifier).refreshPet();
       if (!mounted) return;
+      final pet = ref.read(dashboardDataProvider).pet;
+      if (pet == null) return;
       navigator.pop();
       if (!context.mounted) return;
       _showChronicleSheet(context, text, pet);

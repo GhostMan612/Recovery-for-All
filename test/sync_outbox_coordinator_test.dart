@@ -10,6 +10,7 @@ import 'dart:typed_data';
 import 'package:drift/native.dart';
 import 'package:flutter_test/flutter_test.dart';
 
+import 'package:recovery_for_all/core/privacy/privacy_capability.dart';
 import 'package:recovery_for_all/database/recovery_database.dart';
 import 'package:recovery_for_all/features/sync/application/encrypted_outbox_service.dart';
 import 'package:recovery_for_all/features/sync/application/remote_outbox_writer.dart';
@@ -226,5 +227,45 @@ void main() {
     expect(await flush(), 0);
     expect(remoteCountCalls, 0);
     expect(await EncryptedOutboxService.countForOwner(db, owner), 1);
+  });
+
+  group('dispose (T2)', () {
+    // The coordinator owns a consent-callback registration and an
+    // AppLifecycleListener; dispose must release both and reset the
+    // singleton so a later attach (hot restart, next test) binds the new
+    // database instead of no-op-ing on the stale `_attached` flag.
+    test('dispose removes the consent callback and re-attach re-registers it',
+        () async {
+      final before =
+          PrivacyCapabilityService.onConsentChangedCallbacks.length;
+      expect(before, greaterThan(0),
+          reason: 'setUp attaches, so the coordinator callback is registered');
+
+      SyncOutboxCoordinator.instance.dispose();
+      expect(PrivacyCapabilityService.onConsentChangedCallbacks.length,
+          before - 1);
+      // With no database bound, a flush is a silent no-op, not a crash.
+      expect(
+        await SyncOutboxCoordinator.instance.flushNow(
+          consentOverride: true,
+          authenticatedOverride: true,
+          uidOverride: 'uid-1',
+          ownerKeyHashOverride: owner,
+        ),
+        0,
+      );
+
+      SyncOutboxCoordinator.instance.attach(db);
+      expect(PrivacyCapabilityService.onConsentChangedCallbacks.length,
+          before);
+    });
+
+    test('dispose is idempotent', () {
+      SyncOutboxCoordinator.instance.dispose();
+      expect(
+        () => SyncOutboxCoordinator.instance.dispose(),
+        returnsNormally,
+      );
+    });
   });
 }

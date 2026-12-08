@@ -4,6 +4,8 @@
 // The Future Dictates the Past and the Past is Always Present.
 // ============================================================
 
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 
 import '../core/motion/app_motion.dart';
@@ -343,7 +345,12 @@ class _TacticalPlaybookScreenState extends State<TacticalPlaybookScreen> {
           buttonLabel: 'Trigger SOS / Call Support',
           buttonIcon: Icons.emergency_outlined,
           onPressed: () {
-            SosHubSheet.show(context, database: widget.database);
+            SosHubSheet.show(
+              context,
+              database: widget.database,
+              onActivateCareAlert: () =>
+                  unawaited(SosHubSheet.writeCareAlert()),
+            );
           },
         ),
         const SizedBox(height: 14),

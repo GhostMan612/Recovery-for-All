@@ -11,7 +11,9 @@ import 'package:flutter/material.dart';
 import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 import 'package:flutter_secure_storage/test/test_flutter_secure_storage_platform.dart';
 import 'package:flutter_secure_storage_platform_interface/flutter_secure_storage_platform_interface.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:recovery_for_all/core/dashboard_providers.dart';
 import 'package:recovery_for_all/database/recovery_database.dart';
 import 'package:recovery_for_all/screens/chatbot_screen.dart';
 import 'package:recovery_for_all/screens/coping_tool_screen.dart';
@@ -21,6 +23,23 @@ import 'package:recovery_for_all/services/journal_crypto_service.dart';
 import 'package:recovery_for_all/services/recovery_pet_service.dart';
 
 import 'prefs_test_helper.dart';
+
+/// Canned dashboard-data notifier: GratitudeEntryScreen is a Consumer
+/// widget (T6 invariant-8 routing reads sparks through
+/// dashboardDataProvider), so tests must pump it under a ProviderScope.
+/// The canned state carries no pet (sparks read as 0) and never opens the
+/// live Drift watch stream — same pattern as _StaticDashboardDataNotifier
+/// in test/recon2_hygiene_invariants_test.dart.
+class _CannedDashboardDataNotifier extends DashboardDataNotifier {
+  @override
+  DashboardDataState build() => const DashboardDataState(loading: false);
+
+  @override
+  Future<void> refreshPet() async {}
+
+  @override
+  Future<void> refreshProfile() async {}
+}
 
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
@@ -85,7 +104,13 @@ void main() {
       const storage = FlutterSecureStorage();
       await storage.delete(key: 'journal_master_key_v1');
 
-      await tester.pumpWidget(MaterialApp(home: GratitudeEntryScreen(database: db)));
+      await tester.pumpWidget(ProviderScope(
+        overrides: [
+          dashboardDataProvider
+              .overrideWith(_CannedDashboardDataNotifier.new),
+        ],
+        child: MaterialApp(home: GratitudeEntryScreen(database: db)),
+      ));
       await tester.pump(const Duration(milliseconds: 100));
 
       // Fill in gratitude fields

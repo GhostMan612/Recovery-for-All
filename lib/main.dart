@@ -175,7 +175,7 @@ Future<void> _migratePrefsToAsync() async {
   await SosNotificationService.deletePlaintextPrefsCopies();
 }
 
-class RecoveryCompanionApp extends ConsumerWidget {
+class RecoveryCompanionApp extends ConsumerStatefulWidget {
   final RecoveryDatabase database;
 
   const RecoveryCompanionApp({
@@ -184,7 +184,27 @@ class RecoveryCompanionApp extends ConsumerWidget {
   });
 
   @override
-  Widget build(BuildContext context, WidgetRef ref) {
+  ConsumerState<RecoveryCompanionApp> createState() =>
+      _RecoveryCompanionAppState();
+}
+
+/// T2: the outbox coordinator owns a consent-callback registration and an
+/// [AppLifecycleListener]; the app widget is the only teardown hook in
+/// production (engine detach / hot restart tear the tree down), so dispose
+/// the singleton here. Without this, `attach()` is a no-op after a hot
+/// restart (`_attached` stays true) and the coordinator keeps flushing to
+/// the pre-restart database while its stale consent callback stays
+/// registered. On a real process kill nothing runs — the OS reclaims the
+/// process — so this is about restarts and tests, not shutdown cleanup.
+class _RecoveryCompanionAppState extends ConsumerState<RecoveryCompanionApp> {
+  @override
+  void dispose() {
+    SyncOutboxCoordinator.instance.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
     final pref = ref.watch(themeProvider);
     final platform = MediaQuery.platformBrightnessOf(context);
     final brightness = pref.resolve(platform);
@@ -210,7 +230,7 @@ class RecoveryCompanionApp extends ConsumerWidget {
                 ],
               )
             : child ?? const SizedBox.shrink(),
-        home: SplashScreen(database: database),
+        home: SplashScreen(database: widget.database),
       ),
     );
   }

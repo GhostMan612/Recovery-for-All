@@ -137,6 +137,19 @@ class RecoveryConstellation3DWidget extends StatefulWidget {
 double zoomFor3D(double zoom2d) =>
     (0.85 + (zoom2d - 1.0) * (2.6 - 0.85) / 9.0).clamp(0.85, 2.6);
 
+/// Star-label font size in 3D mode, scaled by the ambient text scaler.
+///
+/// Top-level and visible-for-testing like [zoomFor3D]: the 9.0 base, the
+/// depth fade and the zoom scale are the arithmetic worth pinning, and a
+/// canvas label does not inherit text scaling from the widget tree — the
+/// scaler has to be applied here, explicitly.
+double labelFontSize3D({
+  required double depthAlpha,
+  required double sizeScale,
+  required TextScaler textScaler,
+}) =>
+    textScaler.scale(9.0 * depthAlpha * sizeScale);
+
 class _RecoveryConstellation3DWidgetState
     extends State<RecoveryConstellation3DWidget> {
   /// Drag rotation, held in a ValueNotifier instead of setState (P4/X-M4).
@@ -196,6 +209,7 @@ class _RecoveryConstellation3DWidgetState
                   rotation: _rotation,
                   zoom: RecoveryConstellation3DWidget._zoomFor3D(widget.zoom),
                   pan: widget.pan,
+                  textScaler: MediaQuery.textScalerOf(context),
                   centerColor: theme.colorScheme.primary,
                   linkColor: AppColors.accentSky,
                   starColor: theme.colorScheme.onSurface,
@@ -234,6 +248,13 @@ class Constellation3DPainter extends CustomPainter {
   double get pitch => rotation?.value.dy ?? _pitch;
 
   final double zoom;
+
+  /// The ambient text scaler. Star labels are canvas text, so they do not
+  /// inherit scaling the way widgets do — without this a 2.0x user reads
+  /// 9px labels next to 2.0x UI (T6). Defaults to no scaling so direct
+  /// constructions (tests, previews) keep the old size.
+  final TextScaler textScaler;
+
   final Color centerColor;
   final Color linkColor;
   final Color starColor;
@@ -271,10 +292,10 @@ class Constellation3DPainter extends CustomPainter {
   final List<Offset> _projectedPoints = [];
   final List<double> _depths = [];
 
-  /// Label painters cached per node index. A label's style depends only on
-  /// depth (quantised to a 0.05 bucket) and the fixed label colour/size
-  /// scale, so a rotation that stays inside a bucket reuses the laid-out
-  /// painter instead of allocating + laying out a fresh TextPainter.
+  /// Label painters cached per node index. A label's style depends on depth
+  /// (quantised to a 0.05 bucket), the fixed label colour/size scale, and
+  /// the text scaler, so a rotation that stays inside a bucket reuses the
+  /// laid-out painter instead of allocating + laying out a fresh TextPainter.
   final Map<int, _CachedLabel> _labelCache = {};
 
   Constellation3DPainter({
@@ -284,6 +305,7 @@ class Constellation3DPainter extends CustomPainter {
     this.rotation,
     this.zoom = 1.0,
     this.pan = Offset.zero,
+    this.textScaler = TextScaler.noScaling,
     required this.centerColor,
     required this.linkColor,
     required this.starColor,
@@ -386,21 +408,31 @@ class Constellation3DPainter extends CustomPainter {
       // depth bucket, so most drag frames reuse the laid-out TextPainter
       // instead of allocating + laying out a fresh one per node per paint.
       final bucket = (depthAlpha * 20).round();
+      // TextScaler.linear(f).scale(1.0) is the factor the labels are drawn
+      // at; it joins the cache key so a text-size change re-lays the label
+      // instead of reusing a painter laid out at the old size.
+      final textScaleFactor = textScaler.scale(1.0);
       final cached = _labelCache[i];
       final TextPainter textPainter;
-      if (cached == null || cached.bucket != bucket) {
+      if (cached == null ||
+          cached.bucket != bucket ||
+          cached.textScaleFactor != textScaleFactor) {
         textPainter = TextPainter(
           text: TextSpan(
             text: nodes[i].title,
             style: TextStyle(
               color: labelColor.withValues(alpha: depthAlpha),
-              fontSize: 9.0 * depthAlpha * sizeScale,
+              fontSize: labelFontSize3D(
+                depthAlpha: depthAlpha,
+                sizeScale: sizeScale,
+                textScaler: textScaler,
+              ),
               fontWeight: FontWeight.bold,
             ),
           ),
           textDirection: TextDirection.ltr,
         )..layout();
-        _labelCache[i] = _CachedLabel(textPainter, bucket);
+        _labelCache[i] = _CachedLabel(textPainter, bucket, textScaleFactor);
       } else {
         textPainter = cached.painter;
       }
@@ -433,15 +465,19 @@ class Constellation3DPainter extends CustomPainter {
         oldDelegate.pitch != pitch ||
         oldDelegate.nodes != nodes ||
         oldDelegate.zoom != zoom ||
-        oldDelegate.pan != pan;
+        oldDelegate.pan != pan ||
+        oldDelegate.textScaler != textScaler;
   }
 }
 
-/// A laid-out star label plus the depth bucket it was laid out for.
-/// Re-layouting happens only when the bucket changes (P4/x-m6).
+/// A laid-out star label plus the depth bucket and text-scale factor it was
+/// laid out for. Re-layouting happens when the bucket changes (P4/x-m6) or
+/// when the text scaler changes (T6) — otherwise a cached painter laid out
+/// at 1.0x would keep serving 9px labels to a 2.0x user.
 class _CachedLabel {
   final TextPainter painter;
   final int bucket;
+  final double textScaleFactor;
 
-  const _CachedLabel(this.painter, this.bucket);
+  const _CachedLabel(this.painter, this.bucket, this.textScaleFactor);
 }
