@@ -155,7 +155,12 @@ void main() {
     // called the pet-service cap read that runs the migration.
     final now = DateTime.now();
     final dayKey = '${now.year}-${now.month}-${now.day}';
-    final prefs = await SharedPreferences.getInstance();
+    // Seeded through the async store: `migrateLegacyEarnDayLedger`
+    // reads via SharedPreferencesAsync (P26), and the two APIs do NOT
+    // share an in-memory store in tests (see prefs_test_helper.dart).
+    // On device they share platform storage, so a pre-M4 legacy write
+    // is still visible to the async read there.
+    final prefs = SharedPreferencesAsync();
     await prefs.setString('recovery_pet_earn_day_v1', '$dayKey:55');
 
     final coordinator = RecoveryActionCoordinator(database: db);
@@ -170,7 +175,7 @@ void main() {
     );
     expect(await RecoveryPetService.earnedToday(), 60,
         reason: 'the migrated 55 plus the 5 granted fill the sub-cap');
-    expect(prefs.getString('recovery_pet_earn_day_v1'), isNull,
+    expect(await prefs.getString('recovery_pet_earn_day_v1'), isNull,
         reason: 'migration removes the legacy key once carried over');
   });
 
