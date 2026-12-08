@@ -181,11 +181,14 @@ void main() {
       for (final c in ciphertexts) {
         expected.add(await JournalCryptoService.decrypt(c, key));
       }
+      // T3 (fail-closed, #165): an unprefixed row is plaintext that was
+      // never encrypted, so decrypt() returns null for it; it is recovered
+      // only by the migration in upgradeHistoricalEntries.
       expect(expected, [
         'First entry',
         'Second entry with unicode \u2014 \u00e5\u00df',
         'Legacy entry',
-        'Plain old entry',
+        isNull,
         isNull,
       ]);
 
