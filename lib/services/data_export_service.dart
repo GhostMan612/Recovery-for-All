@@ -65,6 +65,11 @@ class DataExportService {
     final journalKey = journals.isEmpty
         ? null
         : await JournalCryptoService.loadMasterKey(hasExistingEntries: true);
+    // P24 (x-m12): decrypt stays INLINE here, deliberately — same reason
+    // as daily_reflection_screen.dart: Isolate.run's reply is not delivered
+    // while a widget test is awaiting, and export is driven from widget
+    // tests. The per-row lock check and fail-closed null handling are
+    // unchanged.
     for (final j in journals) {
       if (!JournalCryptoService.isSessionUnlocked) {
         throw StateError('Journal locked during export. Unlock and retry.');

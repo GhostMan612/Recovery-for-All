@@ -140,6 +140,13 @@ class _DailyReflectionScreenState extends State<DailyReflectionScreen> with Widg
         key,
       );
       final refreshed = await widget.database.getRecentJournals();
+      // P24 (x-m12): decrypt stays INLINE here, deliberately. The batched
+      // isolate decrypt (`decryptEntriesOnIsolate`) never completes under
+      // testWidgets — Isolate.run's reply is not delivered while a widget
+      // test is awaiting (proven by probe + CI: 5 widget tests hung /
+      // timed out on the isolate path, 0 on the inline loop) — and this
+      // load is awaited from widget tests. The isolate batch stays
+      // available in isolate_work.dart for non-widget callers.
       final readable = <String>[];
       for (final e in refreshed) {
         // Rows were just upgraded above, so pre-ENC2_ rows are ENC2_ by
