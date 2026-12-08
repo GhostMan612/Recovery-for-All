@@ -6,18 +6,18 @@
 
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
-import 'package:shared_preferences/shared_preferences.dart';
 
 import 'package:recovery_for_all/features/coach/domain/coach_prompt_state.dart';
 import 'package:recovery_for_all/services/feedback_service.dart';
 import 'package:recovery_for_all/services/recovery_coach_service.dart';
 import 'package:recovery_for_all/widgets/coach_prompt_card.dart';
+import 'prefs_test_helper.dart';
 
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
 
   setUp(() {
-    SharedPreferences.setMockInitialValues({});
+    setMockPrefsValues({});
     FeedbackService.debugResetPool();
   });
 

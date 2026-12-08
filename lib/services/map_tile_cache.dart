@@ -29,6 +29,7 @@ import 'package:flutter/foundation.dart'
 import 'package:flutter/painting.dart';
 import 'package:flutter_map/flutter_map.dart';
 import 'package:http/http.dart' as http;
+import 'package:path/path.dart' as p;
 import 'package:path_provider/path_provider.dart';
 
 import '../core/privacy/privacy_capability.dart';
@@ -63,25 +64,25 @@ class MapTileCache {
 
   static Future<Directory> _dir(String layer) async {
     if (cacheDirForTesting != null) {
-      final layerDir = Directory('${cacheDirForTesting!.path}/$layer');
+      final layerDir = Directory(p.join(cacheDirForTesting!.path, layer));
       await layerDir.create(recursive: true);
       return layerDir;
     }
     if (_cacheDir != null) {
-      final layerDir = Directory('${_cacheDir!.path}/$layer');
+      final layerDir = Directory(p.join(_cacheDir!.path, layer));
       await layerDir.create(recursive: true);
       return layerDir;
     }
     final base = await getApplicationDocumentsDirectory();
-    _cacheDir = Directory('${base.path}/mapcache');
+    _cacheDir = Directory(p.join(base.path, 'mapcache'));
     await _cacheDir!.create(recursive: true);
-    final layerDir = Directory('${_cacheDir!.path}/$layer');
+    final layerDir = Directory(p.join(_cacheDir!.path, layer));
     await layerDir.create(recursive: true);
     return layerDir;
   }
 
   static File _tileFile(Directory layerDir, int z, int x, int y) =>
-      File('${layerDir.path}/${z}_${x}_$y.png');
+      File(p.join(layerDir.path, '${z}_${x}_$y.png'));
 
   static String _urlFor(String layer, int z, int x, int y) {
     final template = _templates[layer] ?? _templates['dark']!;

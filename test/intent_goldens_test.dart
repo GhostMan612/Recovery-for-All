@@ -37,7 +37,7 @@ import 'dart:io';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:recovery_for_all/services/coach_tflite_intent_service.dart';
 import 'package:recovery_for_all/services/recovery_coach_service.dart';
-import 'package:shared_preferences/shared_preferences.dart';
+import 'prefs_test_helper.dart';
 
 CoachIntent _parseExpected(String s) => switch (s) {
       'crisis' => CoachIntent.crisis,
@@ -152,7 +152,7 @@ void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
 
   test('intent goldens: keyword classifier matches expected labels', () async {
-    SharedPreferences.setMockInitialValues({});
+    setMockPrefsValues({});
     final goldens = await _loadGoldens();
     _assertGoldenShape(goldens);
 
@@ -197,7 +197,7 @@ void main() {
 
   test('TFLite model accuracy on intent goldens (runs when asset loads)',
       () async {
-    SharedPreferences.setMockInitialValues({});
+    setMockPrefsValues({});
     await CoachTfliteIntentService.loadModel();
     if (!CoachTfliteIntentService.isAvailable) {
       markTestSkipped(
@@ -265,7 +265,7 @@ void main() {
 
   test('TFLite pipeline: crisis short-circuits before the model; '
       'forceKeywordOnly returns null to the keyword fallback', () async {
-    SharedPreferences.setMockInitialValues({});
+    setMockPrefsValues({});
     // Crisis wins even when the model is forced off — the keyword
     // short-circuit in classify() runs first.
     await CoachTfliteIntentService.setForceKeywordOnly(true);
@@ -294,7 +294,7 @@ void main() {
   });
 
   test('persisted forceKeywordOnly survives reload', () async {
-    SharedPreferences.setMockInitialValues({});
+    setMockPrefsValues({});
     await CoachTfliteIntentService.setForceKeywordOnly(true);
     expect(CoachTfliteIntentService.forceKeywordOnly, isTrue);
     // Simulate fresh process: reset static then reload

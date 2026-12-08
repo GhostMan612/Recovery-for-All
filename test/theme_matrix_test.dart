@@ -42,7 +42,7 @@ import 'package:recovery_for_all/services/journal_crypto_service.dart';
 import 'package:recovery_for_all/services/recovery_pet_service.dart';
 import 'package:recovery_for_all/widgets/dashboard_cards.dart';
 import 'package:recovery_for_all/widgets/dashboard_sections.dart';
-import 'package:shared_preferences/shared_preferences.dart';
+import 'prefs_test_helper.dart';
 
 /// The overflow-prone half of the dashboard: the fixed-aspect grid, the pinned
 /// SOS rows, and the two full-width link rows.
@@ -262,7 +262,7 @@ void main() {
 
     setUp(() async {
       TestWidgetsFlutterBinding.ensureInitialized();
-      SharedPreferences.setMockInitialValues({});
+      setMockPrefsValues({});
       // DailyReflectionScreen loads journal entries through the crypto
       // service; mirror its own test's secure-storage setup.
       FlutterSecureStoragePlatform.instance =

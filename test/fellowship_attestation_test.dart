@@ -52,7 +52,7 @@ import 'package:recovery_for_all/database/recovery_database.dart';
 import 'package:recovery_for_all/services/fellowship_attestation_service.dart';
 import 'package:recovery_for_all/services/recovery_pet_service.dart';
 import 'package:recovery_for_all/services/xp_engine_service.dart';
-import 'package:shared_preferences/shared_preferences.dart';
+import 'prefs_test_helper.dart';
 
 /// A store per simulated device.
 class _MemStore implements AttestationKeyStore {
@@ -538,7 +538,7 @@ void main() {
     setUp(() async {
       tempDir = await Directory.systemTemp.createTemp('fellowship_test');
       db = RecoveryDatabase.forTesting(NativeDatabase.memory() as QueryExecutor);
-      SharedPreferences.setMockInitialValues({});
+      setMockPrefsValues({});
       previousDb = RecoveryPetService.database;
       RecoveryPetService.bindDatabase(db);
     });
@@ -682,7 +682,7 @@ void main() {
       // `ensureHatched()` — called inside every grant — reads and writes
       // SharedPreferences. Without a mock platform it throws, the surrounding
       // transaction rolls back, and the audit event disappears with the XP.
-      SharedPreferences.setMockInitialValues({});
+      setMockPrefsValues({});
       previousDb = RecoveryPetService.database;
       RecoveryPetService.bindDatabase(db);
     });

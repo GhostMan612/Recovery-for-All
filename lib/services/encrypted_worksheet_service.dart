@@ -183,11 +183,11 @@ class EncryptedWorksheetService {
 
     // Migrate from legacy plaintext SharedPreferences if present.
     try {
-      final prefs = await SharedPreferences.getInstance();
-      final rawCompleted = prefs.getString(_legacyStepsCompleted);
-      final rawWs = prefs.getString(_legacyStepsWorksheets);
-      final rawSo = prefs.getString(_legacyStepsSignoffs);
-      final rawBundles = prefs.getString(_legacyStepsBundles);
+      final prefs = SharedPreferencesAsync();
+      final rawCompleted = await prefs.getString(_legacyStepsCompleted);
+      final rawWs = await prefs.getString(_legacyStepsWorksheets);
+      final rawSo = await prefs.getString(_legacyStepsSignoffs);
+      final rawBundles = await prefs.getString(_legacyStepsBundles);
 
       final hasLegacy = rawCompleted != null ||
           rawWs != null ||
@@ -288,8 +288,8 @@ class EncryptedWorksheetService {
     }
 
     try {
-      final prefs = await SharedPreferences.getInstance();
-      final raw = prefs.getString(_legacyToolWorksheets);
+      final prefs = SharedPreferencesAsync();
+      final raw = await prefs.getString(_legacyToolWorksheets);
       if (raw == null) return {};
       final decoded = jsonDecode(raw) as Map<String, dynamic>;
       final migrated = decoded.map(

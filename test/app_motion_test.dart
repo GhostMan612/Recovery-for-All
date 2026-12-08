@@ -12,10 +12,10 @@
 
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
-import 'package:shared_preferences/shared_preferences.dart';
 
 import 'package:recovery_for_all/core/motion/app_motion.dart';
 import 'package:recovery_for_all/widgets/themed_background.dart' show appReduceMotion;
+import 'prefs_test_helper.dart';
 
 /// Pumps [child] under a MediaQuery with the given accessibility setting and
 /// hands back a BuildContext from inside it.
@@ -97,7 +97,7 @@ void main() {
 
   group('userReduceMotion preference & pageRoute', () {
     setUp(() {
-      SharedPreferences.setMockInitialValues({});
+      setMockPrefsValues({});
       AppMotion.debugReset();
     });
 

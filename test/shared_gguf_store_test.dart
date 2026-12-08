@@ -27,6 +27,7 @@ import 'package:recovery_for_all/services/shared_gguf_index.dart';
 import 'package:recovery_for_all/services/shared_gguf_models.dart';
 import 'package:recovery_for_all/services/shared_gguf_store_service.dart';
 import 'package:shared_preferences/shared_preferences.dart';
+import 'prefs_test_helper.dart';
 
 // ---- GGUF header builder (test-only) ----
 
@@ -661,7 +662,7 @@ void main() {
     final ensureFolderArgs = <Map<Object?, Object?>>[];
 
     setUp(() {
-      SharedPreferences.setMockInitialValues({
+      setMockPrefsValues({
         SharedGgufStoreService.keyTreeUri: treeUri,
         SharedGgufStoreService.keySetup: true,
       });
@@ -815,7 +816,7 @@ void main() {
     test(
         'D11 grant-recovery: stored URI gone but persisted grant lists the folder',
         () async {
-      final prefs = await SharedPreferences.getInstance();
+      final prefs = SharedPreferencesAsync();
       await prefs.remove(SharedGgufStoreService.keyTreeUri);
       servedGrants = [
         {'uri': treeUri, 'read': true, 'write': true},
@@ -833,17 +834,17 @@ void main() {
       // Recovered: the tree URI is re-stored and setup is true again.
       expect(await store.isSetup(), isTrue);
       expect(
-        prefs.getString(SharedGgufStoreService.keyTreeUri),
+        await prefs.getString(SharedGgufStoreService.keyTreeUri),
         treeUri,
       );
       expect(
-        prefs.getString(SharedGgufStoreService.keyFolderDocId),
+        await prefs.getString(SharedGgufStoreService.keyFolderDocId),
         'primary:Documents/.Sovereign_GGUFs',
       );
     });
 
     test('D11 no persisted grant: re-prompt path (grant lost)', () async {
-      final prefs = await SharedPreferences.getInstance();
+      final prefs = SharedPreferencesAsync();
       await prefs.remove(SharedGgufStoreService.keyTreeUri);
       grantCheckResult = false;
       servedGrants = [];
@@ -854,7 +855,7 @@ void main() {
 
     test('D11 recovery ignores a persisted grant with no shared folder',
         () async {
-      final prefs = await SharedPreferences.getInstance();
+      final prefs = SharedPreferencesAsync();
       await prefs.remove(SharedGgufStoreService.keyTreeUri);
       servedGrants = [
         {'uri': treeUri, 'read': true, 'write': true},
@@ -863,12 +864,12 @@ void main() {
       servedResolveFolder = null;
       final store = SharedGgufStoreService();
       expect(await store.hasGrant(), isFalse);
-      expect(prefs.getString(SharedGgufStoreService.keyTreeUri), isNull);
+      expect(await prefs.getString(SharedGgufStoreService.keyTreeUri), isNull);
     });
 
     test('D10 folder resolves by stored document ID; fresh ID adopted',
         () async {
-      final prefs = await SharedPreferences.getInstance();
+      final prefs = SharedPreferencesAsync();
       await prefs.setString(
         SharedGgufStoreService.keyFolderDocId,
         'primary:Documents/.Sovereign_GGUFs',
@@ -882,13 +883,13 @@ void main() {
         'primary:Documents/.Sovereign_GGUFs',
       );
       expect(
-        prefs.getString(SharedGgufStoreService.keyFolderDocId),
+        await prefs.getString(SharedGgufStoreService.keyFolderDocId),
         'primary:Documents/.Sovereign_GGUFs',
       );
     });
 
     test('D10 stale ID: channel adopts by name, fresh ID stored', () async {
-      final prefs = await SharedPreferences.getInstance();
+      final prefs = SharedPreferencesAsync();
       await prefs.setString(
         SharedGgufStoreService.keyFolderDocId,
         'primary:Documents/.Sovereign_GGUFs-OLD',
@@ -901,7 +902,7 @@ void main() {
         'primary:Documents/.Sovereign_GGUFs-OLD',
       );
       expect(
-        prefs.getString(SharedGgufStoreService.keyFolderDocId),
+        await prefs.getString(SharedGgufStoreService.keyFolderDocId),
         'primary:Documents/.Sovereign_GGUFs',
       );
     });

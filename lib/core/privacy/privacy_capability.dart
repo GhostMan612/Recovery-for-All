@@ -271,9 +271,9 @@ class PrivacyCapabilityService {
   /// restricted to decisions explicitly made in the current process session.
   static Future<PrivacyCapabilityState> loadState() async {
     try {
-      final prefs = await SharedPreferences.getInstance();
+      final prefs = SharedPreferencesAsync();
       for (final cap in PrivacyCapability.values) {
-        final val = prefs.getString('$keyPrefix${cap.name}');
+        final val = await prefs.getString('$keyPrefix${cap.name}');
         final state = val == ConsentState.granted.name
             ? ConsentState.granted
             : (val == ConsentState.denied.name ? ConsentState.denied : ConsentState.unknown);
@@ -326,8 +326,8 @@ class PrivacyCapabilityService {
       return _persistedPreferences[capability]!;
     }
     try {
-      final prefs = await SharedPreferences.getInstance();
-      final val = prefs.getString('$keyPrefix${capability.name}');
+      final prefs = SharedPreferencesAsync();
+      final val = await prefs.getString('$keyPrefix${capability.name}');
       final state = val == ConsentState.granted.name
           ? ConsentState.granted
           : (val == ConsentState.denied.name ? ConsentState.denied : ConsentState.unknown);
@@ -378,8 +378,12 @@ class PrivacyCapabilityService {
         if (persistenceOverrideForTesting != null) {
           ok = await persistenceOverrideForTesting!(capability, state);
         } else {
-          final prefs = await SharedPreferences.getInstance();
-          ok = await prefs.setString('$keyPrefix${capability.name}', state.name);
+          final prefs = SharedPreferencesAsync();
+          // Async setString returns Future<void>, not Future<bool>: a throw
+          // is the failure signal (the enclosing try/catch completes false),
+          // so reaching the next line IS the success case.
+          await prefs.setString('$keyPrefix${capability.name}', state.name);
+          ok = true;
         }
 
         // Discard completions superseded by a newer request
@@ -452,6 +456,7 @@ class PrivacyCapabilityNotifier extends Notifier<PrivacyCapabilityState> {
   Future<void> _hydrateFromStorage() async {
     final revisionAtStart = _revision;
     final loaded = await PrivacyCapabilityService.loadState();
+    if (!ref.mounted) return;
     if (_revision == revisionAtStart) {
       state = loaded;
     }
@@ -471,6 +476,7 @@ class PrivacyCapabilityNotifier extends Notifier<PrivacyCapabilityState> {
 
     final success = await PrivacyCapabilityService.setConsent(capability, consent);
 
+    if (!ref.mounted) return false;
     if (_revision != myRevision) {
       return false;
     }

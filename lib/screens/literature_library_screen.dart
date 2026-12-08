@@ -46,7 +46,7 @@ class _LiteratureLibraryScreenState extends State<LiteratureLibraryScreen> {
   }
 
   Future<void> _load() async {
-    final prefs = await SharedPreferences.getInstance();
+    final prefs = SharedPreferencesAsync();
     var paths = const <String>{};
     try {
       final profile =
@@ -58,8 +58,13 @@ class _LiteratureLibraryScreenState extends State<LiteratureLibraryScreen> {
       }
     } catch (_) {}
     if (!mounted) return;
+    // Awaited BEFORE setState: the closure is synchronous, so the read
+    // cannot live inside it (Async getters are Futures, unlike the old
+    // sync API). Same value, same timing.
+    final showAll = await prefs.getBool(_keyShowAll) ?? false;
+    if (!mounted) return;
     setState(() {
-      _showAll = prefs.getBool(_keyShowAll) ?? false;
+      _showAll = showAll;
       _paths = paths;
       _loaded = true;
     });
@@ -85,7 +90,7 @@ class _LiteratureLibraryScreenState extends State<LiteratureLibraryScreen> {
 
   Future<void> _toggleShowAll(bool value) async {
     setState(() => _showAll = value);
-    final prefs = await SharedPreferences.getInstance();
+    final prefs = SharedPreferencesAsync();
     await prefs.setBool(_keyShowAll, value);
   }
 

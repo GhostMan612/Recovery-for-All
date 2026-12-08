@@ -8,8 +8,8 @@ import 'dart:async';
 
 import 'package:flutter_test/flutter_test.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
-import 'package:shared_preferences/shared_preferences.dart';
 import 'package:recovery_for_all/core/privacy/privacy_capability.dart';
+import 'prefs_test_helper.dart';
 
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
@@ -106,7 +106,7 @@ void main() {
   });
 
   group('SOS care alert independent authorization', () {
-    setUp(() => SharedPreferences.setMockInitialValues({}));
+    setUp(() => setMockPrefsValues({}));
 
     test('cloud consent alone never authorizes SOS disclosure', () async {
       expect(PrivacyCapabilityService.canShareCareAlertSync(), isFalse);
@@ -122,7 +122,7 @@ void main() {
     });
 
     test('old persisted grants never authorize care alert after cold restart', () async {
-      SharedPreferences.setMockInitialValues({
+      setMockPrefsValues({
         'privacy_consent_v1_cloudSync': 'granted',
         'privacy_consent_v1_careAlertShare': 'granted',
       });
@@ -139,11 +139,11 @@ void main() {
 
   group('Slice A: Session Authorization & Cold-Start Policy (WO-P0-PRIVACY-DURABILITY)', () {
     setUp(() {
-      SharedPreferences.setMockInitialValues({});
+      setMockPrefsValues({});
     });
 
     test('Loads defaults when no SharedPreferences are set', () async {
-      SharedPreferences.setMockInitialValues({});
+      setMockPrefsValues({});
       final state = await PrivacyCapabilityService.loadState();
 
       for (final cap in PrivacyCapability.values) {
@@ -156,7 +156,7 @@ void main() {
 
     test('Old granted preference plus cold restart produces zero authorized optional requests', () async {
       // Simulate persistent storage holding older granted preferences
-      SharedPreferences.setMockInitialValues({
+      setMockPrefsValues({
         'privacy_consent_v1_remoteWeather': 'granted',
         'privacy_consent_v1_cloudSync': 'granted',
         'privacy_consent_v1_onlineTiles': 'granted',
@@ -198,7 +198,7 @@ void main() {
         PrivacyCapability.onlineTiles,
         PrivacyCapability.externalNavigation,
       ];
-      SharedPreferences.setMockInitialValues({
+      setMockPrefsValues({
         for (final cap in legacyGranted)
           'privacy_consent_v1_${cap.name}': 'granted',
       });
@@ -245,7 +245,7 @@ void main() {
     });
 
     test('Current-session explicit grant enables only the selected capability', () async {
-      SharedPreferences.setMockInitialValues({
+      setMockPrefsValues({
         'privacy_consent_v1_remoteWeather': 'granted',
         'privacy_consent_v1_cloudSync': 'granted',
       });
@@ -286,7 +286,7 @@ void main() {
     });
 
     test('Corrupt or unrecognized preference values fail closed to unknown', () async {
-      SharedPreferences.setMockInitialValues({
+      setMockPrefsValues({
         'privacy_consent_v1_remoteWeather': 'corrupt_string_value',
         'privacy_consent_v1_cloudSync': 'malicious_override',
       });
@@ -302,11 +302,11 @@ void main() {
 
   group('Slice A: Riverpod State Management & Session Reactivity', () {
     setUp(() {
-      SharedPreferences.setMockInitialValues({});
+      setMockPrefsValues({});
     });
 
     test('privacyCapabilityProvider initializes with session-denied defaults on cold start', () async {
-      SharedPreferences.setMockInitialValues({
+      setMockPrefsValues({
         'privacy_consent_v1_directoryRefresh': 'granted',
       });
 
@@ -360,7 +360,7 @@ void main() {
       // replaced silently failed the moment a capability was added: the loop
       // below iterates PrivacyCapability.values, and the new member had no
       // fixture, so it reported `unknown` where the test expected `granted`.
-      SharedPreferences.setMockInitialValues({
+      setMockPrefsValues({
         for (final cap in PrivacyCapability.values)
           'privacy_consent_v1_${cap.name}': 'granted',
       });
@@ -379,7 +379,7 @@ void main() {
     });
 
     test('Asynchronous provider hydration never overwrites newer user consent decisions', () async {
-      SharedPreferences.setMockInitialValues({
+      setMockPrefsValues({
         'privacy_consent_v1_directoryRefresh': 'denied',
       });
 
@@ -400,7 +400,7 @@ void main() {
 
   group('Slice A: Persistence Race & Failure Hardening (WO-P0-PRIVACY-DURABILITY)', () {
     setUp(() {
-      SharedPreferences.setMockInitialValues({});
+      setMockPrefsValues({});
     });
 
     test('When persistence fails on grant, setConsent returns false and session fails closed', () async {
@@ -667,7 +667,7 @@ void main() {
     });
 
     test('Upgrading from pre-WO-2B persisted grants never auto-grants transitFeedRefresh', () async {
-      SharedPreferences.setMockInitialValues({
+      setMockPrefsValues({
         'privacy_consent_v1_remoteWeather': 'granted',
         'privacy_consent_v1_directoryRefresh': 'granted',
       });

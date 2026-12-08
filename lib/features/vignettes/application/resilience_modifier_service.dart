@@ -36,8 +36,8 @@ class ResilienceModifierService {
 
   static Future<int> loadRunes() async {
     try {
-      final prefs = await SharedPreferences.getInstance();
-      final val = prefs.getInt(_runesKey);
+      final prefs = SharedPreferencesAsync();
+      final val = await prefs.getInt(_runesKey);
       if (val == null) return maxRunes;
       return val.clamp(0, maxRunes);
     } catch (_) {
@@ -49,7 +49,7 @@ class ResilienceModifierService {
     final current = await loadRunes();
     final next = (current - 1).clamp(0, maxRunes);
     try {
-      final prefs = await SharedPreferences.getInstance();
+      final prefs = SharedPreferencesAsync();
       await prefs.setInt(_runesKey, next);
     } catch (_) {}
     return next;
@@ -57,7 +57,7 @@ class ResilienceModifierService {
 
   static Future<int> restoreRunesViaSanctuaryRest() async {
     try {
-      final prefs = await SharedPreferences.getInstance();
+      final prefs = SharedPreferencesAsync();
       await prefs.setInt(_runesKey, maxRunes);
     } catch (_) {}
     return maxRunes;

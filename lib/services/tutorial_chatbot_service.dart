@@ -36,12 +36,18 @@ class TutorialChatbotService {
     if (_initialized) return;
     _initialized = true;
 
-    final prefs = await SharedPreferences.getInstance();
-    final raw = prefs.getString(_keyChatHistory);
+    final prefs = SharedPreferencesAsync();
+    final raw = await prefs.getString(_keyChatHistory);
     if (raw != null) {
       try {
         final list = jsonDecode(raw) as List;
         _messages = list.map((e) => TutorialChatMessage.fromJson(e)).toList();
+        // Cap-and-prune (x-m18): a legacy blob written before the
+        // in-memory cap may hold more than _maxHistoryLength; trim on load
+        // so the next persist never re-saves an oversized blob.
+        if (_messages.length > _maxHistoryLength) {
+          _messages = _messages.sublist(_messages.length - _maxHistoryLength);
+        }
         _messagesController.add(_messages);
       } catch (_) {
         _messages = [];
@@ -49,7 +55,7 @@ class TutorialChatbotService {
     }
 
     // Show welcome if first time
-    final seenWelcome = prefs.getBool(_keySeenWelcome) ?? false;
+    final seenWelcome = await prefs.getBool(_keySeenWelcome) ?? false;
     if (!seenWelcome) {
       await prefs.setBool(_keySeenWelcome, true);
       _addBotMessage(
@@ -87,7 +93,7 @@ class TutorialChatbotService {
   }
 
   Future<void> _persist() async {
-    final prefs = await SharedPreferences.getInstance();
+    final prefs = SharedPreferencesAsync();
     await prefs.setString(_keyChatHistory, jsonEncode(_messages.map((m) => m.toJson()).toList()));
   }
 
@@ -241,7 +247,7 @@ class TutorialChatbotService {
   Future<void> clearHistory() async {
     _messages.clear();
     _messagesController.add(_messages);
-    final prefs = await SharedPreferences.getInstance();
+    final prefs = SharedPreferencesAsync();
     await prefs.remove(_keyChatHistory);
   }
 

@@ -11,7 +11,7 @@ import 'package:recovery_for_all/database/recovery_database.dart';
 import 'package:recovery_for_all/features/circle/data/circle_sync_coordinator.dart';
 import 'package:recovery_for_all/features/circle/domain/circle_event.dart';
 import 'package:recovery_for_all/services/community_feed_service.dart';
-import 'package:shared_preferences/shared_preferences.dart';
+import '../prefs_test_helper.dart';
 
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
@@ -21,7 +21,7 @@ void main() {
     late CircleSyncCoordinator coordinator;
 
     setUp(() async {
-      SharedPreferences.setMockInitialValues({});
+      setMockPrefsValues({});
       PrivacyCapabilityService.resetForTesting();
       db = RecoveryDatabase.forTesting(NativeDatabase.memory());
       coordinator = CircleSyncCoordinator(database: db);

@@ -73,7 +73,7 @@ double calculateSortScore(double distanceKm, int minutesUntilStart) {
 }
 
 Future<void> cacheLocation(double lat, double lng) async {
-  final prefs = await SharedPreferences.getInstance();
+  final prefs = SharedPreferencesAsync();
   await prefs.setDouble(MeetingRadiusPrefs.latKey, lat);
   await prefs.setDouble(MeetingRadiusPrefs.lngKey, lng);
   await prefs.setInt(MeetingRadiusPrefs.timeKey, DateTime.now().millisecondsSinceEpoch);

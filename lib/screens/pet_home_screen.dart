@@ -9,6 +9,7 @@ import 'dart:ui' as ui;
 import 'package:flutter/material.dart';
 import 'package:flutter/rendering.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:path/path.dart' as p;
 import 'package:path_provider/path_provider.dart';
 import 'package:share_plus/share_plus.dart';
 import 'package:shared_preferences/shared_preferences.dart';
@@ -129,8 +130,8 @@ class _PetHomeScreenState extends ConsumerState<PetHomeScreen> {
 
   /// One-shot coach-mark (checklist §12.1).
   Future<void> _maybeShowCardTip() async {
-    final prefs = await SharedPreferences.getInstance();
-    if (prefs.getBool('seen_pet_card_tip') ?? false) return;
+    final prefs = SharedPreferencesAsync();
+    if (await prefs.getBool('seen_pet_card_tip') ?? false) return;
     await prefs.setBool('seen_pet_card_tip', true);
     if (!mounted) return;
     ScaffoldMessenger.of(context).showSnackBar(const SnackBar(
@@ -217,7 +218,7 @@ class _PetHomeScreenState extends ConsumerState<PetHomeScreen> {
       if (byteData == null) throw Exception('Failed to capture image');
       
       final tempDir = await getTemporaryDirectory();
-      final file = File('${tempDir.path}/pet_card_${DateTime.now().millisecondsSinceEpoch}.png');
+      final file = File(p.join(tempDir.path, 'pet_card_${DateTime.now().millisecondsSinceEpoch}.png'));
       // P8 (x-m19): flush so the PNG bytes reach disk before share_plus
       // reads the file — without it a share started immediately after
       // the write could read a partial file.

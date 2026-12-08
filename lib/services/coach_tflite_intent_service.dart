@@ -41,8 +41,8 @@ static bool _available = false;
   /// Load persisted forceKeywordOnly before first use (call at app boot).
   static Future<void> loadPersistedForceKeyword() async {
     try {
-      final prefs = await SharedPreferences.getInstance();
-      forceKeywordOnly = prefs.getBool(_keyForceKeyword) ?? false;
+      final prefs = SharedPreferencesAsync();
+      forceKeywordOnly = await prefs.getBool(_keyForceKeyword) ?? false;
       if (forceKeywordOnly) {
         debugPrint('CoachTflite: forceKeywordOnly restored from prefs');
       }
@@ -53,7 +53,7 @@ static bool _available = false;
   static Future<void> setForceKeywordOnly(bool value) async {
     forceKeywordOnly = value;
     try {
-      final prefs = await SharedPreferences.getInstance();
+      final prefs = SharedPreferencesAsync();
       await prefs.setBool(_keyForceKeyword, value);
       if (value) {
         debugPrint('CoachTflite: Intent classifier unavailable — using keywords.');
@@ -97,8 +97,8 @@ static bool _available = false;
   static Future<void> _loadModelOnce() async {
     // Respect persisted opt-out even if caller never called loadPersistedForceKeyword.
     try {
-      final prefs = await SharedPreferences.getInstance();
-      final persisted = prefs.getBool(_keyForceKeyword);
+      final prefs = SharedPreferencesAsync();
+      final persisted = await prefs.getBool(_keyForceKeyword);
       if (persisted != null) forceKeywordOnly = persisted;
     } catch (_) {}
     if (forceKeywordOnly) {

@@ -20,12 +20,13 @@ import 'package:recovery_for_all/services/recovery_pet_service.dart';
 import 'package:recovery_for_all/services/sponsor_link_service.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:shared_preferences/shared_preferences.dart';
+import 'prefs_test_helper.dart';
 
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
 
   setUp(() {
-    SharedPreferences.setMockInitialValues({});
+    setMockPrefsValues({});
   });
 
   group('meeting feed parsing: third-party data cannot crash or lie', () {
@@ -355,7 +356,7 @@ void main() {
 
   group('link-health cache survives one malformed entry', () {
     test('a single bad entry must not wipe every other entry', () async {
-      final prefs = await SharedPreferences.getInstance();
+      final prefs = SharedPreferencesAsync();
       // `ok` as a string, not a bool: the old `v['ok'] as bool?` threw and the
       // catch discarded the whole cache.
       await prefs.setString('resource_link_health_v1', jsonEncode({

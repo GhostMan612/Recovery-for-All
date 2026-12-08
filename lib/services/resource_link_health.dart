@@ -45,8 +45,8 @@ class ResourceLinkHealth {
 
   static Future<void> _load() async {
     if (_loaded) return;
-    final prefs = await SharedPreferences.getInstance();
-    final raw = prefs.getString(_key);
+    final prefs = SharedPreferencesAsync();
+    final raw = await prefs.getString(_key);
     if (raw != null) {
       try {
         final decoded = jsonDecode(raw) as Map<String, dynamic>;
@@ -77,7 +77,7 @@ class ResourceLinkHealth {
   }
 
   Future<void> _persist() async {
-    final prefs = await SharedPreferences.getInstance();
+    final prefs = SharedPreferencesAsync();
     await prefs.setString(
       _key,
       jsonEncode({

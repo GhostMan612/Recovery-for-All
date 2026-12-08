@@ -86,8 +86,8 @@ class _DailyMotivationScreenState extends State<DailyMotivationScreen> {
   }
 
   Future<void> _loadFavorites() async {
-    final prefs = await SharedPreferences.getInstance();
-    final raw = prefs.getString(_prefsKey);
+    final prefs = SharedPreferencesAsync();
+    final raw = await prefs.getString(_prefsKey);
     if (!mounted) return;
     setState(() {
       _favorites = raw == null
@@ -100,7 +100,7 @@ class _DailyMotivationScreenState extends State<DailyMotivationScreen> {
     setState(() {
       if (!_favorites.add(index)) _favorites.remove(index);
     });
-    final prefs = await SharedPreferences.getInstance();
+    final prefs = SharedPreferencesAsync();
     await prefs.setString(_prefsKey, jsonEncode(_favorites.toList()));
   }
 

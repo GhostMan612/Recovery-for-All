@@ -15,6 +15,7 @@ import 'package:path_provider_platform_interface/path_provider_platform_interfac
 import 'package:recovery_for_all/services/gguf_inference_service.dart';
 import 'package:recovery_for_all/services/gguf_model_service.dart';
 import 'package:shared_preferences/shared_preferences.dart';
+import 'prefs_test_helper.dart';
 
 class _FakePathProviderPlatform extends PathProviderPlatform {
   final String basePath;
@@ -50,7 +51,7 @@ Future<File> _sparseFile(String path, int bytes) async {
 
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
-  SharedPreferences.setMockInitialValues({});
+  setMockPrefsValues({});
 
   late Directory tempDir;
   setUpAll(() async {
@@ -169,7 +170,7 @@ void main() {
     });
 
     test('registry json round-trips through prefs directly', () async {
-      final prefs = await SharedPreferences.getInstance();
+      final prefs = SharedPreferencesAsync();
       await prefs.setString(
           'gguf_downloaded_v1', '["gemma3_270m","smollm2_17b"]');
       final set = await GgufModelService().getDownloadedModels();
@@ -229,7 +230,7 @@ void main() {
 
     test('deleteModel removes both the file and the registry entry',
         () async {
-      final prefs = await SharedPreferences.getInstance();
+      final prefs = SharedPreferencesAsync();
       await prefs.setString(
           'gguf_downloaded_v1', '["gemma3_270m","phi4mini"]');
 
@@ -315,7 +316,7 @@ void main() {
           '${dir.path}/small.gguf', 300 * 1024 * 1024);
       final large = await _sparseFile(
           '${dir.path}/large.gguf', 1500 * 1024 * 1024);
-      final prefs = await SharedPreferences.getInstance();
+      final prefs = SharedPreferencesAsync();
       await prefs.setString('gguf_downloaded_v1', '["gemma3_270m"]');
 
       final err = await GgufModelService().ensureBudgetForTest(
@@ -328,7 +329,7 @@ void main() {
       expect(await large.exists(), isTrue);
       expect(await small.length(), 300 * 1024 * 1024);
       expect(await large.length(), 1500 * 1024 * 1024);
-      expect(prefs.getString('gguf_downloaded_v1'),
+      expect(await prefs.getString('gguf_downloaded_v1'),
           '["gemma3_270m"]',
           reason: 'refused downloads may not rewrite existing model registry');
     });

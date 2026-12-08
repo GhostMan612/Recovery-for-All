@@ -10,7 +10,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:recovery_for_all/features/circle/application/cooperative_quest_coordinator.dart';
 import 'package:recovery_for_all/features/circle/domain/cooperative_quest.dart';
 import 'package:recovery_for_all/features/circle/domain/quest_contribution.dart';
-import 'package:shared_preferences/shared_preferences.dart';
+import '../prefs_test_helper.dart';
 
 void main() {
   group('CooperativeQuestCoordinator Tests', () {
@@ -136,7 +136,12 @@ void main() {
     });
 
     test('restore trims a pre-cap blob to the newest ids', () async {
-      SharedPreferences.setMockInitialValues({
+      // Seeded through BOTH stores: restore() reads via
+      // SharedPreferencesAsync (P26), and the two APIs do NOT share an
+      // in-memory store in tests — seeding the legacy mock only leaves
+      // restore() reading whatever an earlier file in the same test
+      // process persisted into the async store instead of this blob.
+      setMockPrefsValues({
         CooperativeQuestCoordinator.prefsKey: jsonEncode({
           'version': 1,
           'memberships': {},

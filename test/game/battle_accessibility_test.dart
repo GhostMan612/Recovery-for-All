@@ -20,7 +20,7 @@ import 'package:recovery_for_all/features/game/domain/battle_state.dart';
 import 'package:recovery_for_all/screens/pet_trials_screen.dart';
 import 'package:recovery_for_all/services/recovery_pet_service.dart';
 import 'package:recovery_for_all/widgets/themed_background.dart';
-import 'package:shared_preferences/shared_preferences.dart';
+import '../prefs_test_helper.dart';
 
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
@@ -52,7 +52,7 @@ void main() {
   setUp(() async {
     // Restore the battle as the active session so the screen renders its
     // battle view, not the lobby, and skip the first-run tutorial sheet.
-    SharedPreferences.setMockInitialValues({
+    setMockPrefsValues({
       'seen_trials_tutorial': true,
       'pet_trials_active_session_v1': jsonEncode(battleState().toJson()),
     });

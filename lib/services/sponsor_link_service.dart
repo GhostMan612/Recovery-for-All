@@ -302,7 +302,7 @@ class SponsorLinkService {
       'publicKey': identity.publicKeyB64,
     }));
     // Drop any legacy plaintext copy left by the pre-migration writer.
-    final prefs = await SharedPreferences.getInstance();
+    final prefs = SharedPreferencesAsync();
     await prefs.remove(_keySponsor);
     return identity;
   }
@@ -335,8 +335,8 @@ class SponsorLinkService {
     // One-time migration: a plaintext SharedPreferences entry written before
     // this move is lifted into secure storage and the prefs copy deleted, so
     // the credential survives the upgrade without staying in plaintext.
-    final prefs = await SharedPreferences.getInstance();
-    final legacyRaw = prefs.getString(_keySponsor);
+    final prefs = SharedPreferencesAsync();
+    final legacyRaw = await prefs.getString(_keySponsor);
     if (legacyRaw == null) return null;
     final migrated = _decodeSponsor(legacyRaw);
     if (migrated == null) {
@@ -361,7 +361,7 @@ class SponsorLinkService {
 
   static Future<void> unregisterSponsor() async {
     await _secure.delete(key: _keySponsor);
-    final prefs = await SharedPreferences.getInstance();
+    final prefs = SharedPreferencesAsync();
     await prefs.remove(_keySponsor);
   }
 
@@ -647,8 +647,8 @@ class SponsorLinkService {
     required String contentHashB64,
     required String signatureB64,
   }) async {
-    final prefs = await SharedPreferences.getInstance();
-    final raw = prefs.getString(_keyLedger);
+    final prefs = SharedPreferencesAsync();
+    final raw = await prefs.getString(_keyLedger);
     List<Map<String, dynamic>> ledger = <Map<String, dynamic>>[];
     if (raw != null) {
       try {
@@ -671,8 +671,8 @@ class SponsorLinkService {
   }
 
   static Future<Map<int, Map<String, dynamic>>> ledger() async {
-    final prefs = await SharedPreferences.getInstance();
-    final raw = prefs.getString(_keyLedger);
+    final prefs = SharedPreferencesAsync();
+    final raw = await prefs.getString(_keyLedger);
     if (raw == null) return {};
     try {
       final out = <int, Map<String, dynamic>>{};

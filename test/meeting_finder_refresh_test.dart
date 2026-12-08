@@ -21,9 +21,10 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:http/http.dart' as http;
 import 'package:http/testing.dart';
 import 'package:path_provider_platform_interface/path_provider_platform_interface.dart';
-import 'package:shared_preferences/shared_preferences.dart';
 import 'package:recovery_for_all/core/privacy/privacy_capability.dart';
 import 'package:recovery_for_all/services/meeting_finder_service.dart';
+
+import 'prefs_test_helper.dart';
 
 class _FakePathProviderPlatform extends PathProviderPlatform {
   final String basePath;
@@ -43,7 +44,12 @@ void main() {
   const feedUrl = 'https://example.org/tsml-sample.json';
 
   setUp(() async {
-    SharedPreferences.setMockInitialValues({});
+    // Seeds BOTH stores: the service reads/writes the cache stamp via
+    // SharedPreferencesAsync, and the async in-memory instance is
+    // installed once per file — a legacy-only seed would let test 1's
+    // stamp leak into test 2, which asserts the stamp stays null after
+    // a failed refresh.
+    setMockPrefsValues({});
     PrivacyCapabilityService.resetForTesting();
     await PrivacyCapabilityService.setConsent(
       PrivacyCapability.directoryRefresh,

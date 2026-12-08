@@ -16,6 +16,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:recovery_for_all/database/recovery_database.dart';
 import 'package:recovery_for_all/services/recovery_pet_service.dart';
 import 'package:shared_preferences/shared_preferences.dart';
+import 'prefs_test_helper.dart';
 
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
@@ -25,7 +26,7 @@ void main() {
   setUp(() async {
     db = RecoveryDatabase.forTesting(NativeDatabase.memory() as QueryExecutor);
     RecoveryPetService.bindDatabase(db);
-    SharedPreferences.setMockInitialValues({});
+    setMockPrefsValues({});
   });
 
   tearDown(() async {
@@ -284,7 +285,7 @@ group('ensureHatched idle decay (Drift-backed)', () {
   group('walk sub-cap accounting', () {
     test('counter resets across days (keyed by date)', () async {
       final now = DateTime.now();
-      final prefs = await SharedPreferences.getInstance();
+      final prefs = SharedPreferencesAsync();
       await prefs.setString('recovery_pet_walk_day_v1',
           '${now.year}-${now.month}-${now.day}:2');
 
@@ -296,7 +297,7 @@ group('ensureHatched idle decay (Drift-backed)', () {
 
     test("yesterday's walk count no longer binds", () async {
       final yesterday = DateTime.now().subtract(const Duration(days: 1));
-      final prefs = await SharedPreferences.getInstance();
+      final prefs = SharedPreferencesAsync();
       await prefs.setString('recovery_pet_walk_day_v1',
           '${yesterday.year}-${yesterday.month}-${yesterday.day}:2');
 
@@ -356,12 +357,12 @@ group('ensureHatched idle decay (Drift-backed)', () {
         () async {
       // Without this the Sparks land while the Steps viewer still says no walk
       // happened — the user sees a reward the app does not acknowledge.
-      final prefs = await SharedPreferences.getInstance();
+      final prefs = SharedPreferencesAsync();
       await prefs.setBool('walk_verified_v1', false);
 
       await RecoveryPetService.logWalkManualFallback();
 
-      expect(prefs.getBool('walk_verified_v1'), isTrue);
+      expect(await prefs.getBool('walk_verified_v1'), isTrue);
     });
 
     // The `walk_manual` event type itself is exercised through Drift in
@@ -385,7 +386,7 @@ group('ensureHatched idle decay (Drift-backed)', () {
 
     test('completing the invited action grants +10 exactly once', () async {
       final now = DateTime.now();
-      final prefs = await SharedPreferences.getInstance();
+      final prefs = SharedPreferencesAsync();
       await prefs.setString(
         'pet_quest_v1',
         jsonEncode({
@@ -405,7 +406,7 @@ group('ensureHatched idle decay (Drift-backed)', () {
 
     test('non-invited actions never consume the quest', () async {
       final now = DateTime.now();
-      final prefs = await SharedPreferences.getInstance();
+      final prefs = SharedPreferencesAsync();
       await prefs.setString(
         'pet_quest_v1',
         jsonEncode({
@@ -423,7 +424,7 @@ group('ensureHatched idle decay (Drift-backed)', () {
 
     test('quest bonus respects the global cap (capped stream)', () async {
       final now = DateTime.now();
-      final prefs = await SharedPreferences.getInstance();
+      final prefs = SharedPreferencesAsync();
       await prefs.setString(
         'pet_quest_v1',
         jsonEncode({

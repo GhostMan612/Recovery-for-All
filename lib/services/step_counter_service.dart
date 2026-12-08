@@ -6,6 +6,7 @@
 import 'dart:async';
 import 'dart:developer' as developer;
 
+import 'package:flutter/foundation.dart' show visibleForTesting;
 import 'package:flutter/services.dart';
 import 'package:pedometer/pedometer.dart';
 import 'package:permission_handler/permission_handler.dart';
@@ -13,11 +14,41 @@ import 'package:shared_preferences/shared_preferences.dart';
 
 import 'recovery_pet_service.dart';
 
-class StepCounterService {
+/// Injectable seam over the step counter (P28, x-m20).
+///
+/// The service was a static singleton wired straight to the `pedometer`
+/// streams and a `MethodChannel`, so no test could drive a walk without a
+/// device. Callers go through [StepCounterService.instance], which is typed
+/// as this interface; tests swap in a fake (see
+/// `test/step_counter_service_test.dart`). The walk constants stay static
+/// on [StepCounterService] because widgets read them as
+/// `StepCounterService.minStepsForWalk`.
+abstract interface class StepCounterServiceInterface {
+  Future<void> initialize();
+  int getDailySteps();
+  Future<int> getDailyStepsAsync();
+  Future<bool> hasPermissionBeenRequested();
+  Future<void> markPermissionRequested();
+  void setAutoVerify(bool enabled);
+  Future<void> startWalkTracking();
+  Future<bool> stopWalkTracking();
+  Future<void> manuallyVerifyWalk();
+  int getCurrentWalkSteps();
+  Duration? getCurrentWalkElapsed();
+  bool get isTrackingWalk;
+  void dispose();
+}
+
+class StepCounterService implements StepCounterServiceInterface {
   StepCounterService._();
 
-  static final StepCounterService _instance = StepCounterService._();
-  static StepCounterService get instance => _instance;
+  static StepCounterServiceInterface _instance = StepCounterService._();
+  static StepCounterServiceInterface get instance => _instance;
+
+  /// Test seam: swaps the process-wide instance for a fake. Production
+  /// code never calls this.
+  @visibleForTesting
+  static set instance(StepCounterServiceInterface value) => _instance = value;
 
   static const int minStepsForWalk = 500;
   static const Duration walkTimeWindow = Duration(minutes: 30);
@@ -46,6 +77,7 @@ class StepCounterService {
   static const Duration _stepDebounce = Duration(milliseconds: 380);
   static const int _minStepIntervalMs = 380;
 
+  @override
   Future<void> initialize() async {
     // No double-init guard existed. A second call overwrote both subscription
     // fields WITHOUT cancelling the previous pair, so the first leaked for the
@@ -53,8 +85,8 @@ class StepCounterService {
     // and racing each other on _lastRawStep/_sensorOffset across their awaits.
     if (_initialized) return;
     _initialized = true;
-    final prefs = await SharedPreferences.getInstance();
-    _lastStepCount = prefs.getInt('last_step_count') ?? 0;
+    final prefs = SharedPreferencesAsync();
+    _lastStepCount = await prefs.getInt('last_step_count') ?? 0;
 
     try {
       final status = await Permission.activityRecognition.status;
@@ -73,6 +105,10 @@ class StepCounterService {
       _stepCountSubscription = Pedometer.stepCountStream.listen(_onStepCount);
       _pedestrianStatusSubscription = Pedometer.pedestrianStatusStream.listen(_onPedestrianStatus);
       developer.log('[step_counter] Pedometer streams started');
+    } on MissingPluginException catch (e) {
+      // No pedometer plugin on this build (unit tests, web): the service
+      // still tracks the daily reset and milestones from stored state.
+      developer.log('[step_counter] Pedometer plugin missing: $e');
     } catch (e) {
       developer.log('[step_counter] Pedometer not available: $e');
     }
@@ -104,7 +140,7 @@ class StepCounterService {
       if (rawDelta <= 0) {
         if (incoming < (_sensorOffset ?? incoming)) {
           _sensorOffset = incoming;
-          final prefsReboot = await SharedPreferences.getInstance();
+          final prefsReboot = SharedPreferencesAsync();
           await prefsReboot.setInt('step_sensor_offset_v1', _sensorOffset!);
           _lastStepCount = 0;
           await _updateDailySteps(0);
@@ -133,7 +169,7 @@ class StepCounterService {
         if (allowed < rawDelta) {
           final extra = rawDelta - allowed;
           _sensorOffset = (_sensorOffset ?? incoming) + extra;
-          final prefsAdjust = await SharedPreferences.getInstance();
+          final prefsAdjust = SharedPreferencesAsync();
           await prefsAdjust.setInt('step_sensor_offset_v1', _sensorOffset!);
           if (_isTrackingWalk && _initialSensorSteps != null) {
             _initialSensorSteps = _initialSensorSteps! + extra;
@@ -142,7 +178,7 @@ class StepCounterService {
           _lastValidatedTime = now;
           final today = DateTime.now();
           final todayKey = '${today.year}-${today.month}-${today.day}';
-          final storedDate = prefsAdjust.getString('daily_steps_date_v1');
+          final storedDate = await prefsAdjust.getString('daily_steps_date_v1');
           if (storedDate == todayKey) {
             final computedDaily = (incoming - _sensorOffset!).clamp(0, 1 << 30);
             final previousDaily = _lastStepCount;
@@ -156,12 +192,12 @@ class StepCounterService {
     }
     _lastRawStep = incoming;
     _lastValidatedTime = now;
-    final prefs = await SharedPreferences.getInstance();
+    final prefs = SharedPreferencesAsync();
     final today = DateTime.now();
     final todayKey = '${today.year}-${today.month}-${today.day}';
-    final storedDate = prefs.getString('daily_steps_date_v1');
+    final storedDate = await prefs.getString('daily_steps_date_v1');
 
-    _sensorOffset ??= prefs.getInt('step_sensor_offset_v1');
+    _sensorOffset ??= await prefs.getInt('step_sensor_offset_v1');
 
     if (storedDate != todayKey) {
       _sensorOffset = incoming;
@@ -225,24 +261,26 @@ class StepCounterService {
   }
 
   Future<void> _updateDailySteps(int steps) async {
-    final prefs = await SharedPreferences.getInstance();
+    final prefs = SharedPreferencesAsync();
     await prefs.setInt('daily_steps_v1', steps);
     await prefs.setInt('last_step_count', steps);
   }
 
+  @override
   int getDailySteps() => _lastStepCount;
 
+  @override
   Future<int> getDailyStepsAsync() async {
     await _resetDailyStepsIfNewDay();
-    final prefs = await SharedPreferences.getInstance();
-    return prefs.getInt('daily_steps_v1') ?? _lastStepCount;
+    final prefs = SharedPreferencesAsync();
+    return await prefs.getInt('daily_steps_v1') ?? _lastStepCount;
   }
 
   Future<void> _resetDailyStepsIfNewDay() async {
-    final prefs = await SharedPreferences.getInstance();
+    final prefs = SharedPreferencesAsync();
     final today = DateTime.now();
     final todayKey = '${today.year}-${today.month}-${today.day}';
-    final storedDate = prefs.getString('daily_steps_date_v1');
+    final storedDate = await prefs.getString('daily_steps_date_v1');
 
     if (storedDate != todayKey) {
       await prefs.setString('daily_steps_date_v1', todayKey);
@@ -254,15 +292,15 @@ class StepCounterService {
         _sensorOffset = _rawSensorValue;
         await prefs.setInt('step_sensor_offset_v1', _sensorOffset!);
       } else {
-        final storedOffset = prefs.getInt('step_sensor_offset_v1');
+        final storedOffset = await prefs.getInt('step_sensor_offset_v1');
         if (storedOffset != null) {
           _sensorOffset = storedOffset;
         }
       }
       developer.log('[step_counter] New day - steps reset');
     } else {
-      _lastStepCount = prefs.getInt('daily_steps_v1') ?? 0;
-      _sensorOffset = prefs.getInt('step_sensor_offset_v1');
+      _lastStepCount = await prefs.getInt('daily_steps_v1') ?? 0;
+      _sensorOffset = await prefs.getInt('step_sensor_offset_v1');
       if (_rawSensorValue != null && _sensorOffset != null) {
         final recomputed = (_rawSensorValue! - _sensorOffset!).clamp(0, 1 << 30);
         if (recomputed != _lastStepCount) {
@@ -274,8 +312,8 @@ class StepCounterService {
   }
 
   Future<void> _checkAndAwardMilestones({int previousSteps = 0}) async {
-    final prefs = await SharedPreferences.getInstance();
-    final lastAwardStep = prefs.getInt('last_sparks_award_step_v1') ?? 0;
+    final prefs = SharedPreferencesAsync();
+    final lastAwardStep = await prefs.getInt('last_sparks_award_step_v1') ?? 0;
     
     for (final milestone in stepMilestones) {
       if (previousSteps < milestone && _lastStepCount >= milestone && lastAwardStep < milestone) {
@@ -296,20 +334,24 @@ class StepCounterService {
     developer.log('[step_counter] Awarded $sparksPerMilestone Sparks for $milestone steps milestone');
   }
 
+  @override
   Future<bool> hasPermissionBeenRequested() async {
-    final prefs = await SharedPreferences.getInstance();
-    return prefs.getBool('pedometer_permission_requested_v1') ?? false;
+    final prefs = SharedPreferencesAsync();
+    return await prefs.getBool('pedometer_permission_requested_v1') ?? false;
   }
 
+  @override
   Future<void> markPermissionRequested() async {
-    final prefs = await SharedPreferences.getInstance();
+    final prefs = SharedPreferencesAsync();
     await prefs.setBool('pedometer_permission_requested_v1', true);
   }
 
+  @override
   void setAutoVerify(bool enabled) {
     _autoVerifyEnabled = enabled;
   }
 
+  @override
   Future<void> startWalkTracking() async {
     final status = await Permission.activityRecognition.request();
     if (!status.isGranted) {
@@ -322,7 +364,7 @@ class StepCounterService {
     _walkStartSteps = _lastStepCount;
     _walkStartTime = DateTime.now();
 
-    final prefs = await SharedPreferences.getInstance();
+    final prefs = SharedPreferencesAsync();
     await prefs.setInt('walk_verification_steps_v1', _walkStartSteps);
     await prefs.setInt('walk_start_time_v1', _walkStartTime!.millisecondsSinceEpoch);
     await prefs.setBool('walk_verified_v1', false);
@@ -333,11 +375,16 @@ class StepCounterService {
     try {
       await _foregroundChannel.invokeMethod('startForegroundService');
       developer.log('[step_counter] foreground health service started — Walk Tracking Active');
+    } on MissingPluginException catch (e) {
+      // No native step-counter plugin on this build: walk tracking still
+      // records steps; only the foreground-service notification is absent.
+      developer.log('[step_counter] foreground plugin missing: $e');
     } catch (e) {
       developer.log('[step_counter] foreground start failed: $e');
     }
   }
 
+  @override
   Future<bool> stopWalkTracking() async {
     // Capture the evidence BEFORE clearing the tracking flag. The old order
     // set `_isTrackingWalk = false` first, and every fallback below called
@@ -352,9 +399,11 @@ class StepCounterService {
 
     try {
       await _foregroundChannel.invokeMethod('stopForegroundService');
+    } on MissingPluginException catch (_) {
+      // No native step-counter plugin on this build: nothing to stop.
     } catch (_) {}
 
-    final prefs = await SharedPreferences.getInstance();
+    final prefs = SharedPreferencesAsync();
     int stepsSinceStart = 0;
     if (_rawSensorValue != null && initialSteps != null) {
       // The only sound basis: both values are raw cumulative sensor readings.
@@ -395,11 +444,13 @@ class StepCounterService {
     _autoVerifyEnabled = true;
   }
 
+  @override
   Future<void> manuallyVerifyWalk() async {
-    final prefs = await SharedPreferences.getInstance();
+    final prefs = SharedPreferencesAsync();
     await prefs.setBool('walk_verified_v1', true);
   }
 
+  @override
   int getCurrentWalkSteps() {
     if (!_isTrackingWalk) return 0;
     if (_rawSensorValue != null && _initialSensorSteps != null) {
@@ -411,13 +462,16 @@ class StepCounterService {
     return 0;
   }
 
+  @override
   bool get isTrackingWalk => _isTrackingWalk;
 
+  @override
   Duration? getCurrentWalkElapsed() {
     if (!_isTrackingWalk || _walkStartTime == null) return null;
     return DateTime.now().difference(_walkStartTime!);
   }
 
+  @override
   void dispose() {
     _stepCountSubscription?.cancel();
     _pedestrianStatusSubscription?.cancel();

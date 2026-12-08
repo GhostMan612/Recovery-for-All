@@ -17,6 +17,7 @@ import 'package:recovery_for_all/features/quests/data/quest_catalog.dart';
 import 'package:recovery_for_all/features/quests/domain/quest_instance.dart';
 import 'package:recovery_for_all/services/recovery_pet_service.dart';
 import 'package:shared_preferences/shared_preferences.dart';
+import '../prefs_test_helper.dart';
 
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
@@ -25,7 +26,7 @@ void main() {
   late QuestProgressor progressor;
 
   setUp(() async {
-    SharedPreferences.setMockInitialValues({});
+    setMockPrefsValues({});
     db = RecoveryDatabase.forTesting(NativeDatabase.memory());
     RecoveryPetService.bindDatabase(db);
     await RecoveryPetService.ensureHatched();
@@ -122,7 +123,7 @@ void main() {
       // deterministic day-of-year rotation, so this test is date-independent.
       // Key mirrors QuestProgressor._keyQuestInstances + dateKey().
       final today = QuestProgressor.dateKey();
-      final prefs = await SharedPreferences.getInstance();
+      final prefs = SharedPreferencesAsync();
       final seeded = QuestInstance(
         instanceId: 'quest_${today}_daily_reflection',
         definitionId: QuestCatalog.dailyReflection.id,

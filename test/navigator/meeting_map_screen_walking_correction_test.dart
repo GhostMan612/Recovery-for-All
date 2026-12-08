@@ -19,7 +19,7 @@ import 'package:recovery_for_all/features/navigator/domain/meeting_destination.d
 import 'package:recovery_for_all/features/navigator/ui/widgets/journey_sheet.dart';
 import 'package:recovery_for_all/services/meeting_finder_service.dart';
 import 'package:recovery_for_all/screens/meeting_map_screen.dart';
-import 'package:shared_preferences/shared_preferences.dart';
+import '../prefs_test_helper.dart';
 
 import '../bounded_pump.dart';
 
@@ -242,7 +242,7 @@ void main() {
     });
 
     testWidgets('MeetingMapScreen cancels active request idempotently across Close, swipe, Back, and dispose', (tester) async {
-      SharedPreferences.setMockInitialValues({});
+      setMockPrefsValues({});
       final bridge = _SlowCancelableAtlasBridge();
       final planner = MeetingJourneyPlanner(
         repository: NavigatorRepository(bridge: bridge),

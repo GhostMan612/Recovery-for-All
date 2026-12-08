@@ -21,6 +21,7 @@ import 'dart:io';
 import 'package:crypto/crypto.dart';
 import 'package:flutter/foundation.dart' show debugPrint, visibleForTesting;
 import 'package:http/http.dart' as http;
+import 'package:path/path.dart' as p;
 import 'package:path_provider/path_provider.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
@@ -236,24 +237,24 @@ class GgufModelService {
   // ---- enabled toggle ----
 
   Future<bool> isEnabled() async {
-    final prefs = await SharedPreferences.getInstance();
-    return prefs.getBool(_keyEnabled) ?? false;
+    final prefs = SharedPreferencesAsync();
+    return await prefs.getBool(_keyEnabled) ?? false;
   }
 
   Future<void> setEnabled(bool value) async {
-    final prefs = await SharedPreferences.getInstance();
+    final prefs = SharedPreferencesAsync();
     await prefs.setBool(_keyEnabled, value);
   }
 
   // ---- model selection ----
 
   Future<String?> getSelectedModelId() async {
-    final prefs = await SharedPreferences.getInstance();
-    return prefs.getString(_keySelectedModel);
+    final prefs = SharedPreferencesAsync();
+    return await prefs.getString(_keySelectedModel);
   }
 
   Future<void> setSelectedModelId(String id) async {
-    final prefs = await SharedPreferences.getInstance();
+    final prefs = SharedPreferencesAsync();
     await prefs.setString(_keySelectedModel, id);
     _cacheSelected(id);
   }
@@ -313,8 +314,8 @@ class GgufModelService {
   static String? lastDownloadError;
 
   Future<Set<String>> getDownloadedModels() async {
-    final prefs = await SharedPreferences.getInstance();
-    final raw = prefs.getString(_keyDownloadedModels);
+    final prefs = SharedPreferencesAsync();
+    final raw = await prefs.getString(_keyDownloadedModels);
     if (raw == null) return {};
     // `.toString()`, not `as String`: one non-String element used to throw with
     // no catch, which took down isModelDownloaded → needsDownloadForSuggested
@@ -335,7 +336,7 @@ class GgufModelService {
     final valid = await getModelPath(modelId) != null;
     if (!valid) {
       registered.remove(modelId);
-      final prefs = await SharedPreferences.getInstance();
+      final prefs = SharedPreferencesAsync();
       await prefs.setString(
           _keyDownloadedModels, jsonEncode(registered.toList()));
     }
@@ -348,7 +349,7 @@ class GgufModelService {
     final model = _catalogModel(modelId);
     if (model == null) return null;
     final dir = await _modelDir();
-    final file = File('${dir.path}/$modelId.gguf');
+    final file = File(p.join(dir.path, '$modelId.gguf'));
     try {
       if (!await file.exists() || await file.length() <= 1000000) return null;
       if (!await _fileMatchesDigest(file, model.sha256Hex)) return null;
@@ -403,7 +404,7 @@ class GgufModelService {
 
   Future<Directory> _modelDir() async {
     final base = await getApplicationDocumentsDirectory();
-    final dir = Directory('${base.path}/gguf_models');
+    final dir = Directory(p.join(base.path, 'gguf_models'));
     await dir.create(recursive: true);
     return dir;
   }
@@ -570,20 +571,20 @@ class GgufModelService {
         throw StateError('Only pinned catalog models may be downloaded.');
       }
       final dir = await _modelDir();
-      final file = File('${dir.path}/${model.id}.gguf');
+      final file = File(p.join(dir.path, '${model.id}.gguf'));
       if (await file.exists()) {
         if (await _fileMatchesDigest(file, model.sha256Hex)) return true;
         // Existing files may predate catalog checksums, be interrupted, or
         // have suffered disk corruption. Never trust existence as readiness.
         await file.delete();
-        final prefs = await SharedPreferences.getInstance();
+        final prefs = SharedPreferencesAsync();
         final registered = await getDownloadedModels();
         registered.remove(model.id);
         await prefs.setString(
             _keyDownloadedModels, jsonEncode(registered.toList()));
       }
 
-      final tmpFile = File('${dir.path}/${model.id}.gguf.tmp');
+      final tmpFile = File(p.join(dir.path, '${model.id}.gguf.tmp'));
       if (tmpFile.existsSync()) await tmpFile.delete(); // clean stale temp
 
       final budgetError = await _ensureBudget(model, file.path);
@@ -702,7 +703,7 @@ class GgufModelService {
   /// copy into `.Sovereign_GGUFs`, so both destinations agree on what
   /// is available.
   Future<void> markModelDownloaded(String modelId) async {
-    final prefs = await SharedPreferences.getInstance();
+    final prefs = SharedPreferencesAsync();
     final downloadedSet = await getDownloadedModels();
     downloadedSet.add(modelId);
     await prefs.setString(
@@ -730,11 +731,11 @@ class GgufModelService {
   Future<void> deleteModel(String modelId) async {
     if (_catalogModel(modelId) == null) return;
     final dir = await _modelDir();
-    final file = File('${dir.path}/$modelId.gguf');
+    final file = File(p.join(dir.path, '$modelId.gguf'));
     if (file.existsSync()) await file.delete();
     final downloaded = await getDownloadedModels();
     downloaded.remove(modelId);
-    final prefs = await SharedPreferences.getInstance();
+    final prefs = SharedPreferencesAsync();
     await prefs.setString(
         _keyDownloadedModels, jsonEncode(downloaded.toList()));
   }
@@ -742,7 +743,7 @@ class GgufModelService {
   Future<int> getModelSizeOnDisk(String modelId) async {
     if (_catalogModel(modelId) == null) return 0;
     final dir = await _modelDir();
-    final file = File('${dir.path}/$modelId.gguf');
+    final file = File(p.join(dir.path, '$modelId.gguf'));
     return file.existsSync() ? file.length() : 0;
   }
 
@@ -753,7 +754,7 @@ class GgufModelService {
   Future<DateTime?> getModelFileModified(String modelId) async {
     if (_catalogModel(modelId) == null) return null;
     final dir = await _modelDir();
-    final file = File('${dir.path}/$modelId.gguf');
+    final file = File(p.join(dir.path, '$modelId.gguf'));
     try {
       if (!await file.exists()) return null;
       return await file.lastModified();

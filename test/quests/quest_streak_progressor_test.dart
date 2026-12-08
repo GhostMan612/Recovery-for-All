@@ -15,6 +15,7 @@ import 'package:recovery_for_all/features/quests/data/quest_catalog.dart';
 import 'package:recovery_for_all/features/quests/domain/quest_streak.dart';
 import 'package:recovery_for_all/services/recovery_pet_service.dart';
 import 'package:shared_preferences/shared_preferences.dart';
+import '../prefs_test_helper.dart';
 
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
@@ -23,7 +24,12 @@ void main() {
   late QuestProgressor progressor;
 
   setUp(() async {
-    SharedPreferences.setMockInitialValues({});
+    // Both stores: the progressor reads/writes via SharedPreferencesAsync
+    // (P26) and the async platform instance is process-global, so a
+    // legacy-only reset would let an earlier test's streak (e.g. the
+    // relapse in the excuse/relapse test) leak into the next test's
+    // `_loadStreak` prefs fallback and cap its run at 0.
+    setMockPrefsValues({});
     db = RecoveryDatabase.forTesting(NativeDatabase.memory());
     RecoveryPetService.bindDatabase(db);
     await RecoveryPetService.ensureHatched();
@@ -128,7 +134,12 @@ void main() {
       final seeded = const QuestStreak()
           .recordActiveDay(DateTime.now().subtract(const Duration(days: 1)))
           .recordActiveDay(DateTime.now());
-      final prefs = await SharedPreferences.getInstance();
+      // Seeded through the async store: `_loadStreak` reads via
+      // SharedPreferencesAsync (P26), and the two APIs do NOT share an
+      // in-memory store in tests (see prefs_test_helper.dart). On device
+      // they share platform storage, so a pre-existing legacy write is
+      // still visible to the async read there.
+      final prefs = SharedPreferencesAsync();
       await prefs.setString(
         'recovery_quest_streak_v1',
         jsonEncode(seeded.toJson()),

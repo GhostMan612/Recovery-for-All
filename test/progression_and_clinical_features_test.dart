@@ -26,6 +26,7 @@ import 'package:recovery_for_all/services/encrypted_worksheet_service.dart';
 import 'package:recovery_for_all/services/recovery_coach_service.dart';
 import 'package:recovery_for_all/services/recovery_pet_service.dart';
 import 'package:recovery_for_all/services/safety_guardrail_service.dart';
+import 'prefs_test_helper.dart';
 
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
@@ -33,7 +34,7 @@ void main() {
   late RecoveryDatabase db;
 
   setUp(() async {
-    SharedPreferences.setMockInitialValues({});
+    setMockPrefsValues({});
     db = RecoveryDatabase.forTesting(NativeDatabase.memory());
     RecoveryPetService.bindDatabase(db);
   });
@@ -186,7 +187,7 @@ void main() {
   group('Encrypted Worksheets migration & SUD safety guardrails', () {
     test('migrates plaintext tool & step prefs to SQLCipher EncryptedWorksheets',
         () async {
-      SharedPreferences.setMockInitialValues({
+      setMockPrefsValues({
         'tool_worksheets_v1': jsonEncode({
           'cba': {'0': 'Short-term calm', '1': 'Long-term clarity'},
         }),
@@ -206,9 +207,9 @@ void main() {
       );
       expect(steps.completedSteps, containsAll([1, 2]));
 
-      final prefs = await SharedPreferences.getInstance();
-      expect(prefs.getString('tool_worksheets_v1'), isNull);
-      expect(prefs.getString('steps_completed_v1'), isNull);
+      final prefs = SharedPreferencesAsync();
+      expect(await prefs.getString('tool_worksheets_v1'), isNull);
+      expect(await prefs.getString('steps_completed_v1'), isNull);
 
       final dbRow = await db.getEncryptedWorksheet(
         EncryptedWorksheetService.toolsRecordId,

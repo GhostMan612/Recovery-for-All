@@ -40,8 +40,8 @@ class RecoveryCodexService {
 
   static Future<Set<String>> getScannedIds() async {
     try {
-      final prefs = await SharedPreferences.getInstance();
-      return (prefs.getStringList(scannedIdsKey) ?? const <String>[]).toSet();
+      final prefs = SharedPreferencesAsync();
+      return (await prefs.getStringList(scannedIdsKey) ?? const <String>[]).toSet();
     } catch (_) {
       return <String>{};
     }
@@ -50,9 +50,9 @@ class RecoveryCodexService {
   static Future<bool> markScanned(String entryId) async {
     if (entryId.trim().isEmpty) return false;
     try {
-      final prefs = await SharedPreferences.getInstance();
+      final prefs = SharedPreferencesAsync();
       final current =
-          (prefs.getStringList(scannedIdsKey) ?? const <String>[]).toSet();
+          (await prefs.getStringList(scannedIdsKey) ?? const <String>[]).toSet();
       final added = current.add(entryId);
       if (added) {
         await prefs.setStringList(scannedIdsKey, current.toList()..sort());

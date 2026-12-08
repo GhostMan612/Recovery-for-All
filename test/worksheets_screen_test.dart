@@ -16,7 +16,7 @@ import 'package:recovery_for_all/database/recovery_database.dart';
 import 'package:recovery_for_all/screens/worksheets_screen.dart';
 import 'package:recovery_for_all/services/encrypted_worksheet_service.dart';
 import 'package:recovery_for_all/services/journal_crypto_service.dart';
-import 'package:shared_preferences/shared_preferences.dart';
+import 'prefs_test_helper.dart';
 
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
@@ -25,7 +25,7 @@ void main() {
   late Uint8List masterKey;
 
   setUp(() async {
-    SharedPreferences.setMockInitialValues({});
+    setMockPrefsValues({});
     FlutterSecureStoragePlatform.instance = TestFlutterSecureStoragePlatform({});
     JournalCryptoService.lockSession();
     masterKey = Uint8List.fromList(List<int>.generate(32, (i) => i + 10));

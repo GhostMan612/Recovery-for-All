@@ -19,6 +19,7 @@ import '../core/dashboard_providers.dart' show meetingRadiusProvider;
 import '../core/privacy/privacy_capability.dart';
 import '../database/recovery_database.dart';
 import '../services/meeting_finder_service.dart';
+import '../services/location_service.dart';
 import '../services/map_tile_cache.dart';
 import '../services/weather_service.dart';
 import '../services/journal_crypto_service.dart';
@@ -54,6 +55,10 @@ class MeetingMapScreen extends ConsumerStatefulWidget {
   final MeetingJourneyPlanner? journeyPlanner;
   final (double, double)? initialUserPosition;
 
+  /// Injectable location seam (P28, x-m20). Defaults to the real
+  /// geolocator; tests inject a fake to drive denied/granted flows.
+  final LocationService locationService;
+
   const MeetingMapScreen({
     super.key,
     required this.initialMeetings,
@@ -61,6 +66,7 @@ class MeetingMapScreen extends ConsumerStatefulWidget {
     this.streetRouteProvider,
     this.journeyPlanner,
     this.initialUserPosition,
+    this.locationService = const GeolocatorLocationService(),
   });
 
   @override
@@ -221,7 +227,7 @@ class _MeetingMapScreenState extends ConsumerState<MeetingMapScreen> {
     try {
       // Location SERVICES off (GPS toggle) is not a permission problem —
       // surface it distinctly instead of a generic failure.
-      final serviceOn = await Geolocator.isLocationServiceEnabled();
+      final serviceOn = await widget.locationService.isLocationServiceEnabled();
       if (!serviceOn) {
         if (mounted) {
           setState(() =>
@@ -230,13 +236,13 @@ class _MeetingMapScreenState extends ConsumerState<MeetingMapScreen> {
         return null;
       }
 
-      var permission = await Geolocator.checkPermission();
+      var permission = await widget.locationService.checkPermission();
       if (permission == LocationPermission.denied) {
-        permission = await Geolocator.requestPermission();
+        permission = await widget.locationService.requestPermission();
       }
       if (permission == LocationPermission.deniedForever) {
         // Only the OS app-settings page can undo this one.
-        await Geolocator.openAppSettings();
+        await widget.locationService.openAppSettings();
       }
       if (permission == LocationPermission.denied ||
           permission == LocationPermission.deniedForever) {
@@ -249,7 +255,7 @@ class _MeetingMapScreenState extends ConsumerState<MeetingMapScreen> {
       // Fast path: last-known position (instant if GPS was used recently).
       // Skipped on explicit recenter — the user asked for a FRESH fix.
       if (!forceFresh) {
-        final last = await Geolocator.getLastKnownPosition();
+        final last = await widget.locationService.getLastKnownPosition();
         if (last != null &&
             DateTime.now().millisecondsSinceEpoch -
                     last.timestamp.millisecondsSinceEpoch <
@@ -264,7 +270,7 @@ class _MeetingMapScreenState extends ConsumerState<MeetingMapScreen> {
       }
 
       // Cold GPS fix — generous timeout for first lock.
-      final pos = await Geolocator.getCurrentPosition(
+      final pos = await widget.locationService.getCurrentPosition(
         locationSettings:
             const LocationSettings(accuracy: LocationAccuracy.medium),
       ).timeout(const Duration(seconds: 20));
@@ -278,7 +284,7 @@ class _MeetingMapScreenState extends ConsumerState<MeetingMapScreen> {
       // Fresh fix failed (cold GPS, timeout, etc). A STALE fix still
       // beats dropping the user in Minneapolis — cascade before giving up.
       try {
-        final last = await Geolocator.getLastKnownPosition();
+        final last = await widget.locationService.getLastKnownPosition();
         if (last != null) {
           final ageMin =
               DateTime.now().difference(last.timestamp).inMinutes;
@@ -1197,7 +1203,7 @@ final proceed = await showDialog<bool>(
     // Geo-verification: must be within 150m of meeting location + mock detection
     if (meeting.hasLocation) {
       try {
-        final pos = await Geolocator.getCurrentPosition(
+        final pos = await widget.locationService.getCurrentPosition(
           locationSettings:
               const LocationSettings(accuracy: LocationAccuracy.high),
         ).timeout(const Duration(seconds: 15));
@@ -1217,7 +1223,7 @@ final proceed = await showDialog<bool>(
         }
 
         const double maxDistanceMeters = 150.0;
-        final distanceM = Geolocator.distanceBetween(
+        final distanceM = widget.locationService.distanceBetween(
           pos.latitude,
           pos.longitude,
           meeting.latitude,

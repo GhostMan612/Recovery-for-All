@@ -41,7 +41,7 @@ import 'package:path_provider_platform_interface/path_provider_platform_interfac
 import 'package:recovery_for_all/services/gguf_inference_service.dart';
 import 'package:recovery_for_all/services/gguf_model_service.dart';
 import 'package:recovery_for_all/services/heavy_op_guard.dart';
-import 'package:shared_preferences/shared_preferences.dart';
+import 'prefs_test_helper.dart';
 
 class _FakePathProviderPlatform extends PathProviderPlatform {
   final String basePath;
@@ -70,7 +70,7 @@ void main() {
   late Directory tempDir;
 
   setUp(() async {
-    SharedPreferences.setMockInitialValues({
+    setMockPrefsValues({
       'gguf_enabled_v1': true,
       'gguf_selected_model_v1': 'gemma3_270m',
     });

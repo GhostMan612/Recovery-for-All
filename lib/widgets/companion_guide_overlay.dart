@@ -122,7 +122,13 @@ class CompanionGuideOverlayState extends State<CompanionGuideOverlay>
   }
 
   Future<void> _loadPrefs() async {
-    final prefs = await SharedPreferences.getInstance();
+    final prefs = SharedPreferencesAsync();
+    // Awaited BEFORE setState: the closure is synchronous, so the reads
+    // cannot live inside it (Async getters are Futures, unlike the old
+    // sync API). Same values, same timing.
+    final isCollapsed = await prefs.getBool('companion_guide_collapsed') ?? true;
+    final posX = await prefs.getDouble('companion_guide_pos_x') ?? 16.0;
+    final posY = await prefs.getDouble('companion_guide_pos_y') ?? 100.0;
     if (!mounted) return;
     setState(() {
       // Collapsed unless the user left it expanded: a fresh mount must
@@ -130,15 +136,13 @@ class CompanionGuideOverlayState extends State<CompanionGuideOverlay>
       // tutorial panel over the shell on open, which hid the tab bodies
       // from hit-testing (SkyCrown / Library) and painted a second
       // AvatarVisualLayer beside the bubble's.
-      _isExpanded = !(prefs.getBool('companion_guide_collapsed') ?? true);
-      final posX = prefs.getDouble('companion_guide_pos_x') ?? 16.0;
-      final posY = prefs.getDouble('companion_guide_pos_y') ?? 100.0;
+      _isExpanded = !isCollapsed;
       _overlayPositionN.value = Offset(posX, posY);
     });
   }
 
   Future<void> _savePrefs() async {
-    final prefs = await SharedPreferences.getInstance();
+    final prefs = SharedPreferencesAsync();
     await prefs.setBool('companion_guide_collapsed', !_isExpanded);
     await prefs.setDouble('companion_guide_pos_x', _overlayPositionN.value.dx);
     await prefs.setDouble('companion_guide_pos_y', _overlayPositionN.value.dy);
@@ -157,8 +161,8 @@ class CompanionGuideOverlayState extends State<CompanionGuideOverlay>
   }
 
   Future<List<String>> _getUserPathways() async {
-    final prefs = await SharedPreferences.getInstance();
-    final raw = prefs.getString('active_user_profile');
+    final prefs = SharedPreferencesAsync();
+    final raw = await prefs.getString('active_user_profile');
     if (raw == null) return [];
     try {
       final map = jsonDecode(raw) as Map<String, dynamic>;
