@@ -6,6 +6,7 @@
 
 import 'dart:async';
 import 'package:flutter/foundation.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:flutter_local_notifications/flutter_local_notifications.dart';
@@ -13,6 +14,53 @@ import 'package:flutter_local_notifications/flutter_local_notifications.dart';
 import '../core/resources/external_launch_helper.dart';
 
 class SosNotificationService {
+  /// One shared floor for a STORED SOS contact number (P-RT-6 / RT-C2).
+  ///
+  /// A stored sponsor / helpline number must carry at least
+  /// [minPhoneDigits] digits: anything shorter is not a dialable contact
+  /// (a 3-digit value such as `123` is a typo, not a number), and the SOS
+  /// tile would otherwise offer a dead dial. Empty is valid — both
+  /// writers treat the number as optional.
+  ///
+  /// This floor is deliberately NOT the dial-edge floor. The tel: launch
+  /// guard in `ExternalLaunchHelper.validationError` still accepts
+  /// >= 3 characters, because it guards any dial attempt — including
+  /// emergency short codes such as 911 — while this validator guards
+  /// what gets STORED as a contact. Do not "reconcile" the two by
+  /// lowering this one: a stored `911` would pass the dial guard and
+  /// still be a useless sponsor number.
+  static const int minPhoneDigits = 7;
+
+  /// The single error string both writers show for a too-short number.
+  static const String invalidPhoneMessage = 'Enter a valid phone number';
+
+  /// The digits of [value], ignoring formatting, spaces, and any stray
+  /// non-digit characters (a pasted `abc` contributes zero digits).
+  static String digitsOf(String value) =>
+      value.replaceAll(RegExp(r'\D'), '');
+
+  /// Returns null when [value] is empty (optional) or carries at least
+  /// [minPhoneDigits] digits, else [invalidPhoneMessage]. Shared by the
+  /// Settings SOS save and the onboarding sponsor-phone step so the two
+  /// writers can never disagree again.
+  static String? validatePhoneNumber(String? value) {
+    if (value == null || value.trim().isEmpty) return null;
+    if (digitsOf(value).length < minPhoneDigits) {
+      return invalidPhoneMessage;
+    }
+    return null;
+  }
+
+  /// Convenience for non-form callers.
+  static bool isValidPhoneNumber(String? value) =>
+      validatePhoneNumber(value) == null;
+
+  /// The input filter shared by both writers: only dialable characters
+  /// can be typed or pasted. Alphabetic input never reaches the
+  /// validator from the UI; the validator still rejects it (zero digits)
+  /// for any programmatic caller.
+  static final FilteringTextInputFormatter phoneInputFormatter =
+      FilteringTextInputFormatter.allow(RegExp(r'[0-9+() -]'));
   static final FlutterLocalNotificationsPlugin _notificationsPlugin = FlutterLocalNotificationsPlugin();
 
   /// SOS contacts, kept in flutter_secure_storage (P20, CF-1). These three

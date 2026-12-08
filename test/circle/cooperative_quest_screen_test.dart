@@ -15,6 +15,29 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:recovery_for_all/features/circle/application/cooperative_quest_coordinator.dart';
 import 'package:recovery_for_all/screens/wellbriety_circles_screen.dart';
 import '../prefs_test_helper.dart';
+import 'package:shared_preferences/shared_preferences.dart';
+import 'package:shared_preferences_platform_interface/in_memory_shared_preferences_async.dart';
+import 'package:shared_preferences_platform_interface/shared_preferences_async_platform_interface.dart';
+
+/// P-RT-5: a prefs store whose writes always fail. Reads still work, so
+/// the screen loads normally and only the durable write fails.
+///
+/// Migrated to the async platform interface on the prefs-seams rebase
+/// (#156): the coordinator persists through `SharedPreferencesAsync`, so
+/// the failing store must fail that API's `setString`, not the legacy
+/// `setValue`. See cooperative_quest_test.dart for the same store.
+final class _FailingPrefsStore extends InMemorySharedPreferencesAsync {
+  _FailingPrefsStore.empty() : super.empty();
+
+  @override
+  Future<bool> setString(
+    String key,
+    String value,
+    SharedPreferencesOptions options,
+  ) async {
+    throw StateError('simulated prefs write failure');
+  }
+}
 
 void main() {
   group('WellbrietyCirclesScreen Circle Quests', () {
@@ -99,6 +122,41 @@ void main() {
       final prepareWeek = restarted.activeQuests
           .firstWhere((q) => q.questId == 'cq_prepare_week');
       expect(prepareWeek.currentContributions, 0);
+    });
+
+    testWidgets('join reverts and shows an error when saving fails',
+        (tester) async {
+      // Fail only the write: reads still work, so the screen loads and
+      // the tap goes through, then the rollback undoes it.
+      SharedPreferencesAsyncPlatform.instance =
+          _FailingPrefsStore.empty();
+      addTearDown(() => SharedPreferencesAsyncPlatform.instance =
+          InMemorySharedPreferencesAsync.empty());
+
+      await pumpScreen(tester);
+      expect(find.text('Join Quest'), findsNWidgets(2));
+
+      await tester.tap(find.text('Join Quest').first);
+      await tester.pumpAndSettle();
+
+      // The card reverted: Join is back, Leave/Contribute are gone, and
+      // the coordinator no longer counts the user as a member.
+      expect(find.text('Join Quest'), findsNWidgets(2));
+      expect(find.text('Contribute'), findsNothing);
+      expect(find.text('Leave'), findsNothing);
+      expect(
+        coordinator.isMember('cq_ground_together', 'test-actor'),
+        isFalse,
+      );
+      expect(coordinator.persistFailures.value, 1);
+      // ...and the failure surfaced instead of failing silently.
+      expect(
+        find.text(
+          "Couldn't save your Circle Quest change — it was undone. "
+          'Please try again.',
+        ),
+        findsOneWidget,
+      );
     });
   });
 }
