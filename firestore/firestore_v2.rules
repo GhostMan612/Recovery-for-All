@@ -147,7 +147,46 @@ service cloud.firestore {
 
       allow read: if request.auth != null && ownerUid == request.auth.uid;
 
-      allow update, delete: if request.auth != null && ownerUid == request.auth.uid;
+      // Update: CLOSED. No live code path updates the parent document —
+      // shareBundleViaCloud writes only the nested /bundles/{docId} docs,
+      // and the parent docs on record are legacy/stranded (see
+      // SponsorLinkService.orphanedRelayDocIds). An owner update with no
+      // diff guard could flip status 'pending' -> 'signed' (self-promote)
+      // or rewrite bundle / sponsorCode / ownerUid, so the allowed field
+      // set is empty until a writer exists that needs one.
+      allow update: if false;
+
+      // Delete: owner-only retraction of their own (legacy) document.
+      // A delete carries no fields, so no diff guard applies.
+      allow delete: if request.auth != null && ownerUid == request.auth.uid;
+    }
+
+    // Nested relay bundles — the path the client actually writes
+    // (SponsorLinkService._ownerBundles: sponsor_bundles/{uid}/bundles/{docId}).
+    // Path-bound to the caller's uid (Invariant 11): the ownerUid field is
+    // caller-chosen and is NOT trusted on its own. Create payload mirrors
+    // shareBundleViaCloud exactly; bundles are immutable once written —
+    // no update — and only the owner may retract (delete) their own.
+    match /sponsor_bundles/{uid}/bundles/{docId} {
+      allow create: if request.auth != null
+                    && uid == request.auth.uid
+                    && request.resource.data.ownerUid == request.auth.uid
+                    && request.resource.data.keys().hasAll(['ownerUid', 'sponsorCode', 'sponseeAlias', 'step', 'title', 'bundle', 'status', 'confirmation', 'createdAt'])
+                    && request.resource.data.keys().hasOnly(['ownerUid', 'sponsorCode', 'sponseeAlias', 'step', 'title', 'bundle', 'status', 'confirmation', 'createdAt'])
+                    && request.resource.data.sponsorCode is string
+                    && request.resource.data.sponseeAlias is string
+                    && request.resource.data.step is int
+                    && request.resource.data.title is string
+                    && request.resource.data.bundle is string
+                    && request.resource.data.status == 'pending'
+                    && request.resource.data.confirmation == null
+                    && request.resource.data.createdAt is int;
+
+      allow read: if request.auth != null && uid == request.auth.uid;
+
+      allow update: if false;
+
+      allow delete: if request.auth != null && uid == request.auth.uid;
     }
 
     match /sponsorBundles/{sponsorUid}/inbox/{docId} {

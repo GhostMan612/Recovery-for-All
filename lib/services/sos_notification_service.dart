@@ -244,7 +244,15 @@ class SosNotificationService {
     String? customHelpPhone,
     String safetyPlan = '',
   }) async {
-    const androidDetails = AndroidNotificationDetails(
+    // Lock-screen visibility follows the stored flag, read here with the
+    // same key and default (public) as getStoredSettings — the flag's read
+    // path and default are unchanged. Public shows the SOS content on the
+    // lock screen; secret reveals no part of it on a secure lock screen
+    // (NotificationVisibility, flutter_local_notifications 22.3.0).
+    final prefs = SharedPreferencesAsync();
+    final lockScreenPublic =
+        await prefs.getBool(prefLockScreenPublic) ?? true;
+    final androidDetails = AndroidNotificationDetails(
       'sos_persistent',
       'SOS Persistent Help',
       channelDescription: 'Always-on SOS lifeline',
@@ -252,8 +260,11 @@ class SosNotificationService {
       priority: Priority.high,
       ongoing: true,
       autoCancel: false,
+      visibility: lockScreenPublic
+          ? NotificationVisibility.public
+          : NotificationVisibility.secret,
     );
-    const details = NotificationDetails(android: androidDetails);
+    final details = NotificationDetails(android: androidDetails);
     
     await _notificationsPlugin.show(
       id: 988001,
