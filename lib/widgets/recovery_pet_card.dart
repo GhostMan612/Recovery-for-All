@@ -152,10 +152,6 @@ class RecoveryPetCard extends StatelessWidget {
                   Expanded(
                     child: ElevatedButton(
                       onPressed: onWalk,
-                      style: ElevatedButton.styleFrom(
-                        backgroundColor: Theme.of(context).colorScheme.primary,
-                        foregroundColor: Theme.of(context).colorScheme.onPrimary,
-                      ),
                       child: const Text('Walk'),
                     ),
                   ),

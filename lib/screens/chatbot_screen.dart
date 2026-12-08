@@ -31,6 +31,7 @@ import '../services/ollama_service.dart';
 import '../services/recovery_pet_service.dart';
 import '../services/safety_guardrail_service.dart';
 import '../services/journal_crypto_service.dart';
+import '../widgets/app_primitives.dart';
 import '../widgets/coach_prompt_card.dart';
 import '../widgets/sos_hub_sheet.dart';
 
@@ -671,13 +672,11 @@ $text
             SafeArea(
               child: Padding(
                 padding: const EdgeInsets.fromLTRB(12, 0, 12, 12),
-                child: Container(
+                // U7: the interception card is the AppCard pattern — same
+                // surface, radius, padding and primary-tint border.
+                child: AppCard(
                   padding: const EdgeInsets.all(14),
-                  decoration: BoxDecoration(
-                    color: Theme.of(context).colorScheme.surfaceContainer,
-                    borderRadius: BorderRadius.circular(16),
-                    border: Border.all(color: Theme.of(context).colorScheme.primary.withValues(alpha: 0.35)),
-                  ),
+                  borderColor: Theme.of(context).colorScheme.primary.withValues(alpha: 0.35),
                   child: Column(
                     mainAxisSize: MainAxisSize.min,
                     crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -754,7 +753,6 @@ $text
                     Expanded(
                       child: TextField(
                         controller: _messageController,
-                        style: TextStyle(color: Theme.of(context).colorScheme.onSurface),
                         onSubmitted: (_) => _isLoading ? null : _sendMessage(),
                         decoration: InputDecoration(
                           hintText: 'Type a message...',

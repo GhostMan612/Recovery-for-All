@@ -430,10 +430,6 @@ class _PetHomeScreenState extends ConsumerState<PetHomeScreen> {
                   width: double.infinity,
                   height: 46,
                   child: ElevatedButton.icon(
-                    style: ElevatedButton.styleFrom(
-                      backgroundColor: Theme.of(context).colorScheme.primary,
-                      foregroundColor: Theme.of(context).colorScheme.onPrimary,
-                    ),
                     onPressed: _openDresser,
                     icon: const Icon(Icons.checkroom_outlined),
                     label: const Text('Open Dresser',

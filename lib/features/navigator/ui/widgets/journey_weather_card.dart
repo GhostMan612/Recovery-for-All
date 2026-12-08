@@ -6,6 +6,8 @@
 
 import 'package:flutter/material.dart';
 
+import '../../../../widgets/app_primitives.dart';
+
 @immutable
 class JourneyWeatherData {
   final double? temperatureFahrenheit;
@@ -36,27 +38,11 @@ class JourneyWeatherCard extends StatelessWidget {
     final colorScheme = theme.colorScheme;
 
     if (weather == null) {
-      return Card(
-        color: colorScheme.surfaceContainerHighest,
-        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
-        child: Padding(
-          padding: const EdgeInsets.all(12),
-          child: Row(
-            children: [
-              Icon(Icons.cloud_off, color: colorScheme.onSurfaceVariant, size: 24),
-              const SizedBox(width: 12),
-              Expanded(
-                child: Text(
-                  'Weather forecast unavailable offline',
-                  style: theme.textTheme.bodyMedium?.copyWith(
-                    color: colorScheme.onSurfaceVariant,
-                    fontSize: 13,
-                  ),
-                ),
-              ),
-            ],
-          ),
-        ),
+      // U7: the hand-rolled offline row is the AppOfflineState pattern.
+      // Measured deltas: surfaceContainerHigh (was Highest), icon 18
+      // (was 24), horizontal padding 16 (was 12), text 12 (was 13).
+      return const AppOfflineState(
+        message: 'Weather forecast unavailable offline',
       );
     }
 

@@ -578,7 +578,6 @@ Future<void> _handleWalk() async {
           showDragHandle: true,
           context: context,
           useSafeArea: true,
-          backgroundColor: Theme.of(context).colorScheme.surfaceContainer,
           isScrollControlled: true,
           shape: const RoundedRectangleBorder(
             borderRadius: BorderRadius.vertical(top: Radius.circular(24)),
@@ -613,7 +612,6 @@ Future<void> _handleWalk() async {
       if (tool == 'Encrypted Journal' || tool == 'Meeting Finder' || tool == 'Wellness Check-In') continue;
       cards.add(ToolCard(
         label: tool,
-        subtitle: '',
         icon: IconRegistry.toolIcon(tool),
         onTap: () => _push(screenFor(tool)),
       ));

@@ -655,6 +655,7 @@ class AppActionTile extends StatelessWidget {
   final String? subtitle;
   final VoidCallback? onTap;
   final Color? iconColor;
+  final Color? borderColor;
   final Widget? trailing;
   final bool enabled;
 
@@ -665,6 +666,7 @@ class AppActionTile extends StatelessWidget {
     this.subtitle,
     this.onTap,
     this.iconColor,
+    this.borderColor,
     this.trailing,
     this.enabled = true,
   });
@@ -678,6 +680,7 @@ class AppActionTile extends StatelessWidget {
 
     return AppCard(
       onTap: active ? onTap : null,
+      borderColor: borderColor,
       padding: const EdgeInsets.symmetric(
         horizontal: AppSpacing.lg,
         vertical: AppSpacing.md,

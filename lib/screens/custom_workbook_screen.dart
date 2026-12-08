@@ -15,6 +15,7 @@ import 'package:shared_preferences/shared_preferences.dart';
 
 import '../core/resources/resource_router.dart';
 import '../services/workbook_import_validation.dart';
+import '../widgets/app_primitives.dart';
 import 'resource_viewer/resource_pdf_screen.dart';
 
 
@@ -222,9 +223,7 @@ class _CustomWorkbookScreenState extends State<CustomWorkbookScreen> {
     return Scaffold(
       backgroundColor: Theme.of(context).colorScheme.surface,
       appBar: AppBar(
-        backgroundColor: Theme.of(context).colorScheme.surfaceContainer,
-        iconTheme: IconThemeData(color: Theme.of(context).colorScheme.onSurface),
-        title: Text('My Workbooks', style: TextStyle(color: Theme.of(context).colorScheme.onSurface)),
+        title: const Text('My Workbooks'),
         actions: [
           IconButton(tooltip: 'Import PDF', icon: Icon(Icons.file_upload_outlined, color: Theme.of(context).colorScheme.onSurface.withValues(alpha: 0.7)), onPressed: _import),
         ],
@@ -234,9 +233,13 @@ class _CustomWorkbookScreenState extends State<CustomWorkbookScreen> {
           : ListView(
               padding: const EdgeInsets.all(16),
               children: [
-                Container(
+                // U7: the tinted info banner is the AppCard pattern with
+                // the primary tint carried as color + borderColor.
+                AppCard(
+                  color: Theme.of(context).colorScheme.primary.withValues(alpha: 0.08),
+                  borderColor: Theme.of(context).colorScheme.primary.withValues(alpha: 0.25),
+                  radius: 14,
                   padding: const EdgeInsets.all(14),
-                  decoration: BoxDecoration(color: Theme.of(context).colorScheme.surfaceContainer.withValues(alpha: 0.7), borderRadius: BorderRadius.circular(14), border: Border.all(color: Theme.of(context).colorScheme.outlineVariant)),
                   child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
                     Row(children: [Icon(Icons.privacy_tip_outlined, color: Theme.of(context).colorScheme.primary, size: 18), SizedBox(width: 8), Text('On-device only', style: TextStyle(color: Theme.of(context).colorScheme.onSurface, fontWeight: FontWeight.w600))]),
                     SizedBox(height: 8),
@@ -244,19 +247,23 @@ class _CustomWorkbookScreenState extends State<CustomWorkbookScreen> {
                   ]),
                 ),
                 const SizedBox(height: 16),
-                SizedBox(width: double.infinity, height: 46, child: ElevatedButton.icon(style: ElevatedButton.styleFrom(backgroundColor: Theme.of(context).colorScheme.primary, foregroundColor: Theme.of(context).colorScheme.onPrimary), onPressed: _import, icon: const Icon(Icons.file_open_outlined), label: const Text('Import Workbook (PDF)', style: TextStyle(fontWeight: FontWeight.bold)))),
+                SizedBox(width: double.infinity, height: 46, child: ElevatedButton.icon(onPressed: _import, icon: const Icon(Icons.file_open_outlined), label: const Text('Import Workbook (PDF)', style: TextStyle(fontWeight: FontWeight.bold)))),
                 const SizedBox(height: 20),
                 if (_workbooks.isEmpty)
-                  Container(
-                    width: double.infinity, padding: const EdgeInsets.all(16),
-                    decoration: BoxDecoration(color: Theme.of(context).colorScheme.surfaceContainer.withValues(alpha: 0.7), borderRadius: BorderRadius.circular(12)),
+                  // U7: borderless empty note. AppCard adds its hairline
+                  // border; the surface, radius and padding are unchanged.
+                  AppCard(
+                    color: Theme.of(context).colorScheme.surfaceContainer.withValues(alpha: 0.7),
+                    radius: 12,
                     child: Text('No workbooks yet — tap Import to pick a PDF from your device. Your counselor’s custom packet (like the 12-page guide) will appear here.', style: TextStyle(color: Theme.of(context).colorScheme.onSurfaceVariant, fontSize: 13)),
                   )
                 else
                   for (final entry in _workbooks)
-                    Container(
-                      margin: const EdgeInsets.only(bottom: 10), padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
-                      decoration: BoxDecoration(color: Theme.of(context).colorScheme.surfaceContainer.withValues(alpha: 0.7), borderRadius: BorderRadius.circular(12), border: Border.all(color: Theme.of(context).colorScheme.outlineVariant)),
+                    AppCard(
+                      color: Theme.of(context).colorScheme.surfaceContainer.withValues(alpha: 0.7),
+                      radius: 12,
+                      margin: const EdgeInsets.only(bottom: 10),
+                      padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
                       child: Row(children: [
                         Icon(Icons.picture_as_pdf_outlined, color: Theme.of(context).colorScheme.primary),
                         const SizedBox(width: 12),

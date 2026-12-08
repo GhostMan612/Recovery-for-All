@@ -348,10 +348,6 @@ class _CravingUrgeScreenState extends State<CravingUrgeScreen>
                   width: double.infinity,
                   child: ElevatedButton.icon(
                     onPressed: _toggleTimer,
-                    style: ElevatedButton.styleFrom(
-                      backgroundColor: scheme.primary,
-                      foregroundColor: scheme.onPrimary,
-                    ),
                     icon: Icon(_running ? Icons.pause : Icons.waves),
                     label: Text(
                       _running

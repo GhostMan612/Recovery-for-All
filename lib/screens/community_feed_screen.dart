@@ -130,10 +130,6 @@ class _CommunityFeedScreenState extends ConsumerState<CommunityFeedScreen> {
           ),
           ElevatedButton(
             key: const Key('allow_reconnect_button'),
-            style: ElevatedButton.styleFrom(
-              backgroundColor: Theme.of(context).colorScheme.primary,
-              foregroundColor: Theme.of(context).colorScheme.onPrimary,
-            ),
             onPressed: () => Navigator.of(dialogCtx).pop(true),
             child: const Text('Authorize for Session'),
           ),
@@ -210,10 +206,6 @@ class _CommunityFeedScreenState extends ConsumerState<CommunityFeedScreen> {
           ),
           ElevatedButton(
             key: const Key('allow_circle_share_button'),
-            style: ElevatedButton.styleFrom(
-              backgroundColor: Theme.of(context).colorScheme.primary,
-              foregroundColor: Theme.of(context).colorScheme.onPrimary,
-            ),
             onPressed: () => Navigator.of(dialogCtx).pop(true),
             child: const Text('Authorize for Session'),
           ),
@@ -475,10 +467,6 @@ class _CommunityFeedScreenState extends ConsumerState<CommunityFeedScreen> {
                 width: double.infinity,
                 height: 46,
                 child: ElevatedButton(
-                  style: ElevatedButton.styleFrom(
-                    backgroundColor: Theme.of(context).colorScheme.primary,
-                    foregroundColor: Theme.of(context).colorScheme.onPrimary,
-                  ),
                   onPressed: controller.text.trim().isEmpty
                       ? null
                       : () async {

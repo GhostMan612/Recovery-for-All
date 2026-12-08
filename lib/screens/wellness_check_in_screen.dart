@@ -274,10 +274,6 @@ class _WellnessCheckInScreenState extends State<WellnessCheckInScreen> {
             width: double.infinity,
             height: 48,
             child: ElevatedButton(
-              style: ElevatedButton.styleFrom(
-                backgroundColor: Theme.of(context).colorScheme.primary,
-                foregroundColor: Theme.of(context).colorScheme.onPrimary,
-              ),
               onPressed: _saving ? null : _save,
               child: _saving
                   ? SizedBox(
