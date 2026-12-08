@@ -19,6 +19,7 @@ import 'dart:convert';
 import 'package:drift/native.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
+import 'package:flutter_local_notifications/flutter_local_notifications.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 import 'package:flutter_secure_storage/test/test_flutter_secure_storage_platform.dart';
@@ -41,7 +42,6 @@ import 'package:recovery_for_all/screens/gratitude_entry_screen.dart';
 import 'package:recovery_for_all/screens/tactical_playbook_screen.dart';
 import 'package:recovery_for_all/services/recovery_pet_service.dart';
 import 'package:recovery_for_all/services/sos_notification_service.dart';
-import 'package:recovery_for_all/widgets/dashboard_cards.dart';
 import 'package:recovery_for_all/widgets/sos_hub_sheet.dart';
 
 import 'bounded_pump.dart';
@@ -50,26 +50,21 @@ import 'prefs_test_helper.dart';
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
 
-  // The 988 tile calls startPersistentSos() (unawaited) before dialing;
-  // without a platform mock the show() call throws MissingPluginException
-  // on an unawaited future and fails the test. The mock makes it a no-op.
-  const notificationsChannel =
-      MethodChannel('dexterous.com/flutter/local_notifications');
-
+  // The 988 tile calls startPersistentSos() (unawaited) before dialing.
+  // That reaches FlutterLocalNotificationsPlugin.show(), which first
+  // resolves FlutterLocalNotificationsPlatform.instance — a late static
+  // that nothing registers under flutter_test, so the call threw
+  // LateInitializationError before any method channel was involved (the
+  // old MethodChannel mock could never help: the platform lookup fails
+  // first). Registering any platform instance makes
+  // resolvePlatformSpecificImplementation return null on this host, so
+  // show() becomes a no-op. See _NoopNotificationsPlatform.
   setUp(() {
     setMockPrefsValues({});
     FlutterSecureStoragePlatform.instance =
         TestFlutterSecureStoragePlatform({});
-    TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger
-        .setMockMethodCallHandler(
-      notificationsChannel,
-      (MethodCall call) async => null,
-    );
-  });
-
-  tearDown(() {
-    TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger
-        .setMockMethodCallHandler(notificationsChannel, null);
+    FlutterLocalNotificationsPlatform.instance =
+        _NoopNotificationsPlatform();
   });
 
   group('SyncOutboxCoordinator dispose on app teardown (T2)', () {
@@ -231,7 +226,7 @@ void main() {
     VoidCallback? sheetCallback(WidgetTester tester) =>
         tester.widget<SosHubSheet>(find.byType(SosHubSheet)).onActivateCareAlert;
 
-    testWidgets('dashboard SosTile passes the care-alert callback',
+    testWidgets('dashboard SOS button passes the care-alert callback',
         (tester) async {
       tester.view.devicePixelRatio = 1.0;
       tester.view.physicalSize = const Size(400, 800);
@@ -274,8 +269,13 @@ void main() {
         for (var i = 0; i < 6; i++) {
           await tester.pump(const Duration(milliseconds: 100));
         }
-        await tester.ensureVisible(find.byType(SosTile));
-        await tester.tap(find.byType(SosTile));
+        // The dashboard has no SosTile in its tree (SosTile is a row
+        // inside the SOS sheet itself, not a dashboard tile): its SOS
+        // entry point is the extended FAB, which calls the same
+        // _showSosSheet as the 'Crisis Lines' ToolCard.
+        const sosTooltip = 'SOS Help \u2014 call 988 or your support circle';
+        await tester.ensureVisible(find.byTooltip(sosTooltip));
+        await tester.tap(find.byTooltip(sosTooltip));
         await waitForSheet(tester);
         expect(sheetCallback(tester), isNotNull);
         expect(tester.takeException(), isNull);
@@ -315,9 +315,18 @@ void main() {
           () => find.text('Tactical Event Playbook').evaluate().isNotEmpty,
         );
         await tester.tap(find.byTooltip('Live GO-Code View'));
-        await pumpUntil(
-          tester,
-          () => find.text('Trigger SOS / Call Support').evaluate().isNotEmpty,
+        // Let the AnimatedSwitcher cross-fade finish first: during the
+        // transition both the planner and live ListViews are mounted,
+        // so scrollUntilVisible (which takes the first Scrollable)
+        // throws 'Too many elements'.
+        await pumpFrames(tester, frames: 8);
+        // The GO-CHARLIE card sits below the fold of the live view's
+        // ListView, and a lazy sliver never builds it until it is
+        // scrolled into view — a bare pumpUntil times out even though
+        // the card is one scroll away.
+        await tester.scrollUntilVisible(
+          find.text('Trigger SOS / Call Support'),
+          200,
         );
         await tester.ensureVisible(find.text('Trigger SOS / Call Support'));
         await tester.tap(find.text('Trigger SOS / Call Support'));
@@ -350,6 +359,11 @@ void main() {
           tester,
           () => find.text('Open SOS & my contacts').evaluate().isNotEmpty,
         );
+        // The crisis door is still sliding up when its button first
+        // enters the tree — tapping on the next frame misses below the
+        // fold (same trap waitForSheet documents for the SOS sheet).
+        await pumpFrames(tester, frames: 8);
+        await tester.ensureVisible(find.text('Open SOS & my contacts'));
         await tester.tap(find.text('Open SOS & my contacts'));
         await waitForSheet(tester);
         expect(sheetCallback(tester), isNotNull);
@@ -393,8 +407,17 @@ void main() {
 
         // Dismiss the sheet; the guardrail message carries the openSos
         // action, and tapping it must open a sheet that ALSO carries the
-        // callback (the _runAction call site).
-        await tester.pageBack();
+        // callback (the _runAction call site). Dismiss with a drag-down,
+        // the sheet's own gesture: the sheet has no back button, so
+        // tester.pageBack() cannot work here (it looks for a 'Back'
+        // tooltip or a CupertinoNavigationBarBackButton, neither of which
+        // this screen has), and the sheet route mounts two ModalBarriers,
+        // so tapping one by type is ambiguous.
+        await tester.fling(
+          find.text('SOS Crisis Safety Gate'),
+          const Offset(0, 600),
+          1000,
+        );
         await pumpFrames(tester);
         await tester.ensureVisible(find.text('Open SOS & Helplines'));
         await tester.tap(find.text('Open SOS & Helplines'));
@@ -551,4 +574,25 @@ class _StaticDashboardDataNotifier extends DashboardDataNotifier {
 
   @override
   Future<void> setRaid(ActiveRaid raid) async {}
+}
+
+/// No-op local-notifications platform for the SOS tests.
+///
+/// SosNotificationService.startPersistentSos() calls
+/// FlutterLocalNotificationsPlugin.show(), which resolves
+/// FlutterLocalNotificationsPlatform.instance before touching any method
+/// channel — and nothing registers an instance under flutter_test, so the
+/// 988 tap threw LateInitializationError. Registering this fake makes the
+/// resolve return null on the Linux test host (it is not a
+/// LinuxFlutterLocalNotificationsPlugin), so show() is a no-op and the
+/// lifeline call completes. The show() override is belt-and-braces for a
+/// host whose platform branch resolves the base type instead.
+class _NoopNotificationsPlatform extends FlutterLocalNotificationsPlatform {
+  @override
+  Future<void> show({
+    required int id,
+    String? title,
+    String? body,
+    String? payload,
+  }) async {}
 }
