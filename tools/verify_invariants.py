@@ -220,6 +220,9 @@ REQUIRED_KEYS = {
     # (its _keyQuest); the quest orchestrator is pinned as the owner.
     "pet_quest_v1": "features/quests/application/quest_progressor.dart",
     "recovery_quest_instances_v1": "features/quests/application/quest_progressor.dart",
+    # Quest streak (REA clean-room): Drift is the source of truth, this is
+    # the SharedPreferences fallback written by QuestProgressor._saveStreak.
+    "recovery_quest_streak_v1": "features/quests/application/quest_progressor.dart",
     "scenario_history_v1": "features/scenarios/application/daily_scenario_service.dart",
     "resilience_runes_v1": "features/vignettes/application/resilience_modifier_service.dart",
     "gguf_download_dismissed_v1": "screens/chatbot_screen.dart",
@@ -341,7 +344,7 @@ KEY_PAT = re.compile(
     r"resources_show_all_v1|literature_show_all_v1|"
     r"steps_completed_v1|steps_worksheets_v1|steps_signoffs_v1|"
     r"tool_worksheets_v1|constellation_sky_name_v1|"
-    r"recovery_quest_instances_v1|pet_quest_v1|privacy_consent_v1_|"
+    r"recovery_quest_instances_v1|recovery_quest_streak_v1|pet_quest_v1|privacy_consent_v1_|"
     r"resource_link_health_v1|active_user_profile|coop_quest_state_v1)"
     r"[A-Za-z0-9_]*)['\"]"
 )

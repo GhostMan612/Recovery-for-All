@@ -15,6 +15,7 @@ import '../../progression/domain/recovery_action.dart';
 import '../../progression/domain/reward_policy.dart';
 import '../data/quest_catalog.dart';
 import '../domain/quest_instance.dart';
+import '../domain/quest_streak.dart';
 
 /// Result summary of processing quest progression.
 class QuestProgressResult {
@@ -36,6 +37,15 @@ class QuestProgressor {
 
   static const String _keyQuestInstances = 'recovery_quest_instances_v1';
   static const String _keyLegacyQuest = 'pet_quest_v1';
+
+  /// SharedPreferences fallback for the quest streak (Drift is the source
+  /// of truth; see [_saveStreak]). Pinned by invariant 3.
+  static const String _keyQuestStreak = 'recovery_quest_streak_v1';
+
+  /// Reserved key inside the Drift `questStatesJson` map holding the
+  /// serialized [QuestStreak]. It is not a date key, so the 14-day prune in
+  /// [_saveInstances] excludes it; it sorts after every `yyyy-MM-dd` key.
+  static const String _streakMapKey = '__questStreak__';
 
   QuestProgressor({
     required this.database,
@@ -169,12 +179,90 @@ class QuestProgressor {
       }
     }
 
+    // A completed quest advances the streak day (at most once per day).
+    if (completed.isNotEmpty) {
+      await recordQuestStreakDay();
+    }
+
     await _saveInstances(today, updated);
     return QuestProgressResult(
       updatedQuests: updated,
       newlyCompletedQuests: completed,
       rewardResult: rewardResult,
     );
+  }
+
+  /// Loads the quest streak, evaluating it fresh from the stored active /
+  /// excused day sets (the streak is derived on read, never a cached
+  /// counter). Drift first; a SharedPreferences-only streak is promoted
+  /// into Drift on read. Returns an empty streak when nothing is stored.
+  Future<QuestStreak> getQuestStreak() => _loadStreak();
+
+  /// Advances the streak day for a completed quest. In check-in mode the
+  /// completion is also recorded as a check-in (timestamp, no note). One
+  /// advance per day at most: recording the same day twice is a no-op.
+  Future<QuestStreak> recordQuestStreakDay({DateTime? date}) async {
+    final streak = await _loadStreak();
+    final day = date ?? DateTime.now();
+    final next = streak.mode == QuestStreakMode.checkIn
+        ? streak.recordCheckIn(day)
+        : streak.recordActiveDay(day);
+    await _saveStreak(next);
+    return next;
+  }
+
+  /// Records a check-in day (check-in mode) with an optional note.
+  Future<QuestStreak> recordQuestCheckIn({
+    DateTime? date,
+    DateTime? checkedInAt,
+    String? note,
+  }) async {
+    final streak = await _loadStreak();
+    final next = streak.recordCheckIn(
+      date ?? DateTime.now(),
+      at: checkedInAt,
+      note: note,
+    );
+    await _saveStreak(next);
+    return next;
+  }
+
+  /// Explicit user action: marks one day as excused (freeze). Never
+  /// automatic.
+  Future<QuestStreak> excuseQuestDay(DateTime day) async {
+    final streak = await _loadStreak();
+    final next = streak.markExcused(day);
+    await _saveStreak(next);
+    return next;
+  }
+
+  /// Explicit user action: excuses every missed day up to [through],
+  /// folding them into the excused set. Never automatic.
+  Future<QuestStreak> excuseQuestDaysUpTo(DateTime through) async {
+    final streak = await _loadStreak();
+    final next = streak.excuseDaysUpTo(through);
+    await _saveStreak(next);
+    return next;
+  }
+
+  /// Logs a relapse (timestamp may be backdated). The event is kept, its
+  /// peak preserved, and the streak restarts from 0.
+  Future<QuestStreak> logQuestRelapse({
+    DateTime? at,
+    required String reason,
+  }) async {
+    final streak = await _loadStreak();
+    final next = streak.logRelapse(at: at, reason: reason);
+    await _saveStreak(next);
+    return next;
+  }
+
+  /// Switches the streak mode (`abstain` / `checkIn`). Day history is kept.
+  Future<QuestStreak> setQuestStreakMode(QuestStreakMode mode) async {
+    final streak = await _loadStreak();
+    final next = streak.copyWith(mode: mode);
+    await _saveStreak(next);
+    return next;
   }
 
   /// Voluntary skip / opt-out with ZERO negative consequences.
@@ -224,6 +312,10 @@ class QuestProgressor {
       completionEventId: eventId,
     );
     instances[matchIndex] = completed;
+
+    // A completed quest advances the streak day (at most once per day).
+    await recordQuestStreakDay();
+
     await _saveInstances(today, instances);
 
     final questRewardAction = RecoveryAction(
@@ -275,8 +367,10 @@ class QuestProgressor {
         } catch (_) {}
       }
       questMap[today] = jsonList;
-      // Keep only the most recent 14 days in questStatesJson.
-      final keys = questMap.keys.toList()..sort();
+      // Keep only the most recent 14 days in questStatesJson. The reserved
+      // streak key is not a day and never counts toward the window.
+      final keys = questMap.keys.where((k) => k != _streakMapKey).toList()
+        ..sort();
       while (keys.length > 14) {
         questMap.remove(keys.removeAt(0));
       }
@@ -295,6 +389,75 @@ class QuestProgressor {
       final prefs = await _safePrefs();
       if (prefs != null) {
         await prefs.setString('${_keyQuestInstances}_$today', raw);
+      }
+    } catch (_) {}
+  }
+
+  /// Loads the quest streak: Drift `questStatesJson[_streakMapKey]` first,
+  /// then the SharedPreferences fallback (promoted into Drift on read).
+  /// No schema change: the streak rides inside the existing
+  /// `questStatesJson` map under a reserved non-date key, plus the prefs
+  /// fallback following the [_saveInstances] pattern.
+  Future<QuestStreak> _loadStreak() async {
+    try {
+      final metaRow = await database.getMetaprogressionState('active_meta');
+      if (metaRow != null && metaRow.questStatesJson.isNotEmpty) {
+        final map = jsonDecode(metaRow.questStatesJson);
+        if (map is Map<String, dynamic> &&
+            map[_streakMapKey] is Map<String, dynamic>) {
+          return QuestStreak.fromJson(
+            Map<String, dynamic>.from(map[_streakMapKey] as Map),
+          );
+        }
+      }
+    } catch (_) {}
+
+    try {
+      final prefs = await _safePrefs();
+      final raw = prefs?.getString(_keyQuestStreak);
+      if (raw != null) {
+        final decoded = jsonDecode(raw);
+        if (decoded is Map<String, dynamic>) {
+          final streak = QuestStreak.fromJson(decoded);
+          await _saveStreak(streak);
+          return streak;
+        }
+      }
+    } catch (_) {}
+
+    return const QuestStreak();
+  }
+
+  Future<void> _saveStreak(QuestStreak streak) async {
+    final raw = jsonEncode(streak.toJson());
+
+    try {
+      final existing = await database.getMetaprogressionState('active_meta');
+      Map<String, dynamic> questMap = {};
+      if (existing != null && existing.questStatesJson.isNotEmpty) {
+        try {
+          final decoded = jsonDecode(existing.questStatesJson);
+          if (decoded is Map<String, dynamic>) {
+            questMap = Map<String, dynamic>.from(decoded);
+          }
+        } catch (_) {}
+      }
+      questMap[_streakMapKey] = streak.toJson();
+      await database.upsertMetaprogressionState(MetaprogressionStateRow(
+        id: 'active_meta',
+        unlockedRelicsJson: existing?.unlockedRelicsJson ?? '[]',
+        activeLoadoutJson: existing?.activeLoadoutJson ?? '[]',
+        questStatesJson: jsonEncode(questMap),
+        weeklyArcJson: existing?.weeklyArcJson ?? '{}',
+        statsJson: existing?.statsJson ?? '{}',
+        updatedAtMs: DateTime.now().millisecondsSinceEpoch,
+      ));
+    } catch (_) {}
+
+    try {
+      final prefs = await _safePrefs();
+      if (prefs != null) {
+        await prefs.setString(_keyQuestStreak, raw);
       }
     } catch (_) {}
   }
