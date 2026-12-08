@@ -208,3 +208,14 @@ Fit here: live surface in pubspec.yaml — geolocator ^14.0.3 (meeting-finder/ma
 NOTE: docs/ is gitignored in this repo (.gitignore:198) — these files were force-added, as with the TS/Node + HTML/CSS/JS handbooks in PR #85, the Dart/Flutter 10-pack in PR #98, the Git/CI-CD 10-pack in PR #101, and the Testing/QA 10-pack in PR #102.
 
 Working notes (tuned to this repo): `~/workspace/research_notes/android-sensors-gnss-camerax-master-handbook-notes.md` on Phoenix's side.
+## Firebase Backend — Firestore Rules, Cloud Functions v2 & Auth Pairing Complete 10-Pack Masterbook (Dec 2026)
+
+Reference set handed over by Glenn, 4 Dec 2026. Keep in repo so any agent working the app can read the same source.
+
+- `firebase-backend-10pack.pdf` — Firebase Backend — Firestore Rules, Cloud Functions v2 & Auth Pairing Complete 10-Pack Masterbook, all 10 packs, 12 pp (Firestore Multi-Match Security Rules Architecture; Consent-Gated Reads & Document-Layer vs Functions Seam; Firestore Rules Unit Testing & Local Emulator CI; Firebase Auth, Anonymous Auth & Token Lifecycle; Cryptographic Pairing Identity & Who Is the Parent; Cloud Functions v2 & Hardened Callables onCall; Firestore v2 Triggers onCallRoomWritten & onPttClipWritten; Transactions, Admin SDK & Orphaned Data Cleanup; Firebase CI-CD, Deploy Gates & Agent Safety Boundaries; Visual Capstone, Architecture Gallery & Prompt-Builder). Same filename as Call-Dad PR #24 for the identical book (same Drive file).
+
+Fit here: the repo maintains a real Firestore rules surface — firestore/firestore.rules + firestore_v2.rules, test/rules/, deployed-ruleset snapshots, firebase.json. The Firestore Rules half (Packs 1–3) belongs; Pack 2's document-layer-vs-Functions seam is the lens for the consent boundary — the rules enforce it at the document layer, and any Functions added later must not be assumed to enforce it. Cloud Functions v2 (Pack 6) does not exist in the repo (no functions/ dir) and Firebase Auth (Pack 4) is not used (the fellowship handshake is Ed25519 over QR) — those halves are reference-only.
+
+NOTE: docs/ is gitignored in this repo (.gitignore:198) — these files were force-added, as with the TS/Node + HTML/CSS/JS handbooks in PR #85, the Dart/Flutter 10-pack in PR #98, the Git/CI-CD 10-pack in PR #101, and the Testing/QA 10-pack in PR #102.
+
+Working notes (tuned to this repo): `~/workspace/research_notes/firebase-backend-master-handbook-notes.md` on Phoenix's side.
