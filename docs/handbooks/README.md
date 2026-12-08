@@ -146,3 +146,14 @@ Corrections: the book invents identifiers that look Tagger-shaped but aren't in 
 NOTE: docs/ is gitignored in this repo (.gitignore:194) — these files were force-added, as with the TS/Node + HTML/CSS/JS handbooks in PR #85.
 
 Working notes (tuned to this repo): `~/workspace/research_notes/dart-flutter-master-handbook-notes.md` (357 → 1,134 lines) on Phoenix's side.
+## Kotlin & Android Complete 10-Pack Masterbook (Dec 2026)
+
+Reference set handed over by Glenn, 4 Dec 2026. Keep in repo so any agent working the app can read the same source.
+
+- `kotlin_android_complete_10_pack_masterbook_6_b7lf.pdf` — Kotlin & Android Complete 10-Pack Masterbook, all 10 packs, 25 pp (Core Kotlin, Null Safety, Coroutines & Flow; Architecture, Room SQLite, Hilt DI & WorkManager; Gradle KTS, Flavors, NDK, 16 KB & ADB QA; Networking, OkHttp, Retrofit & Offline-First Sync; Lifecycle, Process Death, SavedState & Navigation; Foreground Services (API 34-36), Notifications & Doze; Scoped Storage, MediaStore, SAF & DataStore; Performance, Memory, StrictMode & Baseline Profiles; Kotlin Testing, Turbine, Migrations & Compose UI QA; Visual Gallery, 15-Row Decoder, Muse Prompts & 10-Pack Index).
+
+Fit here: the repo's native layer has had no handbook at all — MainActivity, the step-counter foreground service, SharedGgufStoreChannel, and the committed llama.cpp JNI libs (libllama, libggml, libggml-base, libggml-cpu, libmtmd, libllama-common under android/app/src/main/jniLibs/arm64-v8a/). Pack 3's Gradle/NDK/16 KB row and Pack 6's foreground-service row are the live surfaces. Pack 2's Room half needs translation — Recovery's DB is Drift/SQLite, not Room — and Pack 9's Compose UI QA half is reference (the app's UI tests are Flutter widget/golden tests, not Compose).
+
+NOTE: docs/ is gitignored in this repo (.gitignore:198) — these files were force-added, as with the TS/Node + HTML/CSS/JS handbooks in PR #85, the Dart/Flutter 10-pack in PR #98, the Git/CI-CD 10-pack in PR #101, and the Testing/QA 10-pack in PR #102.
+
+Working notes (tuned to this repo): `~/workspace/research_notes/kotlin-android-master-handbook-notes.md` on Phoenix's side.
