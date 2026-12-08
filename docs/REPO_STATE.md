@@ -1,31 +1,23 @@
-# Recovery-for-All — repo state snapshot (8 Dec 2026, Wave 2 complete)
+# Recovery-for-All — repo state snapshot (8 Dec 2026, round 3 complete)
 
 Snapshot date: 8 Dec 2026. Generated from live GitHub state (`gh api` /
 `gh pr list`) on 8 Dec 2026; main verified at the SHA below.
 
 ## Head
 
-- **Main:** `31298b71ace661008656a6d300a2da37ec2d306f`
-  ("docs(handbooks): add Play Billing & Store Release 10-Pack Masterbook (#104)")
+- **Main:** `b8985af68cd3ae422c32a5ce20b7f7fccd272ba9`
+  ("feat(ui-polish): raid hit feedback, dresser atlas icons, map-pin legend, reduce-motion gates, deniedForever fail-soft-once (#167)")
 - **Default branch:** `main`
 - **Local clone:** `~/workspace/recovery-prs/repo`
 - **Open issues:** 4 (#132, #133, #134, #136 — all flake/tracking, see below)
 
-## Open PRs — 7
-
-### REA clean-room drafts (3)
-
-| PR | Branch | Title | State |
-|----|--------|-------|-------|
-| #144 | `rea/habit-strength` | REA: habit-strength score (Loop clean-room, steal #20) | DRAFT |
-| #143 | `rea/quest-growth` | REA: growth stages + deterministic tree widget (Grove clean-room, steal #17/#18) | DRAFT |
-| #140 | `rea/download-dedup` | REA: download dedup by model id (PocketPal, steal #7) | DRAFT |
+## Open PRs — 4
 
 ### State handoff (1)
 
 | PR | Branch | Title | State |
 |----|--------|-------|-------|
-| #139 | `docs/state-handoff-2026-12-07` | docs(state): VM-side state handoff — triage snapshot (main 9328a69) | DRAFT |
+| #139 | `docs/state-handoff-2026-12-07` | docs(state): VM-side state handoff — triage snapshot (main 9328a69) | DRAFT — stale, draft only, do not merge |
 
 ### Device-gated code drafts (2)
 
@@ -49,73 +41,76 @@ Snapshot date: 8 Dec 2026. Generated from live GitHub state (`gh api` /
 | #134 | [flake] GGUF disk-budget: gguf_services_test cases fail under host load / disk exhaustion |
 | #136 | [flake] schema_migration backup-export/quick_check case times out at 30 s under host load |
 
-## Merged since the last snapshot (6 Dec, `8288edf`) — Wave 2 batch 1, batch 2, #135, handbook wave
+## Merged since the last snapshot (8 Dec, `31298b7`) — #158 refresh + round 3 (18 merges)
 
-### Wave 2 batch 1 (main `8288edf` → `fe86289`, then #130)
-
-| PR | Merge SHA | What |
-|----|-----------|------|
-| #117 | `874c884` | REPO_STATE refresh |
-| #119 | `e2539c8` | Geo/MapLibre v1.2 Masterbook (sibling placement) |
-| #101 | `c5edde0` | Git/CI-CD 10-Pack Masterbook |
-| #102 | `e94811a` | Testing/QA 10-Pack Masterbook v1.2 |
-| #118 | `da374cf` | QA guards Q11+Q12+Q13+Q15+P-RT-7 (Q11 BREAKING: old codes no longer validate) |
-| #122 | `411a616` | Offline Backup/Restore 10-Pack Masterbook (sibling placement) |
-| #123 | `dcfaa88` | Dart P21+P22+P23+P25 hygiene (schema v19, `circle_outbox_entries.attempt_count`) |
-| #121 | `e747e0d` | SQL 10-Pack Masterbook (sibling placement) |
-| #120 | `3266aac` | On-Device AI 10-Pack Masterbook (sibling placement) |
-| #125 | `d6e589a` | Dart P5+P10+P11 adaptive |
-| #124 | `add22c9` | Dart P6+P3+P4 perf-core (P6 owns the 50 MiB imageCache cap) |
-| #129 | `87c5ed9` | QA Q4+Q5 (`clientForTesting` seam unblocks Q9) |
-| #128 | `0ce7210` | QA Q1+Q3+Q2 (Q2 model-accuracy test SKIPS everywhere — no `libtensorflowlite_c-linux.so` on Linux hosts incl. CI; model 51/58 = 0.879 under LiteRT 1.4.0; floor stays 0.50) |
-| #127 | `5a543e0` | Dart P13+P20+P29a (SOS trio → `flutter_secure_storage`) |
-| #126 | `fe86289` | Dart P7+P8 data-layer (Drift background isolate + atomic writes) |
-| #130 | `bcd4319` | Dart P16+P17+P18 PR B test-hygiene — 4 golden baselines regenerated per Glenn's call (option 1); ±1 LSB JPEG-decode noise only, no tolerance change |
-
-### Wave 2 batch 2 (main `bcd4319` → `87381d1`)
+### Snapshot refresh (main `31298b7` → `0fa7641`)
 
 | PR | Merge SHA | What |
 |----|-----------|------|
-| #137 | `9328a69` | QA Q18+Q19+Q20+Q21 process (quarantine policy, ADB smoke script, rotation coverage, D15 device-result records) |
-| #141 | `1774f12` | Residuals: #113 fingerprint, D1 cap, D3 enum, D4 back, engines floor, M4 ordering |
-| #145 | `01148b8` | Splash Layer 2: Android 12+ SplashScreen API (core-splashscreen 1.0.1, `installSplashScreen`, v31 themes → `Theme.SplashScreen`) |
-| #146 | `848f894` | GGUF hardened shared path D9–D14 (EXTRA_INITIAL_URI hint, doc-ID resolution, grant-recovery, models.json hardening, lease/refcount deletion guard, missing-model scan, 2× free-space gate, onboarding copy) |
-| #155 | `372f963` | QA Q7+Q8+Q9 race + soak tests (handshake, GGUF, outbox, tile, journal) |
-| #156 | `80b8590` | Prefs-seams P26+P28 (migrate prefs to `SharedPreferencesAsync`; plugin bridge seams) |
-| #157 | `87381d1` | QA Q17+Q22+Q23 (PIN/crypto split, GGUF static-state resets, line-coverage baseline 58.18%) |
+| #158 | `0fa7641` | docs(state): refresh REPO_STATE snapshot — Wave 2 complete (8 Dec 2026) |
 
-### React minors + handbook wave (main `87381d1` → `31298b7`)
+### Round 3 — coordinator run (main `0fa7641` → `0577222`, 13 merges)
 
 | PR | Merge SHA | What |
 |----|-----------|------|
-| #135 | `f3162d3` | React P-RT-5 quest persist rollback + P-RT-6 shared SOS phone validator + P-RT-8 rules-matrix timeout (P-RT-5 test store migrated to `SharedPreferencesAsync`) |
-| #98 | `a3fc68f` | Dart/Flutter 10-Pack Masterbook |
-| #149 | `d96b60d` | Kotlin & Android 10-Pack Masterbook |
-| #150 | `e5d6b87` | Android Security Hardening 10-Pack Masterbook |
-| #151 | `9720471` | Android Gradle KTS, NDK & 16 KB Compliance 10-Pack Masterbook |
-| #148 | `3c883aa` | Android Graphics 10-Pack Masterbook |
-| #147 | `9e731ae` | Android Background Work, Foreground Services, Sensors & Thermal 10-Pack Masterbook |
-| #152 | `72753a5` | Android Sensors, GNSS & CameraX 10-Pack Masterbook |
-| #153 | `a9560ea` | Firebase Backend 10-Pack Masterbook |
-| #154 | `0a6cac2` | Open-Source Licensing, Commercial Compliance & SBOM Governance 10-Pack Masterbook (v1.2) |
-| #105 | `2373721` | Flutter Play Billing / RTDN / Integrity / PAD 10-Pack Masterbook (v1.1 Patched) |
-| #104 | `31298b7` | Play Billing & Store Release 10-Pack Masterbook |
+| #143 | `2604e81` | REA: growth stages + deterministic tree widget (Grove clean-room) |
+| #144 | `44894f3` | REA: habit-strength score wired into quest streak (Loop clean-room) |
+| #166 | `f599bfb` | fix(test): seed both prefs stores in test setUp — fixed main-red #1 (habit-strength test-isolation leak) |
+| #159 | `59683b1` | docs(cognitive-root): add soul/intent/memory/brain repo-root files (4-file foundation, adapted from Vision-Engine PR #47) |
+| #160 | `97f3000` | x-m2: use MediaQuery.sizeOf in companion guide overlay |
+| #161 | `57b58e5` | fix(rules): T5 sponsor relay nested rules, parent diff guard, SOS lock-screen visibility |
+| #162 | `36815dc` | docs(m18): refresh handoff + ledger to main 44894f3 / Drift v19; correct RP-05a/b, RP-01/02/03 + REA rows, README ledger contradiction, UI-UX counts |
+| #140 | `547aca9` | REA: download dedup by model id (PocketPal, steal #7) |
+| #164 | `86a272b` | P19 (X-M19): integration-test perf harness + release build gate |
+| #169 | `9cd1a72` | recon2: primitives adoption + centralized theme (U7/U9/T1) |
+| #165 | `e767a6a` | fix(crypto): fail-closed legacy journal rows; PIN wraps master key; key rotation (T3 + T5-crypto) |
+| #171 | `fe70fb4` | feat(qa): Q14 clock injection — local Clock/TimerFactory seam (QA-A5, QA-A12, C-m3, C-m4, D-m4) |
+| #163 | `0577222` | P24 (x-m12): move heavy main-isolate work to Isolate.run |
 
-Handbooks on main now: 21 PDFs under `docs/handbooks/` (10 pre-existing +
-11 placed in this wave). `docs/handbooks/README.md` is 53,842 bytes.
+### Round 3 — continuation (main `0577222` → `b8985af6`, 5 merges)
+
+| PR | Merge SHA | What |
+|----|-----------|------|
+| #173 | `462cdfd` | fix(test): isolate decrypt expectation follows T3 fail-closed legacy reads — fixed main-red #2 (stale test literal from the #163/#165 latent conflict) |
+| #168 | `5f98491` | fix(hygiene): dispose outbox coordinator, SOS care-alert at all sites, invariant 8/9 + 3D labels (T2+T6) |
+| #170 | `8f502ae` | feat(sync): outbox is multi-producer now (M6 residual; + ProviderScope wrap commit `24bc02fc`) |
+| #172 | `f6eab62` | nav/focus/routing: U5 refresh + double-back, U8 keyboard/focus, U11 replay + guard, U15 pageRoute (recon3; rebased onto post-#170 main) |
+| #167 | `b8985af` | feat(ui-polish): raid hit feedback, dresser atlas icons, map-pin legend, reduce-motion gates, deniedForever fail-soft-once (rebased onto post-#172 main) |
+
+Handbooks on main now: 20 PDFs under `docs/handbooks/` (the previous
+snapshot's "21" was a miscount, corrected by the 8 Dec masterbook
+re-check — verified live via the recursive tree at `b8985af6`).
+`docs/handbooks/README.md` is 53,842 bytes.
 
 ## Loop status
 
-- **Wave 2 reconciliation COMPLETE (8 Dec 2026).** Batch 1 (13 merges),
-  batch 2 (7 merges), #135, and all 11 remaining handbook placements are
-  on main. Standing merge rule unchanged: both CI jobs green on the PR
-  head + MERGEABLE/CLEAN, drafts marked ready first, SQUASH, verify merge
-  + SHA before pruning. See
+- **Round 3 reconciliation COMPLETE (8 Dec 2026).** 18 merges (13
+  coordinator + 5 continuation), main `0fa7641` → `b8985af6`. Main was
+  RED twice during the round (habit-strength test-isolation leak, fixed
+  by #166; the #163/#165 latent conflict, fixed by #173) and is GREEN
+  at close — Flutter Quality Gates + Android, both success on
+  `b8985af6`. Standing merge rule unchanged: both CI jobs green on the
+  PR head + MERGEABLE/CLEAN, drafts marked ready first, SQUASH, verify
+  merge + SHA before pruning. See
   `~/workspace/recovery-prs/reconciliation-local-spec-2026-12-04.md`
   (local spec, not in the repo).
+- **4-file foundation ON main (#159, `59683b1e`).** `soul.md`,
+  `memory.md`, `intent.md`, `brain.md` at the repo root, adapted from
+  Vision-Engine PR #47's pilot (not copied).
+- **Masterbook re-check (8 Dec ~09:58 CST): NEEDS-UPDATE, NEED-NEW
+  none.** Drive unchanged (64 sets + 1 zip, no new sets). 20 PDFs on
+  main, 0 open handbook PRs. Update items: Local AI 4-pack errors (no
+  corrected Drive version — rebuild on Drive), QA v1.2 contradicts D15
+  (rebuild as D15-conformant), SQL README + AGENTS.md still say v18
+  (schema is v19), no QA run attests current main, OSS v1.2 C1/C3 +
+  Flutter Play Billing v1.1 C2/C3 in-book errors (errata already in the
+  README). No handbooks placed in round 3.
 - **Masterbook buildout CLOSED 6 Dec 2026** — 60 sets across 13 repos,
   zero book-sized Matrix gaps left. "Place them all" (Glenn, 8 Dec
   ~00:15 CST) is complete in this repo: every named set placed.
+- **Laptop handoff (round 3):**
+  `~/workspace/recovery-prs/laptop-handoff-round-3-2026-12-08.md` —
+  workflow patches, Moto G / device legs, and Glenn's decisions (§1–§3).
 - **GGUF canonical (Glenn, 6 Dec ~22:13 CST):** shared folder is
   `Documents/.Sovereign_GGUFs` (`/storage/emulated/0/Documents/.Sovereign_GGUFs`)
   for ALL AI apps. Root re-point is cancelled everywhere (PR #131 closed
@@ -145,6 +140,9 @@ Handbooks on main now: 21 PDFs under `docs/handbooks/` (10 pre-existing +
 - **Decision-gated, spec-only:** Dart P9/P12/P14/P27/P29b; Git
   P12/P13/P14; QA Q6/Q16; React P-RT-10; Play Billing P-PB-1/2/3/5/6/9;
   Flutter P-FP-2–P-FP-6.
+- **REA auto-copy final report — still owed.** All 13 builders finished
+  7 Dec ~22:12 CST; the coordinator's full final report handoff has not
+  arrived. Its remaining open drafts (#140/#143/#144) are all merged now.
 
 ## Live catches / open gaps
 
@@ -159,10 +157,13 @@ Handbooks on main now: 21 PDFs under `docs/handbooks/` (10 pre-existing +
   `q2-tflite-lib.DRAFT.patch`. Promote only if the build produces the
   `.so` AND the test executes and passes locally.
 - **Workflow patches — drafted, Glenn applies.** 12 patches under
-  `~/workspace/recovery-prs/recon2-workflow-patches/` (canonical order
-  P10 → P11 → P7 → P6 → P8 → P9 → P5 → P15 → P18-A → P19 → P19b → Q2 →
-  Q23). The token cannot push `.github/workflows/*`; Glenn applies them
-  via browser/laptop.
+  `~/workspace/recovery-prs/recon2-workflow-patches/` + WEB-CI-1/2
+  patches (canonical order P10 → P11 → P7 → P6 → P8 → P9 → P5 → P15 →
+  P18a → P19 → P19b → Q2-DRAFT → Q23 → WEB-CI-1 → WEB-CI-2) + the X-M19
+  CI half as a drafted patch + `ci-gate-completeness.patch`. The token
+  cannot push `.github/workflows/*`; Glenn applies them via
+  browser/laptop. Two WEB-CI flags for Glenn before applying (Node 20 vs
+  22/24; WEB-CI-2 vs P8 pin collision).
 - **Device legs owed (Moto G, Glenn-side):** GGUF T1/T2/T7 + D13/D14
   device checks; splash cold-start gate (API 31+ + pre-31);
   PWA install appearance; #54/#56 device checks; SOS rules deployment
