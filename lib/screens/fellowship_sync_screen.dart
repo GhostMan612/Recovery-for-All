@@ -54,8 +54,116 @@ class FellowshipSyncScreen extends StatefulWidget {
     this.onSynced,
   });
 
+  /// Records a VERIFIED handshake: 24-hour cooldown check + XP grant +
+  /// sync row, in ONE transaction.
+  ///
+  /// Reached only after [FellowshipAttestationService.verify] returns
+  /// `verified == true`, so by construction the peer has signed both
+  /// nonces. The transaction is the concurrency guard: the cooldown
+  /// used to be a check-then-act (read the recent syncs, then grant and
+  /// insert), so two simultaneous completions for the same peer key both
+  /// read "no recent sync" before either wrote, and both paid +50 XP.
+  /// Drift serialises transactions on the single connection, so the
+  /// second caller's cooldown read runs after the first caller's insert
+  /// commits and is refused instead.
+  ///
+  /// The cooldown is checked on the peer's PUBLIC KEY first. The old
+  /// check keyed on the alias, which the peer chooses: "BrightOak"
+  /// became "BrightOak2" and the 24-hour limit did not apply at all. The
+  /// key cannot be renamed. The alias lookup is still applied as well,
+  /// so a handshake recorded by an older build (no key on file) still
+  /// blocks a second one today.
+  ///
+  /// Test-only seam: the screen's `_completeHandshake` is the only
+  /// production caller. The race cannot be driven through the widget —
+  /// `QrImageView` keeps its payload in a private field, so a test
+  /// cannot read the offer nonce the screen issued to forge the peer's
+  /// answer — so the concurrent-completion test calls this method
+  /// directly, behind one barrier. It is the exact code the screen
+  /// runs, not a replica of it.
+  @visibleForTesting
+  static Future<HandshakeRecord> recordHandshake({
+    required RecoveryDatabase database,
+    required String peerAlias,
+    required String peerKey,
+    required String role,
+  }) async {
+    return database.transaction(() async {
+      final nowMs = DateTime.now().millisecondsSinceEpoch;
+      final cutoff = nowMs - const Duration(hours: 24).inMilliseconds;
+      final byKey =
+          await database.getRecentFellowshipSyncsForPeerKey(peerKey, cutoff);
+      if (byKey.isNotEmpty) {
+        return HandshakeRecord.blocked(blockedAlias: byKey.first.peerAlias);
+      }
+      final byAlias =
+          await database.getRecentFellowshipSyncsForPeer(peerAlias, cutoff);
+      if (byAlias.isNotEmpty) {
+        return HandshakeRecord.blocked(blockedAlias: peerAlias);
+      }
+
+      // The XP grant goes through XpEngineService, not a raw `save()`.
+      // The handshake used to do two untransacted writes from a snapshot
+      // read outside them, so a process death mid-handshake granted XP
+      // with no audit event, a concurrent reward overwrote the other
+      // outright, and — because it never touched RaidService —
+      // fellowship work was the one action that never struck the boss.
+      final xp = XpEngineService.xpFor('fellowship_sync') ?? 50;
+      final grant = await XpEngineService.grantXp(
+        database,
+        xp,
+        actionType: 'fellowship_sync',
+        metaJson: jsonEncode({
+          'peerAlias': peerAlias,
+          'xp': xp,
+          'attested': true,
+          'role': role,
+        }),
+      );
+
+      await database.addFellowshipSync(FellowshipSync(
+        // Keyed on the timestamp ALONE. An earlier id mixed in
+        // `peerAlias.hashCode()`, which is not a secret, and
+        // `addFellowshipSync` is `insertOnConflictUpdate` — so a
+        // colliding id silently overwrote an earlier, unrelated sync row.
+        id: 'sync_${DateTime.now().microsecondsSinceEpoch}',
+        peerAlias: peerAlias,
+        timestamp: nowMs,
+        xpAwarded: xp,
+        peerKeyB64: peerKey,
+        attested: 1,
+        role: role,
+      ));
+      return HandshakeRecord.recorded(grant: grant, xp: xp);
+    });
+  }
+
   @override
   State<FellowshipSyncScreen> createState() => _FellowshipSyncScreenState();
+}
+
+/// Outcome of [FellowshipSyncScreen.recordHandshake].
+class HandshakeRecord {
+  const HandshakeRecord.recorded({required this.grant, required this.xp})
+      : recorded = true,
+        blockedAlias = null;
+
+  const HandshakeRecord.blocked({required this.blockedAlias})
+      : recorded = false,
+        grant = null,
+        xp = 0;
+
+  /// True when the handshake was recorded and paid.
+  final bool recorded;
+
+  /// The XP grant, when recorded.
+  final XpGrantOutcome? grant;
+
+  /// The XP awarded, when recorded.
+  final int xp;
+
+  /// The alias the cooldown block named, when blocked.
+  final String? blockedAlias;
 }
 
 class _FellowshipSyncScreenState extends State<FellowshipSyncScreen> {
@@ -438,62 +546,19 @@ class _FellowshipSyncScreenState extends State<FellowshipSyncScreen> {
     required String peerKey,
     required String role,
   }) async {
-    final nowMs = DateTime.now().millisecondsSinceEpoch;
-
-    // Cooldown, checked on the peer's PUBLIC KEY first.
-    //
-    // The old check keyed on the alias, which the peer chooses: "BrightOak"
-    // became "BrightOak2" and the 24-hour limit did not apply at all. The key
-    // cannot be renamed. The alias lookup is still applied as well, so a
-    // handshake recorded by an older build (no key on file) still blocks a
-    // second one today.
-    final cutoff = nowMs - const Duration(hours: 24).inMilliseconds;
-    final byKey = await widget.database
-        .getRecentFellowshipSyncsForPeerKey(peerKey, cutoff);
-    if (byKey.isNotEmpty) {
-      _toast('Already connected with ${byKey.first.peerAlias} in the last '
+    final record = await FellowshipSyncScreen.recordHandshake(
+      database: widget.database,
+      peerAlias: peerAlias,
+      peerKey: peerKey,
+      role: role,
+    );
+    if (!record.recorded) {
+      _toast('Already connected with ${record.blockedAlias} in the last '
           '24 hours.');
       return false;
     }
-    final byAlias =
-        await widget.database.getRecentFellowshipSyncsForPeer(peerAlias, cutoff);
-    if (byAlias.isNotEmpty) {
-      _toast('Already connected with $peerAlias in the last 24 hours.');
-      return false;
-    }
-
-    // The XP grant goes through XpEngineService, not a raw `save()`. The
-    // handshake used to do two untransacted writes from a snapshot read outside
-    // them, so a process death mid-handshake granted XP with no audit event, a
-    // concurrent reward overwrote the other outright, and — because it never
-    // touched RaidService — fellowship work was the one action that never
-    // struck the boss.
-    final xp = XpEngineService.xpFor('fellowship_sync') ?? 50;
-    final grant = await XpEngineService.grantXp(
-      widget.database,
-      xp,
-      actionType: 'fellowship_sync',
-      metaJson: jsonEncode({
-        'peerAlias': peerAlias,
-        'xp': xp,
-        'attested': true,
-        'role': role,
-      }),
-    );
-
-    await widget.database.addFellowshipSync(FellowshipSync(
-      // Keyed on the timestamp ALONE. An earlier id mixed in
-      // `peerAlias.hashCode()`, which is not a secret, and `addFellowshipSync`
-      // is `insertOnConflictUpdate` — so a colliding id silently overwrote an
-      // earlier, unrelated sync row.
-      id: 'sync_${DateTime.now().microsecondsSinceEpoch}',
-      peerAlias: peerAlias,
-      timestamp: nowMs,
-      xpAwarded: xp,
-      peerKeyB64: peerKey,
-      attested: 1,
-      role: role,
-    ));
+    final grant = record.grant!;
+    final xp = record.xp;
 
     // Both `mounted` exits below are AFTER the row is written and the XP is
     // granted, so the handshake WAS recorded: return true, not false. The
