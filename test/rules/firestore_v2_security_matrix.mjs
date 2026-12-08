@@ -675,6 +675,142 @@ await runTest('M13 delete by the stored owner still works', async () => {
   await assertSucceeds(deleteDoc(postRef));
 });
 
+// 17. T5 — sponsor relay nested bundles + parent diff guard.
+// shareBundleViaCloud writes sponsor_bundles/{uid}/bundles/{docId}; the
+// parent document has no live writer (legacy/stranded), so its update is
+// closed entirely and only an owner delete remains.
+const nestedBundlePayload = {
+  ownerUid: 'alice_123',
+  sponsorCode: 'SPONSOR-99',
+  sponseeAlias: 'Alice',
+  step: 4,
+  title: 'Step 4 inventory',
+  bundle: 'encrypted_payload_hex',
+  status: 'pending',
+  confirmation: null,
+  createdAt: 1729000000005
+};
+
+await runTest('T5 nested bundle create by owner succeeds', async () => {
+  const alice = testEnv.authenticatedContext('alice_123');
+  const ref = doc(alice.firestore(), 'sponsor_bundles/alice_123/bundles/bundle_n1');
+  await assertSucceeds(setDoc(ref, nestedBundlePayload));
+});
+
+await runTest('T5 nested bundle create by another user is denied', async () => {
+  const mallory = testEnv.authenticatedContext('mallory_999');
+  const ref = doc(mallory.firestore(), 'sponsor_bundles/alice_123/bundles/bundle_n2');
+  await assertFails(setDoc(ref, nestedBundlePayload));
+});
+
+await runTest('T5 nested bundle create unauthenticated is denied', async () => {
+  const anon = testEnv.unauthenticatedContext();
+  const ref = doc(anon.firestore(), 'sponsor_bundles/alice_123/bundles/bundle_n3');
+  await assertFails(setDoc(ref, nestedBundlePayload));
+});
+
+await runTest('T5 nested bundle create with forged ownerUid is denied', async () => {
+  const mallory = testEnv.authenticatedContext('mallory_999');
+  const ref = doc(mallory.firestore(), 'sponsor_bundles/mallory_999/bundles/bundle_n4');
+  await assertFails(setDoc(ref, {
+    ...nestedBundlePayload,
+    ownerUid: 'alice_123'
+  }));
+});
+
+await runTest('T5 nested bundle create with signed status is denied', async () => {
+  const alice = testEnv.authenticatedContext('alice_123');
+  const ref = doc(alice.firestore(), 'sponsor_bundles/alice_123/bundles/bundle_n5');
+  await assertFails(setDoc(ref, {
+    ...nestedBundlePayload,
+    status: 'signed'
+  }));
+});
+
+await runTest('T5 nested bundle create with extra field is denied', async () => {
+  const alice = testEnv.authenticatedContext('alice_123');
+  const ref = doc(alice.firestore(), 'sponsor_bundles/alice_123/bundles/bundle_n6');
+  await assertFails(setDoc(ref, {
+    ...nestedBundlePayload,
+    isAdmin: true
+  }));
+});
+
+await runTest('T5 nested bundle read by owner succeeds', async () => {
+  const alice = testEnv.authenticatedContext('alice_123');
+  const ref = doc(alice.firestore(), 'sponsor_bundles/alice_123/bundles/bundle_n1');
+  await assertSucceeds(getDoc(ref));
+});
+
+await runTest('T5 nested bundle read by another user is denied', async () => {
+  const bob = testEnv.authenticatedContext('bob_456');
+  const ref = doc(bob.firestore(), 'sponsor_bundles/alice_123/bundles/bundle_n1');
+  await assertFails(getDoc(ref));
+});
+
+await runTest('T5 nested bundle update by owner is denied (immutable)', async () => {
+  const alice = testEnv.authenticatedContext('alice_123');
+  const ref = doc(alice.firestore(), 'sponsor_bundles/alice_123/bundles/bundle_n1');
+  await assertFails(updateDoc(ref, { status: 'signed' }));
+});
+
+await runTest('T5 nested bundle delete by another user is denied', async () => {
+  const alice = testEnv.authenticatedContext('alice_123');
+  const ref = doc(alice.firestore(), 'sponsor_bundles/alice_123/bundles/bundle_n2');
+  await assertSucceeds(setDoc(ref, nestedBundlePayload));
+  const bob = testEnv.authenticatedContext('bob_456');
+  const bobRef = doc(bob.firestore(), 'sponsor_bundles/alice_123/bundles/bundle_n2');
+  await assertFails(deleteDoc(bobRef));
+});
+
+await runTest('T5 nested bundle delete by owner succeeds', async () => {
+  const alice = testEnv.authenticatedContext('alice_123');
+  const ref = doc(alice.firestore(), 'sponsor_bundles/alice_123/bundles/bundle_n2');
+  await assertSucceeds(deleteDoc(ref));
+});
+
+// Parent diff guard: a fresh uid keeps alice's parent doc intact.
+await runTest('T5 parent bundle create by owner succeeds', async () => {
+  const carol = testEnv.authenticatedContext('carol_321');
+  const ref = doc(carol.firestore(), 'sponsor_bundles/carol_321');
+  await assertSucceeds(setDoc(ref, {
+    ownerUid: 'carol_321',
+    status: 'pending',
+    bundle: 'encrypted_payload_hex',
+    sponsorCode: 'SPONSOR-99'
+  }));
+});
+
+await runTest('T5 parent bundle owner update is denied (no self-promote status flip)', async () => {
+  const carol = testEnv.authenticatedContext('carol_321');
+  const ref = doc(carol.firestore(), 'sponsor_bundles/carol_321');
+  await assertFails(updateDoc(ref, { status: 'signed' }));
+});
+
+await runTest('T5 parent bundle owner update of bundle field is denied', async () => {
+  const carol = testEnv.authenticatedContext('carol_321');
+  const ref = doc(carol.firestore(), 'sponsor_bundles/carol_321');
+  await assertFails(updateDoc(ref, { bundle: 'rewritten_payload' }));
+});
+
+await runTest('T5 parent bundle update by another user is denied', async () => {
+  const bob = testEnv.authenticatedContext('bob_456');
+  const ref = doc(bob.firestore(), 'sponsor_bundles/carol_321');
+  await assertFails(updateDoc(ref, { status: 'signed' }));
+});
+
+await runTest('T5 parent bundle delete by another user is denied', async () => {
+  const bob = testEnv.authenticatedContext('bob_456');
+  const ref = doc(bob.firestore(), 'sponsor_bundles/carol_321');
+  await assertFails(deleteDoc(ref));
+});
+
+await runTest('T5 parent bundle delete by owner succeeds', async () => {
+  const carol = testEnv.authenticatedContext('carol_321');
+  const ref = doc(carol.firestore(), 'sponsor_bundles/carol_321');
+  await assertSucceeds(deleteDoc(ref));
+});
+
 } finally {
   await testEnv.cleanup();
 }
