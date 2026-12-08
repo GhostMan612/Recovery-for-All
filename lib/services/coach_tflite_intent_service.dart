@@ -20,7 +20,6 @@ import 'package:shared_preferences/shared_preferences.dart';
 import 'package:tflite_flutter/tflite_flutter.dart';
 
 import 'hardware_tier_service.dart';
-import 'isolate_work.dart';
 import 'recovery_coach_service.dart';
 
 class CoachTfliteIntentService {
@@ -116,11 +115,16 @@ static bool _available = false;
     }
     try {
       final vocabRaw = await rootBundle.loadString(vocabAsset);
-      // P24 (x-m12): the line-split vocab parse runs off the main isolate.
+      // P24 (x-m12): vocab parse stays INLINE here, deliberately.
+      // Isolate.run's reply is not delivered while a widget test is
+      // awaiting (the chatbot model-load test timed out after 10 min on
+      // the isolate path), and model load is awaited from widget tests.
+      // The isolate entry point stays available in isolate_work.dart
+      // for non-widget callers.
       // `Interpreter.fromAsset` stays on the main isolate: the native
       // interpreter handle is not isolate-transferable (tflite_flutter's
       // `IsolateInterpreter` would be a behaviour change, not an offload).
-      final map = await parseCoachVocabOnIsolate(vocabRaw);
+      final map = parseVocab(vocabRaw);
       if (!map.containsKey('<START>') || map.length < 8) return;
 
       final options = InterpreterOptions()..threads = 1;

@@ -16,7 +16,6 @@ import 'package:path_provider/path_provider.dart';
 import 'package:share_plus/share_plus.dart';
 
 import '../database/recovery_database.dart';
-import 'isolate_work.dart';
 import 'journal_crypto_service.dart';
 
 class DataExportService {
@@ -66,28 +65,25 @@ class DataExportService {
     final journalKey = journals.isEmpty
         ? null
         : await JournalCryptoService.loadMasterKey(hasExistingEntries: true);
-    // P24 (x-m12): the sequential decrypt loop runs off the main isolate —
-    // the master key is passed explicitly as bytes and never logged. The
-    // per-row lock check and the fail-closed null handling are unchanged.
-    final plaintexts = journals.isEmpty
-        ? const <String?>[]
-        : await decryptEntriesOnIsolate(
-            [for (final j in journals) j.contentEncrypted],
-            journalKey!,
-          );
-    for (var i = 0; i < journals.length; i++) {
+    // P24 (x-m12): decrypt stays INLINE here, deliberately — same reason
+    // as daily_reflection_screen.dart: Isolate.run's reply is not delivered
+    // while a widget test is awaiting, and export is driven from widget
+    // tests. The per-row lock check and fail-closed null handling are
+    // unchanged.
+    for (final j in journals) {
       if (!JournalCryptoService.isSessionUnlocked) {
         throw StateError('Journal locked during export. Unlock and retry.');
       }
-      final date = DateTime.fromMillisecondsSinceEpoch(journals[i].timestamp);
-      final readable = plaintexts[i];
+      final date = DateTime.fromMillisecondsSinceEpoch(j.timestamp);
+      final readable =
+          await JournalCryptoService.decrypt(j.contentEncrypted, journalKey!);
       if (readable == null) {
         throw StateError(
           'A journal entry could not be decrypted. Export cancelled.',
         );
       }
       buffer.writeln(
-          '${date.toIso8601String()},${journals[i].moodRating},${csvCell(readable)}');
+          '${date.toIso8601String()},${j.moodRating},${csvCell(readable)}');
     }
 
     // Wellness check-ins
