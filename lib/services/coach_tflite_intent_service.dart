@@ -20,6 +20,7 @@ import 'package:shared_preferences/shared_preferences.dart';
 import 'package:tflite_flutter/tflite_flutter.dart';
 
 import 'hardware_tier_service.dart';
+import 'isolate_work.dart';
 import 'recovery_coach_service.dart';
 
 class CoachTfliteIntentService {
@@ -115,7 +116,11 @@ static bool _available = false;
     }
     try {
       final vocabRaw = await rootBundle.loadString(vocabAsset);
-      final map = parseVocabForTest(vocabRaw);
+      // P24 (x-m12): the line-split vocab parse runs off the main isolate.
+      // `Interpreter.fromAsset` stays on the main isolate: the native
+      // interpreter handle is not isolate-transferable (tflite_flutter's
+      // `IsolateInterpreter` would be a behaviour change, not an offload).
+      final map = await parseCoachVocabOnIsolate(vocabRaw);
       if (!map.containsKey('<START>') || map.length < 8) return;
 
       final options = InterpreterOptions()..threads = 1;
@@ -141,8 +146,10 @@ static bool _available = false;
   /// `<START>`-present / ≥ 8-entry load gate stays in [_loadModelOnce] —
   /// this only parses. Pinned by `test/fixtures/coach_vocab_malformed.txt`
   /// (Q4).
-  @visibleForTesting
-  static Map<String, int> parseVocabForTest(String vocabRaw) {
+  /// Parses a `<TOKEN> <id>` vocab file into a token → id map.
+  /// Production parser (P24 isolate entry point calls this); the
+  /// `<START>`-present / ≥ 8-entry load gate stays in [_loadModelOnce].
+  static Map<String, int> parseVocab(String vocabRaw) {
     final map = <String, int>{};
     for (final line in vocabRaw.split('\n')) {
       final trimmed = line.trim();
@@ -155,6 +162,10 @@ static bool _available = false;
     }
     return map;
   }
+
+  @visibleForTesting
+  static Map<String, int> parseVocabForTest(String vocabRaw) =>
+      parseVocab(vocabRaw);
 
   /// Mirrors encode() in tools/train_coach_intent.py exactly.
   @visibleForTesting

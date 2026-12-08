@@ -9,6 +9,7 @@ import '../database/recovery_database.dart';
 import '../features/progression/application/recovery_action_coordinator.dart';
 import '../features/progression/domain/recovery_action.dart';
 import '../services/journal_crypto_service.dart';
+import '../services/isolate_work.dart';
 import '../services/journal_presentation_formatter.dart';
 
 class DailyReflectionScreen extends StatefulWidget {
@@ -140,10 +141,16 @@ class _DailyReflectionScreenState extends State<DailyReflectionScreen> with Widg
         key,
       );
       final refreshed = await widget.database.getRecentJournals();
+      // P24 (x-m12): the sequential decrypt loop runs off the main isolate
+      // (key passed explicitly as bytes, never logged). `decrypt` still
+      // falls back to `decryptLegacy` for pre-ENC2_ rows — inside the
+      // isolate, with identical results.
+      final plains = await decryptEntriesOnIsolate(
+        [for (final e in refreshed) e.contentEncrypted],
+        key,
+      );
       final readable = <String>[];
-      for (final e in refreshed) {
-        // `decrypt` already falls back to `decryptLegacy` for pre-ENC2_ rows.
-        final plain = await JournalCryptoService.decrypt(e.contentEncrypted, key);
+      for (final plain in plains) {
         if (plain != null) {
           readable.add(JournalPresentationFormatter.format(plain));
         } else {

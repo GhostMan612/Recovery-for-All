@@ -35,6 +35,7 @@ import '../services/community_feed_service.dart';
 import '../services/companion_guide_service.dart';
 import '../services/location_service.dart';
 import '../services/meeting_finder_service.dart';
+import '../services/isolate_work.dart';
 import '../services/feedback_service.dart';
 import '../services/recovery_pet_service.dart';
 import '../services/constellation_service.dart';
@@ -114,6 +115,34 @@ class _DashboardScreenState extends ConsumerState<DashboardScreen> {
   /// of the cached directory — on every dashboard rebuild). Re-created only
   /// on explicit events via [_refreshMeetings]; rebuilds never re-fire it.
   late Future<List<RecoveryMeeting>> _meetingsFuture;
+
+  // P24 (x-m12): memoized dashboard sort. `sortMeetings` (haversine +
+  // `nextOccurrence` per meeting) used to run inline in the FutureBuilder
+  // builder on EVERY dashboard rebuild. It now runs once per input change
+  // on a background isolate; the builder serves the last sorted order
+  // (stale-while-recompute) until the new order lands. The sorted order
+  // itself is identical — same comparator, same inputs — refreshed at most
+  // one minute after a mid-minute score crossing (see `_sortCacheKey`).
+  List<RecoveryMeeting>? _sortedDisplay;
+  String? _sortKey;
+  bool _sortInFlight = false;
+
+  /// Content key for the memoized dashboard sort: the meeting set (ids +
+  /// schedule + coordinates, which are everything the sort reads), the fix,
+  /// and the current minute bucket. A score crossing mid-minute is picked
+  /// up at the next minute boundary at the latest — the bounded tradeoff
+  /// for not re-spawning an isolate on every rebuild.
+  static String _sortCacheKey(
+    List<RecoveryMeeting> meetings,
+    ll.LatLng userLoc,
+    DateTime now,
+  ) {
+    final content = Object.hashAll([
+      for (final m in meetings)
+        Object.hash(m.id, m.day, m.minutes, m.latitude, m.longitude),
+    ]);
+    return '$content|${userLoc.latitude}|${userLoc.longitude}|${now.millisecondsSinceEpoch ~/ 60000}';
+  }
 
   // Written by build() from `ref.watch(...)` subscriptions. Event handlers
   // outside build (hide badge, restore, radius toggle) read these; build()
@@ -1192,7 +1221,47 @@ Future<void> _handleWalk() async {
                 // sort from; sorting a statewide list by distance-from-nothing
                 // is meaningless, and `sortMeetings` needs a real `LatLng`.
                 if (usable && userLoc != null) {
-                  display = sortMeetings(tiered.meetings, userLoc, DateTime.now());
+                  // P24 (x-m12): sort off the main isolate, memoized per
+                  // input set — not per build. While a fresh sort is in
+                  // flight the previous sorted order is served; on the
+                  // very first pass the tiered order is served for one
+                  // frame, then the identical sorted order replaces it.
+                  final now = DateTime.now();
+                  final key = _sortCacheKey(tiered.meetings, userLoc, now);
+                  if (_sortKey == key && _sortedDisplay != null) {
+                    display = _sortedDisplay!;
+                  } else {
+                    display = _sortedDisplay ?? tiered.meetings;
+                    if (!_sortInFlight) {
+                      _sortInFlight = true;
+                      final meetingsJson = [
+                        for (final m in tiered.meetings) m.toJson(),
+                      ];
+                      final lat = userLoc.latitude;
+                      final lng = userLoc.longitude;
+                      final nowMs = now.millisecondsSinceEpoch;
+                      unawaited(sortMeetingsOnIsolate(
+                        meetingsJson,
+                        lat,
+                        lng,
+                        nowMs,
+                      ).then((sortedJson) {
+                        if (!mounted) return;
+                        setState(() {
+                          _sortedDisplay = [
+                            for (final j in sortedJson)
+                              RecoveryMeeting.fromJson(j),
+                          ];
+                          _sortKey = key;
+                          _sortInFlight = false;
+                        });
+                      }, onError: (_) {
+                        // Keep serving the previous order; the next rebuild
+                        // with a changed key retries. Never break the card.
+                        _sortInFlight = false;
+                      }));
+                    }
+                  }
                 } else {
                   display = tiered.meetings;
                 }

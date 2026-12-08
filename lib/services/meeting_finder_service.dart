@@ -20,6 +20,7 @@ import '../core/privacy/privacy_capability.dart';
 import '../core/resources/resource_policy.dart';
 import '../data/minnesota_pathway_meetings.dart';
 import '../data/meeting_directories.dart';
+import 'isolate_work.dart';
 
 /// Canonical fellowship families — used for filtering, UI grouping, and 7th Tradition routing.
 enum RecoveryFellowship {
@@ -549,14 +550,21 @@ class MeetingFinderService {
           lastRefreshErrors[url] = 'HTTP ${response.statusCode}';
           continue;
         }
-        final decoded = jsonDecode(utf8.decode(response.bodyBytes));
-        if (decoded is! List) {
+        // P24 (x-m12): feed bytes are decoded + parsed off the main
+        // isolate. `parseFeedOnIsolate` returns null for a non-list
+        // payload, which is the same 'Unexpected payload' branch as before;
+        // a malformed body still throws into the `catch` below.
+        final parsedJson = await parseFeedOnIsolate(
+          response.bodyBytes,
+          fellowshipForSource(url),
+        );
+        if (parsedJson == null) {
           lastRefreshErrors[url] = 'Unexpected payload';
           continue;
         }
         var parsed = 0;
-        for (final m in parseTsmlFeed(decoded,
-            fellowship: fellowshipForSource(url))) {
+        for (final j in parsedJson) {
+          final m = RecoveryMeeting.fromJson(j);
           all[sourceScopedCacheKey(url, m.id)] = m;
           parsed++;
         }
@@ -908,14 +916,10 @@ class MeetingFinderService {
   Future<List<RecoveryMeeting>> _cachedMeetings() async {
     final raw = await _readCacheBlob();
     if (raw == null || raw.isEmpty) return const <RecoveryMeeting>[];
-    try {
-      final list = jsonDecode(raw) as List;
-      return list
-          .map((j) => RecoveryMeeting.fromJson(j as Map<String, dynamic>))
-          .toList();
-    } catch (_) {
-      return const <RecoveryMeeting>[];
-    }
+    // P24 (x-m12): the ~1.19 MB cache blob is decoded off the main isolate.
+    // A corrupt blob still yields an empty directory, exactly as before.
+    final list = await decodeCacheOnIsolate(raw);
+    return [for (final j in list) RecoveryMeeting.fromJson(j)];
   }
 
   /// Directory of the file-backed cache.
