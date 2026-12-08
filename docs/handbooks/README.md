@@ -177,3 +177,12 @@ Fit here: the 16 KB page-size block lives in android/app/build.gradle.kts:187 an
 NOTE: docs/ is gitignored in this repo (.gitignore:198) — these files were force-added, as with the TS/Node + HTML/CSS/JS handbooks in PR #85, the Dart/Flutter 10-pack in PR #98, the Git/CI-CD 10-pack in PR #101, and the Testing/QA 10-pack in PR #102.
 
 Working notes (tuned to this repo): `~/workspace/research_notes/android-gradle-kts-ndk-16kb-master-handbook-notes.md` on Phoenix's side.
+## Android Graphics — Filament, Lottie & Compose Canvas Complete 10-Pack Masterbook (Dec 2026)
+
+Reference set handed over by Glenn, 4 Dec 2026. Keep in repo so any agent working the app can read the same source.
+
+- `android_graphics_complete_masterbook_17_vmh9.pdf` — Android Graphics, Filament, Lottie & JankStats Complete 10-Pack Masterbook, all 10 packs, 21 pp (Google Filament & .filamat PBR Materials; Lottie & DotLottie in Jetpack Compose; Compose Canvas, Path & AGSL RuntimeShader; In-App Frame Measurement — Jetpack JankStats & FrameMetrics; Compose Graphics Performance — graphicsLayer, drawWithCache & Blur; Filament Advanced — glTF 2.0, IBL Lighting & Touch Picking; Compose Motion, Shared Element Transitions & Spring Physics; Android Hardware Surfaces — SurfaceView, TextureView & Vulkan; GPU Profiling, Overdraw Audits & Screenshot QA; Master Index & Visual Gallery).
+
+Fit here: the Lottie aura/mood underlays (assets/lottie/, thermal-gated via HardwareTierService.isLowEnd on <3GB) and the code-painted avatar/celestial art (avatar_painter.dart, CelestialCompassEmblem) are live surfaces. Pack 2's Lottie/DotLottie rows transfer as format knowledge (the app plays .lottie DotLottie zips via the Flutter lottie package, not Compose) and Pack 4's JankStats shape is the measurement lens. The Compose Canvas half is reference only — the app paints with Flutter CustomPainter, not Compose Canvas — so Pack 3's DrawScope/AGSL rows do not paste. The Filament half has no live surface here.
+
+NOTE: docs/ is gitignored in this repo (.gitignore:198) — these files were force-added, as with the TS/Node + HTML/CSS/JS handbooks in PR #85, the Dart/Flutter 10-pack in PR #98, the Git/CI-CD 10-pack in PR #101, and the Testing/QA 10-pack in PR #102.
