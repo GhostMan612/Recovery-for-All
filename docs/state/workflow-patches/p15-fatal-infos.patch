@@ -1,0 +1,11 @@
+diff --git a/.github/workflows/cmake-multi-platform.yml b/.github/workflows/cmake-multi-platform.yml
+index acdac47..dfb7091 100644
+--- a/.github/workflows/cmake-multi-platform.yml
++++ b/.github/workflows/cmake-multi-platform.yml
+@@ -49,5 +49,5 @@
+       - name: Resolve dependencies
+         run: flutter pub get
+       - name: Analyze
+-        run: flutter analyze --no-pub
++        run: flutter analyze --fatal-infos --no-pub
+       - name: Install SQLCipher native libraries

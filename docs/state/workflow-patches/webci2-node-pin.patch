@@ -1,0 +1,85 @@
+# WEB-CI-2 — Pin the CI Node toolchain (recon-3 React/Web re-audit, 8 Dec 2026)
+#
+# WHAT: two hunks in .github/workflows/cmake-multi-platform.yml —
+#   (1) a new `actions/setup-node@v4` step (Node 20, see WARNING below)
+#   inserted after `Show toolchain`, before `Resolve dependencies`;
+#   (2) both `npx -y firebase-tools ...` lines (:70–:71) pinned to
+#   `firebase-tools@15.38.1`.
+#
+# WHY: no `setup-node` anywhere in the workflow; the only Node evidence
+#   was `node --version` in `Show toolchain` (:46), and both emulator
+#   lines floated latest on every run — unpinned supply-chain surface
+#   next to the lockfile-pinned `npm --prefix test/rules ci`.
+#
+# VERSIONS (resolved live 8 Dec 2026, nothing invented):
+#   - firebase-tools 15.38.1 — the green-log version could NOT be read
+#     directly (run 48062103828, main 0fa7641, success: the log prints
+#     no CLI version — npx only reports "added 134 packages"). Pinned
+#     instead by inference, stated plainly: npm dist-tags.latest was
+#     15.38.1 (published 2026-12-03T16:02:57Z) before, during, and after
+#     that run, and unpinned npx resolves latest — so the green run
+#     installed 15.38.1. Corroborated by P8's independent npm resolution
+#     (6 Dec 2026, same 15.38.1). If Glenn wants the version proven from
+#     the log rather than inferred, the emulator step would need a
+#     `firebase --version` print first — not added here.
+#   - setup-node@v4 — tag pin, compliant with P9's zizmor policy
+#     (`actions/*` -> ref-pin). No SHA pin (Glenn's D1 SHA-vs-tag
+#     decision is still open; same convention as the repo's existing
+#     `actions/checkout@v4` / `setup-java@v4`).
+#
+# WARNING — NODE 20 vs LIVE EVIDENCE (read before applying):
+#   This patch is written for Node 20 exactly as briefed, with the
+#   Node 22 option noted — but three live facts argue against 20:
+#   (a) test/rules/package.json on main declares
+#       `"engines": {"node": ">=24.12.0"}`; (b) the last green run
+#       (48062103828, 0fa7641) ran Node v24.22.3 (runner default), so 20
+#       is a downgrade from what is green today; (c) html-validate@11
+#       (WEB-CI-1) declares engines `^22.22.0 || >= 24.8.0` — Node 20
+#       does NOT satisfy it, Node 22 does. firebase-tools@15.38.1 itself
+#       accepts >=20. Whether the rules matrix actually fails on Node 20
+#       is UNTESTED from this VM (npm does not enforce `engines` by
+#       default) — but the pin contradicts the repo's own declaration.
+#   Glenn's call, one-line flip: `node-version: '20'` -> `'22'` (meets
+#   html-validate + firebase-tools) or `'24'` (meets everything,
+#   including the package.json engines, and matches the green run).
+#   NOTE: the step sits AFTER `Show toolchain` (anchor lines survive
+#   P7/P11), so the toolchain print still shows the runner-default
+#   Node — cosmetic only; the pinned Node governs every later step.
+#
+# APPLY ORDER: tail, after Q23 (with WEB-CI-1, either order between the
+#   two). Both hunks apply on clean main AND after P7 / P11 / P15 / Q2 /
+#   Q23 — hunk 2 mirrors P8's proven shape (1 leading context line, so
+#   P7's `set -euo pipefail` above it does not break the match).
+#   P8 INTERACTION (same two lines — apply only one of them cleanly):
+#   if P8 lands first, apply this patch with `--reject`: hunk 1
+#   (setup-node) applies, hunk 2 rejects (already pinned — expected),
+#   delete the `.rej` file. If this patch lands first, skip P8
+#   (subsumed). From a clean checkout of main (44894f3):
+#     git apply webci2-node-pin.patch
+#   Then `git apply --check` as the last confirmation, and confirm the
+#   emulator matrix goes green on the PR head.
+#
+# PATCH FILE ONLY — do not push from this VM (token lacks `workflow`
+# scope). Glenn applies from browser/laptop. Drafted against live main
+# 44894f3 (workflow blob acdac47, verified via gh api contents API).
+#
+diff --git a/.github/workflows/cmake-multi-platform.yml b/.github/workflows/cmake-multi-platform.yml
+index acdac47..b0b0194 100644
+--- a/.github/workflows/cmake-multi-platform.yml
++++ b/.github/workflows/cmake-multi-platform.yml
+@@ -48,2 +48,6 @@
+           java -version
++      - name: Set up Node 20
++        uses: actions/setup-node@v4
++        with:
++          node-version: '20'
+       - name: Resolve dependencies
+@@ -69,6 +69,6 @@
+           npm --prefix test/rules ci
+-          npx -y firebase-tools setup:emulators:firestore
+-          npx -y firebase-tools emulators:exec --config firebase.emulator.json --only firestore "npm --prefix test/rules test"
++          npx -y firebase-tools@15.38.1 setup:emulators:firestore
++          npx -y firebase-tools@15.38.1 emulators:exec --config firebase.emulator.json --only firestore "npm --prefix test/rules test"
+ 
+   android-atlas:
+     name: Clean-clone Android Atlas SDK resolution, JVM tests, and debug APK

@@ -1,0 +1,8 @@
+diff --git a/.github/workflows/cmake-multi-platform.yml b/.github/workflows/cmake-multi-platform.yml
+index acdac47..9fa74a2 100644
+--- a/.github/workflows/cmake-multi-platform.yml
++++ b/.github/workflows/cmake-multi-platform.yml
+@@ -9,3 +9,2 @@ on:
+   pull_request:
+-    branches: [main]
+   workflow_dispatch:

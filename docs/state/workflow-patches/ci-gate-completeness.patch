@@ -1,0 +1,86 @@
+From 465e2eb6135a2df493e38c2d612eede2b28137ad Mon Sep 17 00:00:00 2001
+From: GhostMan612 <85476477+GhostMan612@users.noreply.github.com>
+Date: Fri, 4 Dec 2026 23:26:00 +0000
+Subject: [PATCH] ci: run link-health, G-01 artifact, and build_runner
+ freshness gates
+MIME-Version: 1.0
+Content-Type: text/plain; charset=UTF-8
+Content-Transfer-Encoding: 8bit
+
+Audit Track 6: CI never ran tools/verify_resources.py,
+tools/verify_g01_artifacts.py, or any build_runner freshness check for
+lib/database/recovery_database.g.dart. Wire all three into the
+flutter-quality job. verify_g01 was unreferenced but not dead (its four
+artifacts exist and pass), so it is wired, not deleted; it now exits
+non-zero on failure so the gate can go red. oa.org/contribute 403s
+automated clients but is live in a browser, so it joins MANUAL_REVIEW
+per the script's own convention.
+
+Local verification: verify_resources exit 0; verify_g01 exit 0 in-repo
+and exit 1 from an empty dir (red-proof); workflow YAML parses.
+No Flutter/Dart SDK on this VM — flutter analyze/test run only in CI.
+---
+ .github/workflows/cmake-multi-platform.yml | 10 ++++++++++
+ tools/verify_g01_artifacts.py              |  3 +++
+ tools/verify_resources.py                  |  4 ++++
+ 3 files changed, 17 insertions(+)
+
+diff --git a/.github/workflows/cmake-multi-platform.yml b/.github/workflows/cmake-multi-platform.yml
+index acdac47..67aada6 100644
+--- a/.github/workflows/cmake-multi-platform.yml
++++ b/.github/workflows/cmake-multi-platform.yml
+@@ -64,6 +64,16 @@ jobs:
+           python3 tools/selftest_invariant14.py
+           python3 tools/verify_phase0_contracts.py
+           python3 tools/verify_category_overlay.py
++      - name: Verify resource link health
++        run: python3 tools/verify_resources.py
++      - name: Verify G-01 game-art artifacts
++        run: |
++          python3 -c "import PIL" 2>/dev/null || python3 -m pip install --break-system-externally-managed --quiet pillow
++          python3 tools/verify_g01_artifacts.py
++      - name: Verify generated Drift database is fresh
++        run: |
++          dart run build_runner build --delete-conflicting-outputs
++          git diff --exit-code -- lib/database/recovery_database.g.dart
+       - name: Run Firestore Rules Emulator Security Matrix
+         run: |
+           npm --prefix test/rules ci
+diff --git a/tools/verify_g01_artifacts.py b/tools/verify_g01_artifacts.py
+index 5b1688e..0959605 100644
+--- a/tools/verify_g01_artifacts.py
++++ b/tools/verify_g01_artifacts.py
+@@ -5,6 +5,7 @@
+ # ============================================================
+ 
+ import os
++import sys
+ from PIL import Image
+ 
+ artifacts = [
+@@ -46,5 +47,7 @@ for p in artifacts:
+ 
+ if all_pass:
+     print("SUCCESS: All G-01 artifacts verified.")
++    sys.exit(0)
+ else:
+     print("FAILURE in G-01 verification.")
++    sys.exit(1)
+diff --git a/tools/verify_resources.py b/tools/verify_resources.py
+index 8066c81..260e129 100644
+--- a/tools/verify_resources.py
++++ b/tools/verify_resources.py
+@@ -41,6 +41,10 @@ MANUAL_REVIEW = {
+     # MDH state site 404s non-browser UAs; page verified alive (full render
+     # in search index, updated 2026-06-11).
+     "https://www.health.mn.gov",
++    # oa.org 403s automated clients (bot protection) but the page is live:
++    # verified alive in a real browser fetch 2026-12-04 ("Seventh Tradition
++    # contribution", full content returned). Do not remove without re-checking.
++    "https://oa.org/contribute",
+ }
+ 
+ TIMEOUT = 15
+-- 
+2.43.0
+

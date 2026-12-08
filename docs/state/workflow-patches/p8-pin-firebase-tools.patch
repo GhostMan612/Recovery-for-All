@@ -1,0 +1,13 @@
+diff --git a/.github/workflows/cmake-multi-platform.yml b/.github/workflows/cmake-multi-platform.yml
+index acdac47..b101076 100644
+--- a/.github/workflows/cmake-multi-platform.yml
++++ b/.github/workflows/cmake-multi-platform.yml
+@@ -69,6 +69,6 @@ jobs:
+           npm --prefix test/rules ci
+-          npx -y firebase-tools setup:emulators:firestore
+-          npx -y firebase-tools emulators:exec --config firebase.emulator.json --only firestore "npm --prefix test/rules test"
++          npx -y firebase-tools@15.38.1 setup:emulators:firestore
++          npx -y firebase-tools@15.38.1 emulators:exec --config firebase.emulator.json --only firestore "npm --prefix test/rules test"
+ 
+   android-atlas:
+     name: Clean-clone Android Atlas SDK resolution, JVM tests, and debug APK

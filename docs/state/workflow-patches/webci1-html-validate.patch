@@ -1,0 +1,73 @@
+# WEB-CI-1 — Static validation of the web shell in CI (recon-3 React/Web re-audit, 8 Dec 2026)
+#
+# WHAT: one new step in the `flutter-quality` job of
+#   .github/workflows/cmake-multi-platform.yml — `npx -y html-validate@11
+#   web/index.html` plus a JSON-validity check on `web/manifest.json` —
+#   and a new repo-root `.htmlvalidate.json` (this patch's second hunk).
+#   No Playwright (B-M7 owns that). No change to web/index.html itself.
+#
+# WHY: the workflow had zero hits for `html-validate` / `playwright` /
+#   `flutter build web`; the web shell (web/index.html, web/manifest.json)
+#   was hand-editable with no machine check.
+#
+# VERSIONS (resolved live 8 Dec 2026, nothing invented):
+#   - html-validate@11 — pinned MAJOR. npm dist-tags.latest is 11.27.0
+#     (`npm view html-validate version`); @11 resolves to the 11.x line.
+#     Engines: ^22.22.0 || >= 24.8.0 (see WEB-CI-2 WARNING — a Node 20
+#     pin does NOT satisfy this; Node 22+ does).
+#   - No version to pin for the manifest check: `node -e JSON.parse(...)`
+#     uses whatever Node the job has.
+#
+# CONFIG TUNING (verified live on this VM against web/index.html at main
+# 44894f3, html-validate 11.27.0):
+#   - `$FLUTTER_BASE_HREF` (web/index.html:17) needs NO exception: no rule
+#     in `html-validate:recommended` validates base-href URL syntax, and
+#     the placeholder passes clean. If a future preset adds URL
+#     validation, the exception belongs in this config file.
+#   - `.htmlvalidate.json` extends `html-validate:recommended` and turns
+#     ONE rule off: `void-style`. The shell's only recommended-preset
+#     error is web/index.html:31 — the stock Flutter template's
+#     self-closing `<link rel="icon" ... />`. Alternative (Glenn's call,
+#     NOT in this patch): change `:31` from `/>` to `>` and drop the
+#     `void-style` override, keeping the full recommended preset.
+#   - Gate proven green before shipping: `npx -y html-validate@11
+#     web/index.html` with this config exits 0 on the main-44894f3 shell;
+#     `web/manifest.json` parses as JSON (verified same run).
+#
+# APPLY ORDER: tail, after Q23. Hunk anchors were chosen on lines no
+#   earlier patch touches (last line of the invariants block +
+#   the emulator-step header), so this patch applies on clean main AND
+#   after P7 / P11 / P15 / Q2 / Q23. Order-independent vs WEB-CI-2.
+#   From a clean checkout of main (44894f3):
+#     git apply webci1-html-validate.patch
+#   Then `git apply --check` as the last confirmation, and confirm the
+#   new step goes green on the PR head.
+#
+# PATCH FILE ONLY — do not push from this VM (token lacks `workflow`
+# scope). Glenn applies from browser/laptop. Drafted against live main
+# 44894f3 (workflow blob acdac47, verified via gh api contents API).
+#
+diff --git a/.github/workflows/cmake-multi-platform.yml b/.github/workflows/cmake-multi-platform.yml
+index acdac47..ef12eff 100644
+--- a/.github/workflows/cmake-multi-platform.yml
++++ b/.github/workflows/cmake-multi-platform.yml
+@@ -66,2 +66,6 @@
+           python3 tools/verify_category_overlay.py
++      - name: Validate web shell (html-validate + manifest JSON)
++        run: |
++          npx -y html-validate@11 web/index.html
++          node -e "JSON.parse(require('fs').readFileSync('web/manifest.json', 'utf8'))"
+       - name: Run Firestore Rules Emulator Security Matrix
+diff --git a/.htmlvalidate.json b/.htmlvalidate.json
+new file mode 100644
+index 0000000..b66b6cc
+--- /dev/null
++++ b/.htmlvalidate.json
+@@ -0,0 +1,7 @@
++{
++  "$schema": "https://html-validate.org/schemas/config.json",
++  "extends": ["html-validate:recommended"],
++  "rules": {
++    "void-style": "off"
++  }
++}

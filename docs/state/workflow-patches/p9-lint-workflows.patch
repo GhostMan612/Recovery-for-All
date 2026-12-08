@@ -1,0 +1,75 @@
+diff --git a/.github/workflows/cmake-multi-platform.yml b/.github/workflows/cmake-multi-platform.yml
+index acdac47..4dea717 100644
+--- a/.github/workflows/cmake-multi-platform.yml
++++ b/.github/workflows/cmake-multi-platform.yml
+@@ -18,6 +18,42 @@ concurrency:
+   cancel-in-progress: true
+ 
+ jobs:
++  lint-workflows:
++    name: Lint workflows (actionlint + zizmor)
++    runs-on: ubuntu-latest
++    timeout-minutes: 10
++    permissions:
++      contents: read
++    steps:
++      - name: Checkout
++        uses: actions/checkout@v4
++        with:
++          persist-credentials: false
++      - name: Download actionlint
++        id: get_actionlint
++        # Official actionlint usage (docs/usage.md): the download script with
++        # a pinned version as the 1st argument. There is no rhysd/actionlint
++        # GitHub Action (no action.yml in that repo) — do not "fix" this to
++        # `uses: rhysd/actionlint@v1`; it does not exist.
++        run: bash <(curl https://raw.githubusercontent.com/rhysd/actionlint/main/scripts/download-actionlint.bash) 1.7.12
++        shell: bash
++      - name: Run actionlint
++        run: ${{ steps.get_actionlint.outputs.executable }} -color
++        shell: bash
++      - name: Run zizmor
++        # zizmor-action v0.9.2, SHA resolved live from the release tag.
++        # advanced-security: false so findings FAIL this job (default true
++        # uploads SARIF and never fails); annotations need it false too.
++        # Known-accepted findings live in .github/zizmor.yml (CF-3 tag pins,
++        # prune workflow's deliberate contents:write).
++        uses: zizmorcore/zizmor-action@1b4550e929643b8b26a62303c6bd64814271a4f1 # v0.9.2
++        with:
++          advanced-security: false
++          annotations: true
++          config: .github/zizmor.yml
++          inputs: .github/workflows/
++          version: v1.33.1
++
+   flutter-quality:
+     name: Flutter analyze, tests, invariant and overlay gates
+     runs-on: ubuntu-latest
+diff --git a/.github/zizmor.yml b/.github/zizmor.yml
+new file mode 100644
+index 0000000..6c612df
+--- /dev/null
++++ b/.github/zizmor.yml
+@@ -0,0 +1,22 @@
++# .github/zizmor.yml — known-accepted findings for the lint-workflows job (P9).
++# Schema: https://raw.githubusercontent.com/woodruffw/zizmor/main/support/zizmor.schema.json
++# The job runs `zizmor .github/workflows/` via zizmorcore/zizmor-action; this
++# file is passed explicitly as `config: .github/zizmor.yml`.
++rules:
++  unpinned-uses:
++    config:
++      policies:
++        # CF-3, known-accepted pending Glenn's D1 (SHA-vs-tag) decision:
++        # the repo's established actions stay tag-pinned for now.
++        actions/*: ref-pin
++        subosito/*: ref-pin
++        # Everything else must be SHA-pinned. The two lint actions this job
++        # itself uses are hash-pinned in the workflow (actionlint is fetched
++        # by pinned version, zizmor-action by SHA).
++        "*": hash-pin
++  excessive-permissions:
++    ignore:
++      # Deliberate: the prune workflow needs contents:write to delete merged
++      # branches (server-side guarded; audit TC-m2). Remove this ignore if
++      # P10 lands (the file is deleted) — it then becomes dead config.
++      - prune-merged-pr-branches.yml
