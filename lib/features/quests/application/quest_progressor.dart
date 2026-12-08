@@ -196,6 +196,10 @@ class QuestProgressor {
   /// excused day sets (the streak is derived on read, never a cached
   /// counter). Drift first; a SharedPreferences-only streak is promoted
   /// into Drift on read. Returns an empty streak when nothing is stored.
+  ///
+  /// The stored habit-strength score ([QuestStreak.strengthScore]) moves
+  /// only on events; for the decayed view on a day with no event yet, read
+  /// `streak.strengthAsOf(DateTime.now())` on the returned streak.
   Future<QuestStreak> getQuestStreak() => _loadStreak();
 
   /// Advances the streak day for a completed quest. In check-in mode the
@@ -212,16 +216,20 @@ class QuestProgressor {
   }
 
   /// Records a check-in day (check-in mode) with an optional note.
+  /// [value] is the check-in's habit-strength value (1 for a completed
+  /// check-in, partial in (0, 1) for a partial completion).
   Future<QuestStreak> recordQuestCheckIn({
     DateTime? date,
     DateTime? checkedInAt,
     String? note,
+    double value = 1.0,
   }) async {
     final streak = await _loadStreak();
     final next = streak.recordCheckIn(
       date ?? DateTime.now(),
       at: checkedInAt,
       note: note,
+      value: value,
     );
     await _saveStreak(next);
     return next;
