@@ -27,7 +27,7 @@
 // than passing against a fiction.
 //
 // This also means v12 is the correct thing to test alongside the newer
-// sources below: v18 is the version that just shipped, and v12 is what a
+// sources below: v19 is the version that just shipped, and v12 is what a
 // large share of real installs are still sitting on, so the v12 group is the
 // path most users take. The v14, v15 and v16 groups cover the installs that
 // shipped after v12, one source version each.

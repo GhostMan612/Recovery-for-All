@@ -4,6 +4,8 @@
 // The Future Dictates the Past and the Past is Always Present.
 // ============================================================
 
+import 'dart:math';
+
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:intl/intl.dart';
@@ -176,6 +178,10 @@ class _JournalScreenState extends State<JournalScreen> with WidgetsBindingObserv
         await JournalCryptoService.setPin(pin);
         JournalCryptoService.unlockSession();
         await _openSession();
+        // First unlock after upgrade: wrap the master key under the
+        // PIN-derived key (T5). Best-effort — a failed migration defers
+        // to the next unlock and the journal still opens on the raw copy.
+        await _migrateMasterKeyToPinWrap(pin);
         return;
       case _JournalGate.unlock:
         final ok = await JournalCryptoService.verifyPin(pin);
@@ -189,6 +195,10 @@ class _JournalScreenState extends State<JournalScreen> with WidgetsBindingObserv
         }
         JournalCryptoService.unlockSession();
         await _openSession();
+        // First unlock after upgrade: wrap the master key under the
+        // PIN-derived key (T5). Best-effort — a failed migration defers
+        // to the next unlock and the journal still opens on the raw copy.
+        await _migrateMasterKeyToPinWrap(pin);
         return;
       case _JournalGate.error:
         await _bootstrap();
@@ -230,16 +240,47 @@ class _JournalScreenState extends State<JournalScreen> with WidgetsBindingObserv
     }
   }
 
+  /// Best-effort PIN-wrap migration (T5): wraps the legacy raw master key
+  /// under the PIN-derived key on the first unlock after upgrade.
+  /// Idempotent; a failure (or an already-wrapped key) never blocks the
+  /// journal from opening — the next unlock retries.
+  Future<void> _migrateMasterKeyToPinWrap(String pin) async {
+    try {
+      await JournalCryptoService.migrateMasterKeyToPinWrap(pin: pin);
+    } catch (_) {
+      debugPrint(
+          'Journal PIN-wrap migration deferred; will retry on next unlock.');
+    }
+  }
+
   Future<void> _openSession() async {
     try {
       final entries = await widget.database.getRecentJournals();
+      // requireUnlocked turns the PIN gate into a real decryption gate at
+      // the service layer: a wrapped master key without a cached session
+      // wrapping key throws here instead of silently falling back to the
+      // raw copy (T5).
       final key = await JournalCryptoService.loadMasterKey(
         hasExistingEntries: entries.isNotEmpty,
+        requireUnlocked: true,
       );
       if (!mounted) return;
       if (!JournalCryptoService.isSessionUnlocked) {
         _relock();
         return;
+      }
+      // T3: migrate any legacy plaintext / ENC_ rows to ENC2_ now that the
+      // key is verified. Idempotent; best-effort so a migration error
+      // never blocks opening the journal (the next unlock retries, and
+      // unmigrated rows fail closed in the list until then).
+      try {
+        await JournalCryptoService.upgradeHistoricalEntries(
+          widget.database,
+          key,
+        );
+      } catch (_) {
+        debugPrint(
+            'Journal legacy-row migration deferred; will retry on next unlock.');
       }
       setState(() {
         _masterKey = key;
@@ -281,10 +322,21 @@ class _JournalScreenState extends State<JournalScreen> with WidgetsBindingObserv
       final encryptedReflection =
           await JournalCryptoService.encrypt(text, _masterKey!);
 
+      // Entry id: stable and content-independent (T5). The old id derived
+      // from `text.hashCode`, so two different reflections could collide
+      // and the same text re-saved within a minute overwrote the first
+      // entry. Milliseconds + a secure random suffix cannot collide in
+      // practice and never depends on the content.
+      final entryId = 'journal_${DateTime.now().millisecondsSinceEpoch}_'
+          '${Random.secure().nextInt(1 << 32).toRadixString(16).padLeft(8, '0')}';
+      // Reward event id: intentionally intent-bound (text hash + minute
+      // bucket) so a retried save of the same reflection cannot
+      // double-award Sparks. Pinned by
+      // test/category_platform_e2e_journey_test.dart Path A2; the hash is
+      // a reward-dedup key here, never a database id.
       final intentHash = (text.hashCode & 0x7FFFFFFF).toRadixString(16);
       final minuteBucket = DateTime.now().millisecondsSinceEpoch ~/ 60000;
-      final entryId = 'journal_${intentHash}_$minuteBucket';
-      final eventId = 'action_reward_$entryId';
+      final eventId = 'action_reward_journal_${intentHash}_$minuteBucket';
 
       final entry = JournalEntry(
         id: entryId,
