@@ -65,3 +65,27 @@ on device, jank/perf profiling, worksheet rotation, TalkBack/VoiceOver,
 merged-manifest behaviour, SQLCipher on iOS, and the landscape/keyboard leg
 (Q20's device half). Each gets a run file here when it is verified — the
 file, not handoff prose, is the record.
+
+## Recording a perf-harness run (X-M19)
+
+The integration-test harness (`integration_test/dashboard_perf_test.dart`)
+produces a report carrying the eight fields above verbatim, plus one
+additive top-level object, `frames` (frame count, build/raster/total
+p50/p90/p95/p99/worst, missed-budget count, timeline capture). The eight
+D15 fields themselves are unchanged by the addition; `cold_start_ms` /
+`peak_rss_mb` stay `null` — the harness does not measure them.
+
+Run it on device (see `integration_test/README.md` for the exact
+`flutter drive --no-dds` command and the `--dart-define` values), then:
+
+1. Copy the report into `docs/qa/runs/<YYYY-MM-DD>_<full-sha>.json` —
+   the date is the run date, the SHA is the source the build came from
+   (pass it as `--dart-define=RFA_GIT_SHA=...` so the report carries it).
+2. Add a provenance row above, noting the device, the traced action
+   (`dashboard_load`), and that the report's `status: pass` means "the
+   harness ran and produced this report" — it asserts no frame-time
+   threshold, because no device baseline exists yet (Pack 8: record your
+   own baseline on target hardware; never gate on generic budgets).
+
+Until a device run is recorded, the jank/perf profiling item above stays
+open — the harness existing is not a measurement.
