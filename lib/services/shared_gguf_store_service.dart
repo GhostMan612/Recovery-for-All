@@ -944,19 +944,16 @@ class SharedGgufStoreService {
   /// file (by catalog SHA-256, or the migrated `<id>.gguf` name) or the
   /// legacy app-private download. A lost grant falls through to the
   /// legacy check instead of throwing.
+  ///
+  /// Answered once per model id, not once per location: the shared
+  /// scan is reduced to catalog ids by [modelIdsInScan] (PocketPal
+  /// dedup rule — a kept download suppresses the stub for the same
+  /// id), then the legacy set answers for anything the scan did not.
   Future<bool> isModelAvailable(String modelId) async {
     if (await isSetup()) {
       try {
         final models = _lastScan ?? await scan();
-        final catalogModel = _catalogById(modelId);
-        for (final m in models) {
-          if (!m.recognized || !m.verified) continue;
-          if (catalogModel?.sha256Hex != null &&
-              m.sha256 == catalogModel!.sha256Hex) {
-            return true;
-          }
-          if (m.file == '$modelId.gguf') return true;
-        }
+        if (modelIdsInScan(models).contains(modelId)) return true;
       } on SharedGgufGrantLost {
         // Grant lost: the shared folder cannot answer — fall through.
       } catch (_) {}
@@ -991,6 +988,40 @@ class SharedGgufStoreService {
       return null;
     }
     return null;
+  }
+
+  // ---- model-id dedup (REA steal #7, PocketPal AI, MIT) ----
+  //
+  // Adapted from PocketPal AI (MIT License; Copyright (c) 2024 Asghar
+  // Ghorbani) — src/store/ModelStore.ts (download dedup by model id):
+  // PocketPal dedups its model list by the full model id
+  // (author/repo/filename) so a kept download suppresses the stub for
+  // the same id (no duplicate card, no re-download). Here the same rule
+  // is keyed on the catalog model id: a scanned shared file resolves
+  // to a catalog id by SHA-256 (primary — shared files keep the HF
+  // basename) or by the legacy `<id>.gguf` filename, so one model id
+  // yields one available record no matter which location holds it.
+  //
+  /// Catalog model ids present in a scan result: one id per model, no
+  /// matter how many locations hold it. Only recognized + verified
+  /// files count — an unparseable or unverified file is never an
+  /// available model (same bar as [isModelAvailable]).
+  static Set<String> modelIdsInScan(List<SharedModelInfo> scanned) {
+    final ids = <String>{};
+    for (final catalogModel in GgufModelService.catalog) {
+      for (final scannedModel in scanned) {
+        if (!scannedModel.recognized || !scannedModel.verified) continue;
+        final bySha = catalogModel.sha256Hex != null &&
+            scannedModel.sha256 == catalogModel.sha256Hex;
+        final byLegacyName =
+            scannedModel.file == '${catalogModel.id}.gguf';
+        if (bySha || byLegacyName) {
+          ids.add(catalogModel.id);
+          break;
+        }
+      }
+    }
+    return ids;
   }
 
   /// Resolves a catalog model to an open fd path for the loader, or null
