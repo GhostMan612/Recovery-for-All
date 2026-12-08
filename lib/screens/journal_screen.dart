@@ -4,15 +4,15 @@
 // The Future Dictates the Past and the Past is Always Present.
 // ============================================================
 
-/// REA steal #8 — debounced autosave journal UX, adapted from Quitter
-/// (brandonp2412/Quitter, MIT License, Copyright (c) 2025 Quitter,
-/// lib/journal_page.dart, checked at commit
-/// d0311b1be8032b9eb7f669f6867c410d1cb5ca92).
-/// Only the UX transfers: the 250 ms debounce on entry change,
-/// date-keyed entries, and the dates-with-entries calendar. Quitter
-/// stores entries as plaintext in SharedPreferences; that storage is
-/// NOT copied — Recovery entries stay AES-GCM encrypted in Drift via
-/// [JournalCryptoService] (see [_autosaveDraft]).
+// REA steal #8 — debounced autosave journal UX, adapted from Quitter
+// (brandonp2412/Quitter, MIT License, Copyright (c) 2025 Quitter,
+// lib/journal_page.dart, checked at commit
+// d0311b1be8032b9eb7f669f6867c410d1cb5ca92).
+// Only the UX transfers: the 250 ms debounce on entry change,
+// date-keyed entries, and the dates-with-entries calendar. Quitter
+// stores entries as plaintext in SharedPreferences; that storage is
+// NOT copied — Recovery entries stay AES-GCM encrypted in Drift via
+// JournalCryptoService (see _autosaveDraft).
 import 'dart:async';
 import 'dart:math';
 
