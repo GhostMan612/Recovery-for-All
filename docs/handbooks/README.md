@@ -186,3 +186,14 @@ Reference set handed over by Glenn, 4 Dec 2026. Keep in repo so any agent workin
 Fit here: the Lottie aura/mood underlays (assets/lottie/, thermal-gated via HardwareTierService.isLowEnd on <3GB) and the code-painted avatar/celestial art (avatar_painter.dart, CelestialCompassEmblem) are live surfaces. Pack 2's Lottie/DotLottie rows transfer as format knowledge (the app plays .lottie DotLottie zips via the Flutter lottie package, not Compose) and Pack 4's JankStats shape is the measurement lens. The Compose Canvas half is reference only — the app paints with Flutter CustomPainter, not Compose Canvas — so Pack 3's DrawScope/AGSL rows do not paste. The Filament half has no live surface here.
 
 NOTE: docs/ is gitignored in this repo (.gitignore:198) — these files were force-added, as with the TS/Node + HTML/CSS/JS handbooks in PR #85, the Dart/Flutter 10-pack in PR #98, the Git/CI-CD 10-pack in PR #101, and the Testing/QA 10-pack in PR #102.
+## Android Background Work, Foreground Services, Sensors & Thermal Complete 10-Pack Masterbook (v1.1) (Dec 2026)
+
+Reference set handed over by Glenn, 4 Dec 2026. Keep in repo so any agent working the app can read the same source.
+
+- `android_background_sensors_thermal_complete_masterbook_v1_1_15_j7q3.pdf` — Android Background Work, Foreground Services, Sensors & Thermal Complete 10-Pack Masterbook (v1.1), all 10 packs, 12 pp (Background Execution Decision Tree, API 36; FGS Types, Permissions, 6Hr, onTimeout; WorkManager 2.1.2 Unique Constraints; Location, Raw GNSS, Geofencing, GPS; Hardware Sensors, Compass, Barometer; bigLITTLE, PCore Threading, Affinity; Thermal Headroom API 36, Shedding; Doze, Standby Buckets, WakeLocks; ADB Hardware Profiling, Perfetto, QA; Master Index, Decoder, Systems Gallery).
+
+Fit here: the step-counter foreground service (StepCounterForegroundService, health type, Android 14 compliance) and the scheduled notifications (flutter_local_notifications, boot receivers) are live. Pack 2's FGS-types row is the service's lens; Pack 7's thermal-headroom row is the shape for thermal shedding if the app ever needs it (today's device gating is memory-tier based — HardwareTierService.isLowEnd on <3GB, throttling the Lottie underlays). The GNSS/sensor packs overlap the Sensors, GNSS & CameraX book — this set covers sensors broadly; that book covers GNSS/CameraX specifics.
+
+NOTE: docs/ is gitignored in this repo (.gitignore:198) — these files were force-added, as with the TS/Node + HTML/CSS/JS handbooks in PR #85, the Dart/Flutter 10-pack in PR #98, the Git/CI-CD 10-pack in PR #101, and the Testing/QA 10-pack in PR #102.
+
+Working notes (tuned to this repo): `~/workspace/research_notes/android-background-sensors-thermal-master-handbook-notes.md` on Phoenix's side.
