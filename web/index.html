@@ -43,6 +43,38 @@
     For more details:
     * https://docs.flutter.dev/platform-integration/web/initialization
   -->
+  <!--
+    Service-worker registration, explicit and from client code.
+    Adapted from BMLT Search (https://github.com/bmlt-enabled/BMLTSearch,
+    src/lib/pwa.ts — registerPWA() + isNative() guard; MIT License,
+    Copyright (c) 2026 BMLT Enabled), checked at upstream commit
+    be881038172e5f79709b967f6f5dd2eb747c2ab2. BMLT registers from client
+    code because a build-time injection can be silently dropped; the same
+    holds here in Flutter form: the generated flutter_bootstrap.js only
+    activates/updates a service worker that is already registered — on a
+    first visit with no existing registration it registers nothing — so
+    the install/offline path has to be started explicitly. The literal
+    register('flutter_service_worker.js') call below is rewritten by the
+    Flutter build to the versioned URL, so this stays in step with the
+    bootstrap's update check and never serves a stale unversioned worker.
+
+    Web only. Inside a native-app WebView the host app owns caching and
+    updates; a service worker there adds nothing and only introduces a
+    stale-cache risk after an app update — so registration is skipped when
+    the page is loaded inside an Android WebView. (The Recovery Android
+    app itself is a native Flutter shell and never loads this page.)
+  -->
+  <script>
+    (function () {
+      if (!('serviceWorker' in navigator)) return;
+      // Android WebView marker ("; wv)"): a host app owns updates here.
+      if (/;\s*wv\)/.test(navigator.userAgent)) return;
+      navigator.serviceWorker.register('flutter_service_worker.js').catch(function (e) {
+        // A failed registration costs offline support, not the app.
+        console.warn('Service worker registration failed.', e);
+      });
+    })();
+  </script>
   <script src="flutter_bootstrap.js" async></script>
 </body>
 </html>
