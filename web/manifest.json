@@ -2,11 +2,13 @@
     "name": "Recovery for All",
     "short_name": "Recovery",
     "start_url": ".",
+    "scope": ".",
     "display": "standalone",
     "background_color": "#0B5CFF",
     "theme_color": "#0B5CFF",
     "description": "Recovery for All — A private, offline-first recovery companion.",
     "orientation": "portrait-primary",
+    "categories": ["health", "lifestyle", "utilities"],
     "prefer_related_applications": false,
     "icons": [
         {
