@@ -228,9 +228,20 @@ void main() {
         await saveEntry(tester, text);
 
         final rows = await outboxRows();
-        expect(rows, hasLength(1));
-        final row = rows.single;
-        expect(row.entityType, 'journal_entry');
+        // The journal save also advances quests: on days the daily
+        // rotation lands on dailyReflection (quest_progressor
+        // dailyPool[dayOfYear % 4]), this same save completes that
+        // quest and enqueues a quest_completed row alongside the
+        // journal_entry row. Asserting the journal row itself keeps
+        // this test day-independent; the quest side effect has its
+        // own test in this file. Issue #181.
+        final journalRows =
+            rows.where((r) => r.entityType == 'journal_entry').toList();
+        expect(journalRows, hasLength(1));
+        for (final r in rows) {
+          expect(r.entityType, isIn(['journal_entry', 'quest_completed']));
+        }
+        final row = journalRows.single;
         expect(row.deltaEncrypted.contains('sponsor'), isFalse,
             reason: 'ciphertext must not leak plaintext');
         final delta = await decrypted(row);
