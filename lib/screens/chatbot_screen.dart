@@ -30,6 +30,7 @@ import '../services/recovery_coach_service.dart';
 import '../services/coach_tflite_intent_service.dart';
 import '../services/gguf_inference_service.dart';
 import '../services/gguf_model_service.dart';
+import '../services/model_downloader.dart';
 import '../services/shared_gguf_store_service.dart';
 import '../services/ollama_service.dart';
 import '../services/safety_guardrail_service.dart';
@@ -136,12 +137,17 @@ class _ChatbotScreenState extends ConsumerState<ChatbotScreen> {
     });
     // Downloads route through the shared store: into `.Sovereign_GGUFs`
     // when set up, legacy app-private only when never set up, and a lost
-    // grant refuses instead of silently downloading privately.
-    final ok = await SharedGgufStoreService().downloadModel(
-      model,
-      onProgress: (done, total) {
+    // grant refuses instead of silently downloading privately. The
+    // download runs through the runtime-keyed downloader (REA steal
+    // #26, AI Edge Gallery, Apache-2.0), so the "cancelled" report
+    // below is gated on the runtime actually supporting cancel.
+    final downloader = modelDownloaderFor(ModelRuntime.gguf);
+    final ok = await downloader.download(
+      model.id,
+      onStatusUpdated: (status) {
+        if (status.state != ModelDownloadState.inProgress) return;
         if (!mounted) return;
-        setState(() => _downloadProgress = total > 0 ? done / total : 0);
+        setState(() => _downloadProgress = status.progress);
       },
       isCancelled: () => _downloadCancelled,
     );
@@ -172,7 +178,7 @@ class _ChatbotScreenState extends ConsumerState<ChatbotScreen> {
     } else {
       setState(() {
         _isDownloading = false;
-        _downloadError = _downloadCancelled
+        _downloadError = downloader.supportsCancel && _downloadCancelled
             ? 'Download cancelled'
             : GgufModelService.lastDownloadError ?? 'Download failed';
       });

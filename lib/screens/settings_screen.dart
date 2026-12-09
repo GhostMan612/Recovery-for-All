@@ -26,6 +26,7 @@ import '../services/feedback_service.dart';
 import '../services/gguf_fit.dart';
 import '../services/gguf_inference_service.dart';
 import '../services/gguf_model_service.dart';
+import '../services/model_downloader.dart';
 import '../services/shared_gguf_models.dart';
 import '../services/shared_gguf_store_service.dart';
 import '../services/gentle_reminder_service.dart';
@@ -535,11 +536,16 @@ class SettingsScreenState extends ConsumerState<SettingsScreen> {
     });
     // Routes through the shared store: into `.Sovereign_GGUFs` when set
     // up, legacy app-private only when never set up, and a lost grant
-    // refuses instead of silently downloading privately.
-    final ok = await SharedGgufStoreService().downloadModel(
-      model,
-      onProgress: (d, tot) {
-        if (mounted) setState(() => _ggufProgress = tot > 0 ? d / tot : 0);
+    // refuses instead of silently downloading privately. The download
+    // runs through the runtime-keyed downloader (REA steal #26, AI
+    // Edge Gallery, Apache-2.0), so the "cancelled" report below is
+    // gated on the runtime actually supporting cancel.
+    final downloader = modelDownloaderFor(ModelRuntime.gguf);
+    final ok = await downloader.download(
+      model.id,
+      onStatusUpdated: (status) {
+        if (status.state != ModelDownloadState.inProgress) return;
+        if (mounted) setState(() => _ggufProgress = status.progress);
       },
       isCancelled: () => _ggufDownloadCancelled,
     );
@@ -564,7 +570,7 @@ class SettingsScreenState extends ConsumerState<SettingsScreen> {
       SnackBar(
           content: Text(ok
               ? '${model.name} ready for offline use.'
-              : _ggufDownloadCancelled
+              : downloader.supportsCancel && _ggufDownloadCancelled
                   ? 'Download cancelled.'
                   : 'Download failed: ${GgufModelService.lastDownloadError ?? 'unknown error'}')),
     );
