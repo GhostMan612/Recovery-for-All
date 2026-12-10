@@ -180,12 +180,6 @@ dependencies {
     // so it is a direct dependency; 1.1.0 is the current stable (May 2025).
     implementation("androidx.documentfile:documentfile:1.1.0")
 
-    // Android 12+ SplashScreen API (Layer 2, Dec 2026): installSplashScreen()
-    // in MainActivity + Theme.SplashScreen v31 launch themes. 1.0.1 is the
-    // current stable 1.0.x; its compat floor (API 21, icon from API 23) is
-    // below the app minSdk 24 (Flutter 3.47.7 default), compileSdk 36.
-    implementation("androidx.core:core-splashscreen:1.0.1")
-
     testImplementation("junit:junit:4.13.2")
     testImplementation("org.jetbrains.kotlinx:kotlinx-coroutines-test:1.9.0")
 }

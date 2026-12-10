@@ -9,7 +9,6 @@ import android.content.Intent
 import android.os.Build
 import android.os.Bundle
 import androidx.activity.enableEdgeToEdge
-import androidx.core.splashscreen.SplashScreen.Companion.installSplashScreen
 import com.recoveryforall.StepCounterForegroundService
 import com.recoveryforall.atlas.AtlasChannelAdapter
 import io.flutter.embedding.android.FlutterFragmentActivity
@@ -26,12 +25,6 @@ class MainActivity : FlutterFragmentActivity() {
     private lateinit var sharedGgufStoreChannel: SharedGgufStoreChannel
 
     override fun onCreate(savedInstanceState: Bundle?) {
-        // Layer 2 (Android 12+ SplashScreen API): install BEFORE super.onCreate
-        // so the platform splash shows from process start and auto-dismisses
-        // on Flutter's first frame. No keep-on-screen condition and no exit
-        // animation: the Flutter SplashScreen widget owns the branded launch
-        // experience after the first frame.
-        installSplashScreen()
         enableEdgeToEdge()
         super.onCreate(savedInstanceState)
         sharedGgufStoreChannel = SharedGgufStoreChannel(this)
