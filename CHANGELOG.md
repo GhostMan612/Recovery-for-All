@@ -13,11 +13,10 @@ Gradle automatically; never hardcode it in `build.gradle.kts`.
 `versionName` (Pack 6). A versionCode is spent **per track, not per project**;
 promotion between tracks reuses it; never renumber downwards (see AGENTS.md).
 
-**Transition:** the current versionCode is `13`, but the rule yields `10003`
-for `1.0.3`. The rule governs the NEXT release, and versionCodes never
-decrease, so the next release takes `max(current + 1, rule) = max(14, 10003)
-= 10003`. (The rule value is computed from that release's own versionName, so
-a `1.0.4` release would yield `10004`.)
+**Transition (completed 2026-12-19):** versionCode `13` (`1.0.3+13`) was
+superseded by `1.0.4+10004` under this rule (`1*10000 + 0*100 + 4 = 10004`).
+Future releases derive their versionCode from their own versionName; never
+renumber downwards.
 
 ## Provenance and uncertainty
 
@@ -32,14 +31,62 @@ which builds were actually uploaded to which Play track is only recorded for
 
 ## [Unreleased]
 
-Work landed on `main` since `1.0.3+13` (head `1226aec`, 2026-12-05) has no
-release entry yet. Fill this section from the commit log at release time;
-the next release takes versionCode `10003` under the rule above, and its
-Play notes go in `fastlane/metadata/en-US/changelogs/10003.txt`.
+## [1.0.4] - 2026-12-19 — versionCode 10004
+
+Set by this release-bump PR (head recorded in the PR; merge commit is the
+provenance once landed). Play notes for this build:
+`fastlane/metadata/en-US/changelogs/10004.txt`.
+
+Work landed on `main` since `1.0.3+13` (head `1226aec`, 2026-12-05) through
+`6ebe1c1` (2026-12-19), summarized from the commit log (78 commits;
+handbook/state/docs-only landings omitted below):
+
+### Added
+
+- Shared GGUF model store: SAF folder (`Documents/.Sovereign_GGUFs`),
+  scanner, suggester, fd loader, migration, hardened shared path
+  (D9–D14), curated versioned model allowlist, session context
+  compactors, and a runtime-keyed model downloader with an honest
+  cancel-support flag (`90a50cd`, `f58b753`, `848f894`, `d6c135f`,
+  `e511cfb`, `74ff684`).
+- Quest streak model with freeze, relapse history, and check-in mode;
+  growth stages with a deterministic tree widget; habit-strength score
+  wired into the quest streak (`046e5b1`, `2604e81`, `44894f3`).
+- In-memory meeting search indexes (`dbf6a72`); debounced journal
+  autosave with a dates-with-entries calendar, storage still encrypted
+  Drift (`b31a56e`); PWA registration rules and manifest shape
+  (`127e059`, `8288edf`).
+- Accessibility cluster (tooltips, InkWell focus, fellowship live
+  region), centralized primitives/theme, navigation/focus/routing
+  refresh, and UI polish incl. reduce-motion gates (`d6cd6b2`,
+  `9cd1a72`, `f6eab62`, `b8985af`).
+
+### Changed
+
+- Preferences migrated to `SharedPreferencesAsync` with plugin bridge
+  seams (`80b8590`); Drift data layer moved to a background isolate
+  with atomic writes (`fe86289`); sync outbox is multi-producer
+  (`8f502ae`); model downloads deduped by model id (`547aca9`).
+
+### Fixed
+
+- Fail-closed legacy journal rows, PIN wraps the master key, key
+  rotation (`e767a6a`); journal decrypt cache and SOS secrets moved to
+  secure storage (`5a543e0`); sponsor relay rules hardening
+  (`57b58e5`); release signing guard hardened (`b074351`).
+- The Android 12+ SplashScreen API wiring (`01148b8`) was reverted
+  before this release (`6ebe1c1`), so it is not part of 1.0.4.
+
+### Upload status
+
+- **UNCERTAIN / not uploaded by this bump:** this entry records the
+  version landing on `main` only. No Play upload is claimed; check
+  Play Console for the highest versionCode already on the target track
+  before uploading a signed AAB.
 
 ## [1.0.3] - 2026-10-13 — versionCode 13 (`17ab9a9`)
 
-Current version in `pubspec.yaml` at `main` `1226aec`. Play notes for this
+Version in `pubspec.yaml` at `main` `1226aec` (superseded by 1.0.4). Play notes for this
 build: `fastlane/metadata/en-US/changelogs/13.txt`.
 
 ### Fixed

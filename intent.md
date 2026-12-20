@@ -67,8 +67,8 @@ Nothing ships on a claim the gates did not prove.
   knowledge-base draft PRs too.
 - **VersionCode rule (P-PB-7):** `versionCode = major*10000 +
   minor*100 + patch` from the `versionName` in `pubspec.yaml`.
-  Current versionCode is 13; the next release takes
-  `max(14, 10003) = 10003`. VersionCode is spent **per track**, not per
+  Current release is 1.0.4+10004 (transition completed 2026-12-19);
+  future releases derive from their own versionName. VersionCode is spent **per track**, not per
   project (retraction recorded in `AGENTS.md`); promotion between
   tracks reuses it. Never renumber downwards.
 - **D0-01 – MIT license vs prior proprietary claim (approved
@@ -156,6 +156,6 @@ dispatched.
 - No cloud sync of private journal content. The `cloudSync` capability
   does not synchronize journal content.
 - No clinical efficacy claim. Outcomes are personal.
-- No re-freeze or re-numbering of versionCode downwards; no uploading
-  a 14 to dodge the 10003 jump — the jump is the rule working.
+- No re-freeze or re-numbering of versionCode downwards; no hand-bumped
+  build number to dodge the derived value — the jump was the rule working.
 - No weakening any timeout to clear a flake. No re-running-and-hoping.

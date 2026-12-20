@@ -28,7 +28,7 @@ code. (`AGENTS.md` carries the same instruction, plus `SESSION_HANDOFF.md`
 │                               # every conflict); SESSION_HANDOFF.md: live state, update every session
 ├── README.md / PRIVACY_POLICY.md / LICENSE (MIT) / NOTICE
 ├── CHANGELOG.md / CONTRIBUTING.md
-├── pubspec.yaml                # recovery_for_all 1.0.3+13; versionCode derived by rule (see intent.md)
+├── pubspec.yaml                # recovery_for_all 1.0.4+10004; versionCode derived by rule (see intent.md)
 ├── lib/                        # Flutter/Dart app (253 files)
 ├── test/                       # host tests (184 files)
 ├── android/                    # Android shell, incl. prebuilt GGUF .so files under

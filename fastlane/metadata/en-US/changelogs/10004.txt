@@ -1,0 +1,1 @@
+New in 1.0.4: a shared on-device AI model store with a curated model list, quest streaks with freezes and growth stages, faster meeting search, debounced journal autosave with a calendar of entry days, and accessibility and navigation polish. Journal and SOS security were hardened, and downloads no longer duplicate.

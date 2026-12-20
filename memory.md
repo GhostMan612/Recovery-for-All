@@ -36,7 +36,7 @@ slow-moving facts.
   current main missing; OSS v1.2 C1/C3; Flutter Play Billing v1.1
   C2/C3. Top 3: rebuild Local AI + QA books on Drive, fix v18→v19
   prose + land a QA run for current main.
-- App: Flutter 3.47.7, `recovery_for_all` 1.0.3+13, Drift schema v19,
+- App: Flutter 3.47.7, `recovery_for_all` 1.0.4+10004, Drift schema v19,
   `flutter analyze` must stay at zero issues; Python gates
   (`verify_no_hardcoded_colors.py`, `verify_invariants.py`) standing.
 - **Note — stale line in `AGENTS.md`:** it still says "Drift schema is
