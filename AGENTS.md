@@ -476,13 +476,11 @@ python tools/verify_resources.py                            # only if a URL actu
   computed from the `versionName` in `pubspec.yaml` (e.g. `1.0.3` → `10003`).
   The hand-bumped build number after `+` in `pubspec.yaml` is retired by this
   rule; the next release's `+` number IS the derived value.
-- **Transition (2026-12-06):** the current versionCode is `13`, but the rule
-  yields `10003` for `1.0.3`. The rule governs the NEXT release, and
-  versionCodes never decrease, so the next release takes
-  `max(current + 1, rule) = max(14, 10003) = 10003`. (The rule value is
-  computed from that release's own versionName, so a `1.0.4` release would
-  yield `10004`.) Do not "fix" this by renumbering 13 down or by uploading a
-  14 — the jump to five digits is the rule working, not a mistake.
+- **Transition (completed 2026-12-19):** `1.0.3+13` was superseded by
+  `1.0.4+10004` under this rule. Future releases derive their versionCode
+  from their own versionName. Do not renumber downwards or upload a
+  hand-bumped build number to dodge the derived value — the jump to five
+  digits was the rule working, not a mistake.
 - **Per track, not per project** (see retraction above): the monotonic rule
   applies per track; promotion between tracks reuses the versionCode. Before
   any upload, still check Play Console for the highest versionCode already on
